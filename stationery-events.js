@@ -1,0 +1,435 @@
+(function(global){
+  'use strict';
+  const M=global.StationeryEventsModel,T=global.TechoInventoryModel;
+  if(!M||!T)return;
+  const L={
+    home:['← Home','← Home','← Home'],title:['手账活动','手帳・文具イベント','Stationery events'],
+    log:['参加过的活动','参加したイベント','Attended events'],cart:['暂存购物车','気になるものリスト','Saved for later'],
+    newEvent:['+ 活动','+ イベント','+ Event'],edit:['编辑','編集','Edit'],back:['← 列表','← 一覧','← List'],
+    backCart:['← 暂存','← リスト','← Saved list'],
+    eventName:['展会名','イベント名','Event name'],date:['参加日期','参加日','Attended on'],location:['地点','開催場所','Location'],
+    poster:['海报','ポスター','Poster'],shortNote:['一句记录','ひとこと','A short note'],
+    happy:['开心点','嬉しかったこと','Happy moments'],interesting:['巧合／有意思','偶然・面白かったこと','Coincidences / interesting things'],
+    summary:['小总结','ひとことまとめ','Highlights'],eachLine:['每行一点','1行に1つ','One per line'],
+    bought:['购入','購入品','Purchased'],missedShort:['未购','未購入','Missed'],missed:['中意但未购入','気になった未購入品','Liked but not bought'],
+    addBought:['+ 购入','+ 購入品','+ Purchase'],addMissed:['+ 未购','+ 未購入品','+ Missed'],
+    itemName:['物品名称','アイテム名','Item name'],category:['物品类别','カテゴリ','Category'],kind:['持有方式','保有方法','Management type'],
+    consumable:['消耗品','消耗品','Consumable'],durable:['长期持有品','長期保有品','Long-term item'],
+    existing:['关联已有 Techo 物品','既存の Techo アイテムを関連付ける','Link an existing Techo item'],
+    newInventory:['新建 Techo 物品','Techo に新規追加','Create a new Techo item'],
+    price:['价格（选填）','価格（任意）','Price (optional)'],reason:['未购原因','購入しなかった理由','Reason not bought'],
+    expensive:['太贵了','高かった','Too expensive'],'sold-out':['没货了','売り切れ','Sold out'],
+    hesitated:['犹豫没买','迷って買わなかった','Hesitated'],other:['其他','その他','Other'],
+    note:['备注','メモ','Notes'],photo:['物品照片（选填）','商品写真（任意）','Item photo (optional)'],
+    chooseImage:['选择图片','画像を選ぶ','Choose image'],removeImage:['移除图片','画像を削除','Remove image'],
+    addCart:['加入暂存','リストに追加','Save for later'],removeCart:['移出暂存','リストから外す','Remove'],
+    noEvents:['暂无活动记录','イベント記録がありません','No attended events yet'],
+    noCart:['暂存购物车是空的','気になるものはありません','Nothing saved for later'],
+    noMatch:['没有符合条件的记录','該当する記録がありません','No matching records'],
+    noBought:['暂无购入记录','購入記録がありません','No purchases'],
+    noMissed:['暂无未购记录','未購入記録がありません','No missed items'],
+    noSummary:['—','—','—'],
+    searchEvents:['搜索展会名、日期、地点','イベント名・日付・場所を検索','Search events, dates, locations'],
+    searchCart:['搜索物品、展会或原因','商品・イベント・理由を検索','Search items, events, reasons'],
+    newEventTitle:['添加展会记录','イベント記録を追加','New event record'],
+    editEventTitle:['编辑展会记录','イベント記録を編集','Edit event record'],
+    newPurchase:['记录购入物品','購入品を記録','Record purchase'],
+    editPurchase:['编辑购入记录','購入記録を編集','Edit purchase record'],
+    newWish:['记录未购物品','未購入品を記録','Record missed item'],
+    editWish:['编辑未购记录','未購入記録を編集','Edit missed item'],
+    save:['保存','保存','Save'],cancel:['取消','キャンセル','Cancel'],delete:['删除记录','記録を削除','Delete record'],
+    saved:['已保存','保存しました','Saved'],purchased:['已记录并加入 Techo','記録して Techo に追加しました','Recorded and added to Techo'],
+    linked:['已关联 Techo 物品','Techo アイテムと関連付けました','Linked to Techo'],addedCart:['已加入暂存','リストに追加しました','Saved for later'],
+    removedCart:['已移出暂存','リストから外しました','Removed from saved list'],deleted:['已删除记录','記録を削除しました','Record deleted'],
+    uploading:['正在上传图片…','画像をアップロード中…','Uploading image…'],
+    uploadFailed:['图片上传失败，请重试','画像のアップロードに失敗しました','Image upload failed. Try again.'],
+    waitUpload:['请等待图片上传完成','アップロード完了をお待ちください','Wait for the image upload'],
+    syncing:['同步中…','同期中…','Syncing…'],
+    readError:['无法读取展会记录，请刷新后重试','イベント記録を読み込めません','Could not read the event log'],
+    inventoryError:['无法读取 Techo，请刷新后重试','Techo の記録を読み込めません','Could not read Techo. Refresh and try again.'],
+    saveError:['未能保存，请重试','保存できませんでした','Could not save. Try again.'],
+    stale:['记录已在另一处更新，请重新打开编辑','記録が別の場所で更新されました。開き直してください','This record changed elsewhere. Reopen to edit.'],
+    duplicateLink:['这个 Techo 物品已关联其他购入记录','この Techo アイテムは既に関連付けられています','This Techo item is already linked'],
+    invalidDate:['请填写有效的参加日期','有効な参加日を入力してください','Enter a valid attended date'],
+    deleteEvent:['删除这个展会记录和对应的暂存条目？Techo 物品会保留。','イベント記録と対応するリスト項目を削除しますか？Techo のアイテムは残ります。','Delete this event and its saved-list entries? Techo items will be kept.'],
+    deletePurchase:['删除这条展会购入记录？Techo 物品会保留。','購入記録を削除しますか？Techo のアイテムは残ります。','Delete the purchase history? Its Techo item will be kept.'],
+    deleteWish:['删除这条展会未购记录及其暂存条目？','未購入記録とリスト項目を削除しますか？','Delete this missed-item history and its saved-list entry?'],
+    eventCount:['{n} 场','{n} 件','{n} events'],itemCount:['{n} 件','{n} 件','{n} items']
+  };
+  const lang=()=>global.AppLanguage?.uiLanguage||'zh';
+  function t(key,values={}){
+    const tuple=L[key],source=tuple?tuple[lang()==='ja'?1:lang()==='en'?2:0]:key;
+    return source.replace(/\{(\w+)\}/g,(whole,k)=>Object.hasOwn(values,k)?String(values[k]):whole);
+  }
+  const e=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+  const h=(key,values)=>e(t(key,values));
+  const mark=key=>'<span data-se-text="'+key+'">'+h(key)+'</span>';
+  const $=id=>document.getElementById(id);
+  const option=(value,label,selected=false)=>'<option value="'+e(value)+'"'+(selected?' selected':'')+'>'+e(label)+'</option>';
+  const imageURL=value=>/^https:\/\//i.test(value||'')?value:'';
+  const signature=value=>JSON.stringify(value??null);
+  const today=()=>{
+    const p=new Intl.DateTimeFormat('en',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+    const get=type=>p.find(part=>part.type===type).value;
+    return get('year')+'-'+get('month')+'-'+get('day');
+  };
+  const splitLines=v=>v.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+  let root,state=M.empty(),inventory=T.empty(),logError=false,inventoryError=false;
+  let syncPending=typeof global.CloudSync?.whenReady==='function';
+  const mutations=new Set(['new-event','edit-event','edit-summary','add-purchase','add-wish','edit-purchase','edit-wish','toggle-cart']);
+  let view='log',eventId=null,detailOrigin='log',logQuery='',cartQuery='';
+  let eventDraft=null,itemDraft=null,uploadSequence=0,toastTimer=null;
+  function translate(scope=root){
+    scope.querySelectorAll('[data-se-text]').forEach(node=>{node.textContent=t(node.dataset.seText);});
+    scope.querySelectorAll('[data-se-placeholder]').forEach(node=>{node.placeholder=t(node.dataset.sePlaceholder);});
+    scope.querySelectorAll('[data-se-aria]').forEach(node=>{node.setAttribute('aria-label',t(node.dataset.seAria));});
+  }
+  function imageEditor(prefix,poster=false){
+    return `<div class="se-image-field"><img id="se${prefix}Preview" alt="" class="${poster?'poster-preview':''}" hidden><div class="se-image-actions"><button class="se-btn" type="button" data-action="choose-image" data-form="${prefix}" data-se-text="chooseImage"></button><button class="se-btn" id="se${prefix}RemoveImage" type="button" data-action="remove-image" data-form="${prefix}" data-se-text="removeImage" hidden></button><input type="file" id="se${prefix}File" accept="image/*" hidden></div></div>`;
+  }
+  function markup(){
+    return `
+      <header class="se-topbar"><a class="back" href="index.html?p=3" data-se-text="home"></a><h1>STATIONERY</h1><button class="se-btn primary" type="button" id="seNewEvent" data-action="new-event" data-se-text="newEvent"></button></header>
+      <main class="se-shell">
+        <section class="view active" id="seLogView">
+          <div class="se-heading"><h2 data-se-text="log"></h2><span class="se-count" id="seLogCount"></span></div>
+          <input type="search" class="se-search" id="seLogSearch" data-se-placeholder="searchEvents" data-se-aria="searchEvents" autocomplete="off">
+          <div class="se-event-list" id="seLogList"></div>
+        </section>
+        <section class="view" id="seDetailView">
+          <div class="se-detail-tools"><button type="button" class="back" data-app-back data-action="back-detail" id="seDetailBack"></button><button type="button" class="se-btn" data-action="edit-event" data-se-text="edit"></button></div>
+          <div id="seDetailContent"></div>
+        </section>
+        <section class="view" id="seCartView">
+          <div class="se-heading"><h2 data-se-text="cart"></h2><span class="se-count" id="seCartCount"></span></div>
+          <input type="search" class="se-search" id="seCartSearch" data-se-placeholder="searchCart" data-se-aria="searchCart" autocomplete="off">
+          <div class="se-item-list" id="seCartList"></div>
+        </section>
+      </main>
+      <nav class="se-tabs tab-bar" aria-label="Stationery sections"><button type="button" id="seLogTab" data-action="log" class="active">LOG</button><button type="button" id="seCartTab" data-action="cart">CART <span class="se-tab-count" id="seCartBadge"></span></button></nav>
+      <div class="se-toast" id="seToast" role="status" hidden></div>
+      <dialog class="se-dialog" id="seEventDialog" data-app-back-layer aria-labelledby="seEventTitle">
+        <form class="se-form" id="seEventForm" autocomplete="off">
+          <div class="se-dialog-header"><h2 id="seEventTitle"></h2><button type="button" class="se-close" data-action="close-event" data-close data-se-aria="cancel">×</button></div>
+          <label class="se-label" for="seEventName">${mark('eventName')}</label>
+          <input id="seEventName" type="text" maxlength="150" required autofocus>
+          <div class="se-fields"><div><label class="se-label" for="seEventDate">${mark('date')}</label><input type="date" id="seEventDate" required></div><div><label class="se-label" for="seEventLocation">${mark('location')}</label><input type="text" id="seEventLocation" maxlength="120"></div></div>
+          <div class="se-label">${mark('poster')}</div>${imageEditor('Event',true)}
+          <label class="se-label" for="seEventNote">${mark('shortNote')}</label><textarea id="seEventNote" rows="2" maxlength="200"></textarea>
+          <label class="se-label" for="seEventHappy">${mark('happy')}</label><textarea id="seEventHappy" rows="3" maxlength="1800" data-se-placeholder="eachLine"></textarea>
+          <label class="se-label" for="seEventInteresting">${mark('interesting')}</label><textarea id="seEventInteresting" rows="3" maxlength="1800" data-se-placeholder="eachLine"></textarea>
+          <p class="se-msg" id="seEventMessage" role="alert"></p>
+          <div class="se-form-actions"><button type="button" id="seDeleteEvent" class="se-btn danger" data-action="delete-event" data-se-text="delete"></button><button type="button" class="se-btn" data-action="close-event" data-close data-se-text="cancel"></button><button type="submit" class="se-btn primary" id="seSaveEvent" data-se-text="save"></button></div>
+        </form>
+      </dialog>
+      <dialog class="se-dialog" id="seItemDialog" data-app-back-layer aria-labelledby="seItemTitle">
+        <form class="se-form" id="seItemForm" autocomplete="off">
+          <div class="se-dialog-header"><h2 id="seItemTitle"></h2><button type="button" class="se-close" data-action="close-item" data-close data-se-aria="cancel">×</button></div>
+          <div id="seExistingField" hidden><label class="se-label" for="seExisting">${mark('existing')}</label><select id="seExisting"></select></div>
+          <label class="se-label" for="seItemName">${mark('itemName')}</label>
+          <input id="seItemName" type="text" maxlength="120" required autofocus>
+          <div class="se-fields"><div><label class="se-label" for="seItemCategory">${mark('category')}</label><input id="seItemCategory" type="text" maxlength="60" list="seCategories"><datalist id="seCategories"></datalist></div><div id="seKindField"><label class="se-label" for="seItemKind">${mark('kind')}</label><select id="seItemKind"></select></div></div>
+          <div class="se-fields"><div><label class="se-label" for="seItemPrice">${mark('price')}</label><input id="seItemPrice" type="text" maxlength="60"></div><div id="seReasonField" hidden><label class="se-label" for="seItemReason">${mark('reason')}</label><select id="seItemReason"></select></div></div>
+          <label class="se-label" for="seItemNote">${mark('note')}</label><textarea id="seItemNote" rows="2" maxlength="600"></textarea>
+          <div class="se-label">${mark('photo')}</div>${imageEditor('Item')}
+          <p class="se-msg" id="seItemMessage" role="alert"></p>
+          <div class="se-form-actions"><button type="button" id="seDeleteItem" class="se-btn danger" data-action="delete-item" data-se-text="delete"></button><button type="button" class="se-btn" data-action="close-item" data-close data-se-text="cancel"></button><button type="submit" class="se-btn primary" id="seSaveItem" data-se-text="save"></button></div>
+        </form>
+      </dialog>`;
+  }
+  function empty(key,small=false){return '<div class="se-empty'+(small?' small':'')+'">'+h(key)+'</div>';}
+  function poster(event){
+    const url=imageURL(event.poster);
+    return '<span class="se-poster" aria-hidden="true">'+(url?'<img loading="lazy" alt="" src="'+e(url)+'">':'<span class="se-poster-empty">POSTER</span>')+'</span>';
+  }
+  const formatDate=date=>e(date.replace(/-/g,'.'));
+  function eventInfo(event,detail=false){
+    return `<span class="se-event-info"><span class="se-event-date">${formatDate(event.date)}</span><strong class="se-event-name">${e(event.name)}</strong>${event.location?'<span class="se-event-location">'+e(event.location)+'</span>':''}
+      ${detail?(event.note?'<span class="se-event-note">'+e(event.note)+'</span>':''):'<span class="se-event-meta">'+h('bought')+' '+event.purchases.length+' · '+h('missedShort')+' '+event.missed.length+'</span>'}</span>`;
+  }
+  function listCard(event){return `<button type="button" class="se-event-card" data-action="open-event" data-id="${e(event.id)}">${poster(event)}${eventInfo(event)}</button>`;}
+  function media(item){
+    const url=imageURL(item.image);
+    return '<span class="se-item-media" aria-hidden="true">'+(url?'<img loading="lazy" alt="" src="'+e(url)+'">':e(Array.from(item.name)[0]))+'</span>';
+  }
+  function itemMeta(item,includeKind=false){return [item.category,includeKind?t(item.kind):'',item.price,item.note].filter(Boolean).map(e).join(' · ');}
+  function purchasedRow(item,event){
+    const exists=!inventoryError&&T.itemById(inventory,item.inventoryId);
+    const link=exists?'<a class="se-mini open-techo" href="techo.html?inventoryItem='+encodeURIComponent(item.inventoryId)+'" target="_blank" rel="noopener">Techo</a>':'';
+    return `<div class="se-item-row"><button class="se-row-main" type="button" data-action="edit-purchase" data-event="${e(event.id)}" data-id="${e(item.id)}">${media(item)}<span class="se-row-text"><strong class="se-row-name">${e(item.name)}</strong><span class="se-row-meta">${itemMeta(item,true)}</span></span></button><div class="se-row-actions">${link}</div></div>`;
+  }
+  function cartButton(item,event,cartView=false){
+    const saved=M.isInCart(state,event.id,item.id);
+    return `<button class="se-mini ${saved?'remove':'saved'}" type="button" data-action="toggle-cart" data-event="${e(event.id)}" data-id="${e(item.id)}" data-add="${!saved}" aria-pressed="${saved}">${h(saved?'removeCart':'addCart')}</button>`;
+  }
+  function wishRow(item,event,inCart=false){
+    const meta=itemMeta(item);
+    const contents=`${media(item)}<span class="se-row-text"><strong class="se-row-name">${e(item.name)}</strong><span class="se-row-meta"><span class="se-reason">${h(item.reason)}</span>${meta?' · '+meta:''}</span></span>`;
+    const source=inCart?`<button class="se-cart-source" type="button" data-action="open-source" data-id="${e(event.id)}">${formatDate(event.date)} · ${e(event.name)}</button>`:'';
+    return `<div class="se-item-row${inCart?' se-cart-row':''}">${inCart?`<div class="se-row-main" style="align-items:center">${media(item)}<div class="se-row-text"><button type="button" class="se-row-main" data-action="edit-wish" data-event="${e(event.id)}" data-id="${e(item.id)}" style="display:block"><strong class="se-row-name">${e(item.name)}</strong></button><span class="se-row-meta"><span class="se-reason">${h(item.reason)}</span>${meta?' · '+meta:''}</span>${source}</div></div>`:`<button type="button" class="se-row-main" data-action="edit-wish" data-event="${e(event.id)}" data-id="${e(item.id)}">${contents}</button>`}<div class="se-row-actions">${cartButton(item,event,inCart)}</div></div>`;
+  }
+  function sectionHead(title,count,action,addLabel){
+    return `<div class="se-section-head"><span class="se-section-title"><h3>${h(title)}</h3>${count!==null?'<span class="se-count">'+count+'</span>':''}</span><span class="se-rule"></span><button class="se-btn" type="button" data-action="${action}">${h(addLabel)}</button></div>`;
+  }
+  function summaryBox(key,entries){return `<div class="se-summary-card"><h4>${h(key)}</h4>${entries.length?'<ul>'+entries.map(v=>'<li>'+e(v)+'</li>').join('')+'</ul>':'<span class="se-summary-empty">'+h('noSummary')+'</span>'}</div>`;}
+  function renderLog(){
+    if(logError){$('seLogCount').textContent='';$('seLogList').innerHTML=empty('readError');return;}
+    const query=logQuery.trim().toLocaleLowerCase();
+    const events=M.sortedEvents(state).filter(event=>!query||[event.name,event.date,event.location].join(' ').toLocaleLowerCase().includes(query));
+    $('seLogCount').textContent=t('eventCount',{n:events.length});
+    $('seLogList').innerHTML=events.length?events.map(listCard).join(''):empty(state.events.length?'noMatch':'noEvents');
+  }
+  function renderCart(){
+    if(logError){$('seCartCount').textContent='';$('seCartList').innerHTML=empty('readError');return;}
+    const query=cartQuery.trim().toLocaleLowerCase();
+    const rows=M.cartRows(state).filter(({event,wish})=>!query||[event.name,event.date,wish.name,wish.category,wish.price,wish.note,t(wish.reason)].join(' ').toLocaleLowerCase().includes(query));
+    $('seCartCount').textContent=t('itemCount',{n:rows.length});
+    $('seCartList').innerHTML=rows.length?rows.map(({event,wish})=>wishRow(wish,event,true)).join(''):empty(state.cart.length?'noMatch':'noCart');
+  }
+  function renderDetail(){
+    const event=M.eventById(state,eventId);
+    if(!event)return;
+    $('seDetailBack').textContent=t(detailOrigin==='cart'?'backCart':'back');
+    $('seDetailContent').innerHTML=`
+      <article class="se-event-card se-detail-card">${poster(event)}${eventInfo(event,true)}</article>
+      <section class="se-section">${sectionHead('bought',event.purchases.length,'add-purchase','addBought')}<div class="se-item-list">${event.purchases.length?event.purchases.map(item=>purchasedRow(item,event)).join(''):empty('noBought',true)}</div></section>
+      <section class="se-section">${sectionHead('missed',event.missed.length,'add-wish','addMissed')}<div class="se-item-list">${event.missed.length?event.missed.map(item=>wishRow(item,event)).join(''):empty('noMissed',true)}</div></section>
+      <section class="se-section">${sectionHead('summary',null,'edit-summary','edit')}<div class="se-summary">${summaryBox('happy',event.happy)}${summaryBox('interesting',event.interesting)}</div></section>`;
+  }
+  function render(){
+    if(view==='detail'&&(logError||!M.eventById(state,eventId))){view='log';eventId=null;}
+    const ids={log:'seLogView',detail:'seDetailView',cart:'seCartView'};
+    Object.entries(ids).forEach(([key,id])=>$(id).classList.toggle('active',key===view));
+    $('seNewEvent').hidden=view!=='log';
+    $('seNewEvent').disabled=logError;
+    root.querySelector('[data-action="edit-event"]').disabled=logError;
+    $('seLogTab').classList.toggle('active',view!=='cart');
+    $('seCartTab').classList.toggle('active',view==='cart');
+    $('seLogTab').setAttribute('aria-current',view!=='cart'?'page':'false');
+    $('seCartTab').setAttribute('aria-current',view==='cart'?'page':'false');
+    $('seCartBadge').textContent=state.cart.length?String(state.cart.length):'';
+    renderLog();renderCart();if(view==='detail')renderDetail();
+    if(syncPending){
+      root.querySelectorAll('[data-action]').forEach(node=>{if(mutations.has(node.dataset.action))node.disabled=true;});
+      $('seLogCount').textContent=t('syncing');$('seCartCount').textContent=t('syncing');
+    }else $('seNewEvent').disabled=logError;
+  }
+  function navigate(next){view=next;render();global.scrollTo(0,0);}
+  function openEvent(id,origin='log'){
+    if(logError||!M.eventById(state,id))return toast('stale');
+    eventId=id;detailOrigin=origin;navigate('detail');
+  }
+  function refresh(){
+    try{state=M.read(global.localStorage);logError=false;}catch(error){logError=true;console.warn('Stationery event log read failed',error);}
+    try{inventory=T.read(global.localStorage);inventoryError=false;}catch(error){inventoryError=true;console.warn('Techo read failed',error);}
+    render();
+  }
+  function commit(change){
+    const current=M.read(global.localStorage),next=change(current);
+    global.localStorage.setItem(M.KEY,JSON.stringify(next));state=next;logError=false;render();return next;
+  }
+  function toast(key){
+    const node=$('seToast');node.textContent=t(key);node.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>{node.hidden=true;},2200);
+  }
+  function message(prefix,key=''){const node=$('se'+prefix+'Message');node.textContent=key?t(key):'';node.dataset.message=key;}
+  function errorKey(error){
+    if(error?.message==='duplicate-inventory-link')return 'duplicateLink';
+    if(error?.message==='invalid-date')return 'invalidDate';
+    if(['stale','missing-event','missing-wish','missing-purchase','missing-inventory-item'].includes(error?.message))return 'stale';
+    return 'saveError';
+  }
+  function report(error,prefix){if(prefix)message(prefix,errorKey(error));else{toast(errorKey(error));refresh();}}
+  const getDraft=prefix=>prefix==='Event'?eventDraft:itemDraft;
+  function photoControls(prefix){
+    const draft=getDraft(prefix);if(!draft)return;
+    const url=imageURL(draft.image),img=$('se'+prefix+'Preview');
+    if(url)img.src=url;else img.removeAttribute('src');
+    img.hidden=!url;img.classList.toggle('uploading',!!draft.uploading);
+    $('se'+prefix+'RemoveImage').hidden=!url&&!draft.uploading;
+    $('seSave'+prefix).disabled=!!draft.uploading;
+  }
+  async function uploadPhoto(prefix){
+    const draft=getDraft(prefix),input=$('se'+prefix+'File'),file=input.files?.[0];
+    if(!draft||!file)return;
+    const token=draft.token=++uploadSequence;
+    draft.uploading=true;message(prefix,'uploading');photoControls(prefix);
+    try{
+      if(!global.CloudinaryAssets)throw new Error('no-upload-service');
+      const url=await global.CloudinaryAssets.uploadImage(file);
+      if(getDraft(prefix)!==draft||draft.token!==token)return;
+      if(!imageURL(url))throw new Error('invalid-image');
+      draft.image=url;message(prefix);
+    }catch(error){
+      if(getDraft(prefix)!==draft||draft.token!==token)return;
+      message(prefix,'uploadFailed');console.warn('Stationery image upload failed',error);
+    }finally{
+      if(getDraft(prefix)===draft&&draft.token===token){draft.uploading=false;input.value='';photoControls(prefix);}
+    }
+  }
+  function removePhoto(prefix){
+    const draft=getDraft(prefix);if(!draft)return;
+    draft.token=++uploadSequence;draft.image='';draft.uploading=false;
+    $('se'+prefix+'File').value='';message(prefix);photoControls(prefix);
+  }
+  function openEventEditor(id=null,focusSummary=false){
+    if(logError)return;
+    const record=id?M.eventById(state,id):null;
+    if(id&&!record)return toast('stale');
+    eventDraft={id,newId:M.makeId('event'),original:record?signature(M.metadata(record)):null,full:signature(record),image:record?.poster||'',uploading:false,token:++uploadSequence};
+    $('seEventTitle').textContent=t(id?'editEventTitle':'newEventTitle');
+    $('seEventName').value=record?.name||'';$('seEventDate').max=today();$('seEventDate').value=record?.date||today();
+    $('seEventLocation').value=record?.location||'';$('seEventNote').value=record?.note||'';
+    $('seEventHappy').value=record?.happy.join('\n')||'';$('seEventInteresting').value=record?.interesting.join('\n')||'';
+    $('seEventFile').value='';$('seDeleteEvent').hidden=!id;message('Event');photoControls('Event');
+    $('seEventDialog').showModal();if(focusSummary)$('seEventHappy').focus();
+  }
+  function closeEvent(){++uploadSequence;eventDraft=null;$('seEventDialog').close();}
+  function saveEvent(ev){
+    ev.preventDefault();const draft=eventDraft;if(!draft)return;
+    if(draft.uploading)return message('Event','waitUpload');
+    const fields={name:$('seEventName').value,date:$('seEventDate').value,location:$('seEventLocation').value,poster:draft.image,note:$('seEventNote').value,happy:splitLines($('seEventHappy').value),interesting:splitLines($('seEventInteresting').value)};
+    if(!fields.name.trim())return $('seEventName').focus();
+    try{
+      commit(current=>{
+        if(draft.id){
+          const existing=M.eventById(current,draft.id);
+          if(!existing||signature(M.metadata(existing))!==draft.original)throw new Error('stale');
+          return M.updateEvent(current,draft.id,fields);
+        }
+        return M.newEvent(current,fields,draft.newId);
+      });
+      closeEvent();openEvent(draft.id||draft.newId,draft.id?detailOrigin:'log');toast('saved');
+    }catch(error){report(error,'Event');}
+  }
+  function deleteEvent(){
+    const draft=eventDraft;if(!draft?.id||!global.confirm(t('deleteEvent')))return;
+    try{
+      commit(current=>{if(signature(M.eventById(current,draft.id))!==draft.full)throw new Error('stale');return M.removeEvent(current,draft.id);});
+      closeEvent();eventId=null;navigate('log');toast('deleted');
+    }catch(error){report(error,'Event');}
+  }
+  function itemOptions(){
+    const draft=itemDraft;if(!draft)return;
+    const kind=$('seItemKind').value||draft.kind||'consumable',reason=$('seItemReason').value||draft.reason||'other',existing=$('seExisting').value||'';
+    $('seItemKind').innerHTML=T.KINDS.map(v=>option(v,t(v),v===kind)).join('');
+    $('seItemReason').innerHTML=M.REASONS.map(v=>option(v,t(v),v===reason)).join('');
+    $('seExisting').innerHTML=option('',t('newInventory'),!existing)+draft.available.map(item=>option(item.id,[item.name,item.category].filter(Boolean).join(' · '),item.id===existing)).join('');
+    $('seExistingField').hidden=draft.type!=='purchase'||!!draft.id||!draft.available.length;
+    $('seKindField').hidden=draft.type!=='purchase';$('seReasonField').hidden=draft.type!=='wish';
+    const categories=[...new Set([...T.categories(inventory),...state.events.flatMap(event=>[...event.purchases,...event.missed].map(item=>item.category)).filter(Boolean)])].sort();
+    $('seCategories').innerHTML=categories.map(value=>option(value,value)).join('');
+  }
+  function openItemEditor(type,ownerId=eventId,id=null){
+    if(logError||!M.eventById(state,ownerId))return;
+    if(type==='purchase'&&!id&&inventoryError)return toast('inventoryError');
+    const item=id?(type==='purchase'?M.purchaseById(state,ownerId,id):M.wishById(state,ownerId,id)):null;
+    if(id&&!item)return toast('stale');
+    const linked=M.linkedInventoryIds(state);
+    itemDraft={type,eventId:ownerId,id,newId:M.makeId(type),inventoryId:M.makeId('event_item'),original:signature(item),kind:item?.kind||'consumable',reason:item?.reason||'other',image:item?.image||'',uploading:false,token:++uploadSequence,available:type==='purchase'&&!id?inventory.items.filter(item=>!linked.has(item.id)).map(item=>({...item})):[]};
+    $('seItemTitle').textContent=t(type==='purchase'?(id?'editPurchase':'newPurchase'):(id?'editWish':'newWish'));
+    $('seItemName').value=item?.name||'';$('seItemCategory').value=item?.category||'';$('seItemPrice').value=item?.price||'';$('seItemNote').value=item?.note||'';
+    $('seItemKind').innerHTML='';$('seItemReason').innerHTML='';$('seExisting').innerHTML='';itemOptions();
+    $('seItemFile').value='';$('seDeleteItem').hidden=!id;message('Item');photoControls('Item');$('seItemDialog').showModal();
+  }
+  function selectExisting(){
+    const draft=itemDraft;if(!draft||draft.id)return;
+    const existing=draft.available.find(item=>item.id===$('seExisting').value);
+    if(!existing)return;
+    draft.token=++uploadSequence;draft.uploading=false;draft.image=existing.image;$('seItemFile').value='';
+    $('seItemName').value=existing.name;$('seItemCategory').value=existing.category;$('seItemKind').value=existing.kind;$('seItemNote').value=existing.note;
+    message('Item');photoControls('Item');
+  }
+  function closeItem(){++uploadSequence;itemDraft=null;$('seItemDialog').close();}
+  function saveItem(ev){
+    ev.preventDefault();const draft=itemDraft;if(!draft)return;
+    if(draft.uploading)return message('Item','waitUpload');
+    const fields={name:$('seItemName').value,category:$('seItemCategory').value,kind:$('seItemKind').value,image:draft.image,price:$('seItemPrice').value,note:$('seItemNote').value,reason:$('seItemReason').value};
+    if(!fields.name.trim())return $('seItemName').focus();
+    try{
+      let resultKey='saved';
+      if(draft.type==='purchase'&&!draft.id){
+        if(inventoryError)return message('Item','inventoryError');
+        const existingItemId=$('seExisting').value||null;
+        const result=M.saveNewPurchase(global.localStorage,draft.eventId,fields,{id:draft.newId,inventoryId:draft.inventoryId,existingItemId});
+        state=result.state;inventory=result.inventory;inventoryError=false;render();
+        resultKey=result.created?'purchased':'linked';
+      }else{
+        commit(current=>{
+          if(draft.id){
+            const existing=draft.type==='purchase'?M.purchaseById(current,draft.eventId,draft.id):M.wishById(current,draft.eventId,draft.id);
+            if(signature(existing)!==draft.original)throw new Error('stale');
+            return draft.type==='purchase'?M.updatePurchase(current,draft.eventId,draft.id,fields):M.updateWish(current,draft.eventId,draft.id,fields);
+          }
+          resultKey='addedCart';return M.addWish(current,draft.eventId,fields,draft.newId);
+        });
+      }
+      closeItem();toast(resultKey);
+    }catch(error){report(error,'Item');}
+  }
+  function deleteItem(){
+    const draft=itemDraft;if(!draft?.id||!global.confirm(t(draft.type==='purchase'?'deletePurchase':'deleteWish')))return;
+    try{
+      commit(current=>{
+        const existing=draft.type==='purchase'?M.purchaseById(current,draft.eventId,draft.id):M.wishById(current,draft.eventId,draft.id);
+        if(signature(existing)!==draft.original)throw new Error('stale');
+        return draft.type==='purchase'?M.removePurchase(current,draft.eventId,draft.id):M.removeWish(current,draft.eventId,draft.id);
+      });
+      closeItem();toast('deleted');
+    }catch(error){report(error,'Item');}
+  }
+  function onClick(ev){
+    const button=ev.target.closest('[data-action]');if(!button||button.disabled)return;
+    const {action,id,event,form,add}=button.dataset;
+    if(syncPending&&mutations.has(action))return toast('syncing');
+    if(action==='new-event')openEventEditor();
+    else if(action==='open-event')openEvent(id);
+    else if(action==='open-source')openEvent(id,'cart');
+    else if(action==='log')navigate('log');
+    else if(action==='cart')navigate('cart');
+    else if(action==='back-detail')navigate(detailOrigin);
+    else if(action==='edit-event'||action==='edit-summary')openEventEditor(eventId,action==='edit-summary');
+    else if(action==='add-purchase')openItemEditor('purchase');
+    else if(action==='add-wish')openItemEditor('wish');
+    else if(action==='edit-purchase')openItemEditor('purchase',event,id);
+    else if(action==='edit-wish')openItemEditor('wish',event,id);
+    else if(action==='close-event')closeEvent();
+    else if(action==='close-item')closeItem();
+    else if(action==='delete-event')deleteEvent();
+    else if(action==='delete-item')deleteItem();
+    else if(action==='choose-image')$('se'+form+'File').click();
+    else if(action==='remove-image')removePhoto(form);
+    else if(action==='toggle-cart'){
+      try{commit(current=>M.setCartActive(current,event,id,add==='true'));toast(add==='true'?'addedCart':'removedCart');}catch(error){report(error);}
+    }
+  }
+  function onInput(ev){
+    if(ev.target.id==='seLogSearch'){logQuery=ev.target.value;renderLog();}
+    else if(ev.target.id==='seCartSearch'){cartQuery=ev.target.value;renderCart();}
+  }
+  function onChange(ev){
+    if(ev.target.id==='seEventFile')uploadPhoto('Event');
+    else if(ev.target.id==='seItemFile')uploadPhoto('Item');
+    else if(ev.target.id==='seExisting')selectExisting();
+  }
+  function languageChange(){
+    translate();render();
+    if(eventDraft){$('seEventTitle').textContent=t(eventDraft.id?'editEventTitle':'newEventTitle');message('Event',$('seEventMessage').dataset.message);}
+    if(itemDraft){$('seItemTitle').textContent=t(itemDraft.type==='purchase'?(itemDraft.id?'editPurchase':'newPurchase'):(itemDraft.id?'editWish':'newWish'));itemOptions();message('Item',$('seItemMessage').dataset.message);}
+  }
+  function mount(){
+    root=$('seRoot');if(!root)return;
+    root.innerHTML=markup();translate();
+    root.addEventListener('click',onClick);root.addEventListener('input',onInput);root.addEventListener('change',onChange);
+    $('seEventForm').addEventListener('submit',saveEvent);$('seItemForm').addEventListener('submit',saveItem);
+    $('seEventDialog').addEventListener('close',()=>{if(!$('seEventDialog').open){++uploadSequence;eventDraft=null;}});
+    $('seItemDialog').addEventListener('close',()=>{if(!$('seItemDialog').open){++uploadSequence;itemDraft=null;}});
+    global.addEventListener('storage',event=>{if([M.KEY,T.KEY,null].includes(event.key))refresh();});
+    const releaseStartup=()=>{syncPending=false;refresh();};
+    global.addEventListener('liminal-cloud-ready',releaseStartup);
+    if(syncPending)Promise.resolve().then(()=>global.CloudSync.whenReady()).then(releaseStartup,releaseStartup);
+    global.addEventListener('omniverse:languagechange',languageChange);
+    refresh();
+  }
+  global.switchView=id=>{const next={seLogView:'log',seCartView:'cart',seDetailView:'detail'}[id];if(next)navigate(next);};
+  mount();
+})(window);

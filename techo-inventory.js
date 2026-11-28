@@ -657,6 +657,19 @@
       message('ivGroupMessage',$('ivGroupMessage').dataset.message);
     }
   }
+  let linkReady=typeof global.CloudSync?.whenReady!=='function';
+  function openLinkedInventoryItem() {
+    if(!linkReady)return;
+    const id = new URLSearchParams(global.location.search).get('inventoryItem');
+    if (!id || unreadable || !M.itemById(state,id) || itemDraft || groupDraft) return;
+    try {
+      const url = new URL(global.location.href);
+      url.searchParams.delete('inventoryItem');
+      global.history.replaceState(global.history.state,'',url.pathname+url.search+url.hash);
+    } catch (error) {}
+    openItem(id);
+  }
+  function refreshLinkedInventory() {refresh();openLinkedInventoryItem();}
   function mount() {
     if (root) return;
     root = $('viewInventory');
@@ -670,10 +683,12 @@
     $('ivGroupForm').addEventListener('submit',saveGroup);
     $('ivItemDialog').addEventListener('close',() => {if (!$('ivItemDialog').open) {++uploadSequence;itemDraft = null;}});
     $('ivGroupDialog').addEventListener('close',() => {if (!$('ivGroupDialog').open) groupDraft = null;});
-    global.addEventListener('storage',event => {if (event.key === M.KEY || event.key === null) refresh();});
-    global.addEventListener('liminal-cloud-ready',refresh);
+    global.addEventListener('storage',event => {if (event.key === M.KEY || event.key === null) refreshLinkedInventory();});
+    const releaseLink=()=>{linkReady=true;refreshLinkedInventory();};
+    global.addEventListener('liminal-cloud-ready',releaseLink);
+    if(!linkReady)Promise.resolve().then(()=>global.CloudSync.whenReady()).then(releaseLink,releaseLink);
     global.addEventListener('omniverse:languagechange',languageChange);
-    refresh();
+    refreshLinkedInventory();
   }
   global.TechoInventoryPage = {mount, refresh};
 })(window);

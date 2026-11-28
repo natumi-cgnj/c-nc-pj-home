@@ -5079,5 +5079,6 @@ window.AppLanguageCatalog = {
   "角色": ["キャラクター", "Characters"],
   "角色关系": ["キャラクターの関係", "Character relations"],
   "品牌": ["ブランド", "Brands"],
-  "店铺与补货": ["店舗・補充", "Stores & restocks"]
+  "店铺与补货": ["店舗・補充", "Stores & restocks"],
+  "{0}场 / {1}件暂存": ["{0}件のイベント / {1}件リスト", "{0} events / {1} saved items"]
 };

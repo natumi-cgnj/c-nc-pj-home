@@ -142,7 +142,7 @@ test('cloud sync keeps running everywhere while its status badge stays on Home',
     'artist.html', 'backup.html', 'cbi.html', 'cinema.html', 'daily.html', 'dungeon.html',
     'dynamics.html', 'event.html', 'gacha.html', 'habit.html', 'index.html', 'kitchen.html',
     'meals.html', 'music.html', 'organize.html', 'reading.html', 'recipe.html', 'schedule.html',
-    'shop.html', 'story.html', 'study.html', 'techo.html', 'wallet.html', 'world-empty.html'
+    'shop.html', 'story.html', 'study.html', 'stationery-events.html', 'techo.html', 'wallet.html', 'world-empty.html'
   ];
   pages.forEach(page => {
     const html = require('./tests/helpers/localized-source.cjs').readFileSync(page, 'utf8');
@@ -150,8 +150,8 @@ test('cloud sync keeps running everywhere while its status badge stays on Home',
       assert.match(html, /location\.replace\('kitchen\.html'\+location\.search\+location\.hash\)/);
       return; // The retired entry redirects to the synced ACTIVITY page.
     }
-    // Techo and the backup page use the later inventory-aware cache reference.
-    const version = ['backup.html','techo.html'].includes(page) ? '20261128-inventory1' : '20261125-language1';
+    // Home, Techo, event log and backup use the newest event-aware sync cache reference.
+    const version = ['index.html','backup.html','techo.html','stationery-events.html'].includes(page) ? '20261129-stationery-events1' : '20261125-language1';
     assert.ok(html.includes('cloud-sync.js?v='+version), page);
   });
   assert.match(cloudSync, /function showsCloudBadge\(\)[\s\S]*?=== 'index\.html'/);

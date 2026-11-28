@@ -25,6 +25,7 @@
     'music.html': true,
     'reading.html': true,
     'recipe.html': true,
+    'stationery-events.html': true,
     'techo.html': true
   };
 

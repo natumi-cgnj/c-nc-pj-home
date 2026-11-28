@@ -648,6 +648,38 @@ async function testTechoInventorySyncAndBackupKeepReferenceArchiveSeparate() {
   assert.deepEqual(backup.techo_archive_db,archive);
 }
 
+async function testStationeryEventLogAndTechoPurchaseSync() {
+  const M=require('../stationery-events-model.js'),T=require('../techo-inventory-model.js');
+  const prior=T.createItem(T.empty(),{name:'Existing item',kind:'durable',inUse:true},'old');
+  const archive={version:4,items:[],lists:[]};
+  const env=makeEnvironment({pathname:'/stationery-events.html',remoteValue:{},localValue:{},
+    localStates:{techo_archive_db:archive},remoteStates:{[T.KEY]:prior,techo_archive_db:archive},alreadyReloaded:true});
+  await env.window.CloudSync.whenReady();
+  assert.deepEqual(T.read(env.localStorage),prior);
+  let log=M.newEvent(M.empty(),{name:'Fair',date:'2026-11-28',location:'Osaka'},'fair');
+  log=M.addWish(log,'fair',{name:'Sold out tape',reason:'sold-out'},'wish');
+  env.localStorage.setItem(M.KEY,JSON.stringify(log));
+  const result=M.saveNewPurchase(env.localStorage,'fair',{name:'Notebook',kind:'durable'}, {id:'purchase',inventoryId:'new'});
+  await env.window.CloudSync.syncKey(T.KEY);
+  await env.window.CloudSync.syncKey(M.KEY);
+  assert.deepEqual(currentRow(env,T.KEY).state_data,result.inventory);
+  assert.deepEqual(currentRow(env,M.KEY).state_data,result.state);
+  log=M.setCartActive(M.read(env.localStorage),'fair','wish',false);
+  env.localStorage.setItem(M.KEY,JSON.stringify(log));
+  await env.window.CloudSync.syncKey(M.KEY);
+  assert.deepEqual(currentRow(env,T.KEY).state_data,result.inventory,'cart edit never alters physical inventory');
+  assert.equal(currentRow(env,M.KEY).state_data.events[0].missed.length,1);
+  assert.deepEqual(currentRow(env,'techo_archive_db').state_data,archive);
+  const second=makeEnvironment({pathname:'/stationery-events.html',remoteValue:{},localValue:{},remoteStates:{[M.KEY]:log,[T.KEY]:result.inventory},alreadyReloaded:true});
+  await second.window.CloudSync.whenReady();
+  assert.deepEqual(M.read(second.localStorage),log);
+  assert.deepEqual(T.read(second.localStorage),result.inventory);
+  const snapshot=await env.window.CloudSync.createSnapshot('manual');
+  const states=currentRow(env,snapshot).state_data.states;
+  assert.deepEqual(states[M.KEY],log);
+  assert.deepEqual(states[T.KEY],result.inventory);
+}
+
 async function main() {
   await testRemotePullNotifiesOpenModulesAfterTheWholeBatch();
   await testCloudImageLateRequestCannotReplaceTheCurrentPhoto();
@@ -663,6 +695,7 @@ async function main() {
   await testActivityMergeAfterCloudPull();
   await testWorldFilesExplicitSyncIsScopedAndRecoverable();
   await testTechoInventorySyncAndBackupKeepReferenceArchiveSeparate();
+  await testStationeryEventLogAndTechoPurchaseSync();
   console.log('cloud-sync guard behavior: ok');
 }
 

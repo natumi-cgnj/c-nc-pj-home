@@ -49,7 +49,7 @@ test('six slots per category with the agreed vertical pairs and no dead links', 
   }
   assert.deepEqual(groups.daily.filter(c=>c.href).map(c=>c.href),['ledger.html','diet.html']);
   assert.deepEqual(groups.collect.filter(c=>c.href).map(c=>c.href),['cinema.html','techo.html','kitchen.html','reading.html','bjd.html']);
-  assert.equal(groups.events.filter(c=>c.href).length,0,'new event types are reservations until implemented');
+  assert.deepEqual(groups.events.filter(c=>c.href).map(c=>c.href),['stationery-events.html'],'only the first Events slot is implemented');
   assert.equal(groups.rewards.filter(c=>c.href).length,0,'Favorites is a skeleton, not an empty fake feature');
   assert.equal((html.match(/data-ui="Favorites">Favorites<\/div>/g)||[]).length,2,'same fourth category on desktop and mobile');
   assert.match(html,/rewards:\{title:'Favorites',pageId:'pageRewards'\}/,'stable pager link identity');
@@ -95,11 +95,12 @@ test('shortcut picker includes only real entries, including Tools, regardless of
   vm.createContext(context);
   vm.runInContext(src,context);
   const entries=Array.from(context.getAllDSEntries());
-  assert.equal(entries.length,14);
+  assert.equal(entries.length,15);
   assert.ok(entries.every(entry=>entry.href));
   assert.ok(entries.some(entry=>entry.href==='backup.html'&&entry.category==='system'));
   assert.ok(entries.some(entry=>entry.href==='techo.html'&&entry.category==='collect'));
-  assert.ok(!entries.some(entry=>entry.category==='rewards'||entry.category==='events'));
+  assert.ok(!entries.some(entry=>entry.category==='rewards'));
+  assert.ok(entries.some(entry=>entry.href==='stationery-events.html'&&entry.category==='events'));
   assert.ok(!entries.some(entry=>['wallet','kitchen'].includes(entry.moduleId)||['wallet.html','meals.html'].includes(entry.href)));
 });
 
