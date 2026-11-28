@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh">
 <head>
-<script src="app-language-data.js?v=20261126-diet-tasks1"></script>
+<script src="app-language-data.js?v=20261128-inventory1"></script>
 <script src="app-language.js?v=20261125-language1"></script>
 <script type="module" src="dialogue-translations.mjs?v=20261125-language1"></script>
 
@@ -82,7 +82,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
 <div class="confirm-title" data-ui="确认恢复数据？">确认恢复数据？</div><div class="confirm-msg" id="confirmMsg"></div>
 <div class="confirm-btns"><button class="cbtn-cancel" onclick="hideConfirm()" data-ui="取消">取消</button><button class="cbtn-danger" onclick="runConfirmedRestore()" data-ui="覆盖恢复">覆盖恢复</button></div>
 </div></div>
-<script src="cloud-sync.js?v=20261126-diet-tasks1"></script>
+<script src="cloud-sync.js?v=20261128-inventory1"></script>
 <script src="app-back.js?v=20261010-home-return2"></script>
 <script>
 if(window.__LIMINAL_REDIRECTING) throw new Error('Redirecting to cloud login');
@@ -125,6 +125,7 @@ const SYS=[
 {key:'shop_db',name:'\u5546\u57CE',color:'#D85A30',desc:d=>{if(!d)return'-';return(d.owned||[]).length+'\u4EF6';}},
 {key:'activity_db',name:'旧活动归档',color:'#9B6BCC',desc:collectionDesc},
 {key:'cinema_db',name:'\u5F71\u89C6',color:'#8F78C6',desc:d=>{if(!Array.isArray(d))return'-';const total=d.reduce((n,p)=>n+(p.items||[]).length,0),done=d.reduce((n,p)=>n+(p.items||[]).filter(i=>i.collected).length,0);return d.length+'\u4E2A\u9879\u76EE '+done+'/'+total;}},
+{key:'techo_inventory_v1',name:'手账 · 持有',color:'#B39C71',desc:d=>{if(!d)return'-';const label=(d.items||[]).length+'件 / '+(d.groups||[]).length+'组';return window.AppLanguage?.ui(label)||label;}},
 {key:'stationery_db',name:'\u6587\u5177',color:'#D4A030',desc:stationeryDesc},
 {key:'shortcut-order',name:'\u9996\u9875\u5FEB\u6377\u5165\u53E3\u6392\u5E8F',color:'#8396A8',desc:d=>Array.isArray(d)?d.length+'\u4E2A\u5165\u53E3':'\u9ED8\u8BA4'},
 {key:'home_custom_shortcuts',name:'\u9996\u9875\u5FEB\u6377\u5165\u53E3',color:'#8396A8',desc:d=>Array.isArray(d)?d.length+'\u4E2A\u5165\u53E3':'\u9ED8\u8BA4'},

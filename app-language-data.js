@@ -5055,5 +5055,7 @@ window.AppLanguageCatalog = {
   "停止追更？不会删除原有观影记录。": [
     "フォローを解除しますか？既存の視聴記録は削除されません。",
     "Stop following? Existing viewing records will be kept."
-  ]
+  ],
+  "手账 · 持有": ["手帳 · 持ち物", "Techo · Inventory"],
+  "{0}件 / {1}组": ["{0}件 / {1}セット", "{0} items / {1} sets"]
 };

@@ -626,6 +626,28 @@ async function testWorldFilesExplicitSyncIsScopedAndRecoverable() {
   assert.deepEqual(JSON.parse(second.localStorage.getItem(key)),changed);
 }
 
+async function testTechoInventorySyncAndBackupKeepReferenceArchiveSeparate() {
+  const M = require('../techo-inventory-model.js');
+  const key = M.KEY;
+  const archive = {version:4, items:[{id:'reference',name:'Original reference card'}], lists:[]};
+  let original = M.createItem(M.empty(),{name:'mt',kind:'consumable'},'tape');
+  original = M.createItem(original,{name:'Rollbahn',kind:'durable'},'notebook');
+  original = M.saveGroup(original,{name:'My set',primaryId:'notebook',memberIds:['tape']},null,'set');
+  const env = makeEnvironment({pathname:'/techo.html',remoteValue:{},localValue:{},
+    localStates:{techo_archive_db:archive},remoteStates:{techo_archive_db:archive,[key]:original},alreadyReloaded:true});
+  await env.window.CloudSync.whenReady();
+  assert.deepEqual(JSON.parse(env.localStorage.getItem(key)),original,'inventory arrives separately on another device');
+  const changed = M.setRemaining(original,'tape','half');
+  env.localStorage.setItem(key,JSON.stringify(changed));
+  await env.window.CloudSync.syncKey(key);
+  assert.deepEqual(currentRow(env,key).state_data,changed,'inventory is included in current-page syncing');
+  assert.deepEqual(currentRow(env,'techo_archive_db').state_data,archive,'old Item/List remains unchanged');
+  const snapshotKey = await env.window.CloudSync.createSnapshot('manual');
+  const backup = currentRow(env,snapshotKey).state_data.states;
+  assert.deepEqual(backup[key],changed,'a full snapshot contains inventory and its memberships');
+  assert.deepEqual(backup.techo_archive_db,archive);
+}
+
 async function main() {
   await testRemotePullNotifiesOpenModulesAfterTheWholeBatch();
   await testCloudImageLateRequestCannotReplaceTheCurrentPhoto();
@@ -640,6 +662,7 @@ async function main() {
   await testFullSnapshotCanBeRestoredSafely();
   await testActivityMergeAfterCloudPull();
   await testWorldFilesExplicitSyncIsScopedAndRecoverable();
+  await testTechoInventorySyncAndBackupKeepReferenceArchiveSeparate();
   console.log('cloud-sync guard behavior: ok');
 }
 

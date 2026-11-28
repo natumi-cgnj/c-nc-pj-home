@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const html = fs.readFileSync(path.join(__dirname, '..', 'techo.html'), 'utf8');
 const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(match => match[1]).filter(Boolean);
 let source = scripts.at(-1);
-source = source.replace(/load\(\);renderItems\(\);\s*$/, '');
+source = source.replace(/load\(\);window\.TechoInventoryPage\?\.mount\(\);syncTechoTabs\('viewInventory'\);\s*$/, '');
 source += `\n;globalThis.__testApi={
   getDb:()=>db,setDb:value=>{db=value;},load,save,normalizeTechoData,clampCols,
   renderItems,renderRefList,openRefDetail,openRefItemDetail,openGridItemDetail,handleRefItemClick,handleGridItemClick,toggleListItemCheck,toggleGridItemCheck,reorderRefProjects,
@@ -38,8 +38,8 @@ const document = {
   addEventListener() {}, removeEventListener() {},
   getElementById(id) { if (!elements.has(id)) elements.set(id, element(id)); return elements.get(id); },
   querySelectorAll(selector) {
-    if (selector === '.view') return ['viewItems','viewRef','viewRefDetail','viewRefItemDetail'].map(id => this.getElementById(id));
-    if (selector === '.tab-bar button') return ['tab-items','tab-list'].map(id => this.getElementById(id));
+    if (selector === '.view') return ['viewInventory','viewItems','viewRef','viewRefDetail','viewRefItemDetail'].map(id => this.getElementById(id));
+    if (selector === '.tab-bar button') return ['tab-inventory','tab-items','tab-list'].map(id => this.getElementById(id));
     return [];
   },
   elementFromPoint() { return null; },
@@ -215,9 +215,14 @@ assert.equal(state.sections[0].count, 0, 'moving an Item out of a section repair
 document.getElementById('viewItems').classList.add('active');
 api.switchTechoTab('list');
 assert.equal(document.getElementById('viewRefDetail').classList.contains('active'), true, 'the List tab restores its open detail');
-assert.equal(document.getElementById('tab-list').classList.contains('active'), true, 'the second bottom tab is List');
+assert.equal(document.getElementById('tab-list').classList.contains('active'), true, 'List remains independently selectable');
 
-assert.match(html, /class="tab-bar"[\s\S]*?>ITEM<\/button>[\s\S]*?>LIST<\/button>/, 'Techo exposes only Item and List as bottom tabs');
+assert.match(html, /class="tab-bar"[\s\S]*?>INVENTORY<\/button>[\s\S]*?>ITEM<\/button>[\s\S]*?>LIST<\/button>/, 'Inventory comes before the original Item and List');
+api.switchTechoTab('inventory');
+assert.equal(document.getElementById('viewInventory').classList.contains('active'), true);
+assert.equal(document.getElementById('tab-inventory').classList.contains('active'), true);
+api.switchTechoTab('list');
+assert.equal(document.getElementById('viewRefDetail').classList.contains('active'), true, 'List restores its detail after visiting Inventory');
 assert.doesNotMatch(html, />REF<\/button>|id="tab-ref"|id="tab-catalog"/, 'the Ref and old List tabs are gone');
 assert.doesNotMatch(html, /id="viewCatalog"|id="catalogModal"|id="catRecordModal"/, 'the old List screens and acquisition modal are gone');
 assert.doesNotMatch(html, /id="refItemModeSelect"|id="refItemListTargetField"/, 'the Ref-to-List mode and target controls are gone');

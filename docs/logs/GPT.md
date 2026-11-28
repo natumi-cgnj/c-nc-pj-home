@@ -1632,3 +1632,10 @@ Keep each head and torso about the SAME SIZE as its reference counterpart. Prese
 - 隔离：仅使用独立的会话存档键 `techo_legacy_demo_20260903_v1`；禁止外部数据连接，图片选择改为本地读取；不接触现版的 localStorage、CloudSync、云端图片或备份。现版 `techo.html`、`stationery.html` 及首页维持原样。直接打开 `techo-legacy.html`；`?tab=list`、`?tab=ref` 可直达对应页；`?reset=1` 仅重置本演示数据。
 - 验证：4项测试通过，涵盖原三页实际渲染函数、LIST购入详情、REF关联、数量和分栏、编辑与分配、独立保存和重置、无生产存档及网络依赖。JS语法通过；未在真实账号写入示例。
 - 文件：新增 `techo-legacy.html`、`techo-legacy-demo.js`、`tests/techo-legacy-demo.test.js` 及本日志。仅部署静态独立演示页，未改现版及数据库。
+
+## 2026-11-28｜Techo 持有与使用管理
+
+- 在现版 Techo 前新增默认 INVENTORY 页，保留 ITEM／LIST 数据格式、内容及各自导航。持有方式与物品类别独立：消耗品余量为全新、稍微使用、用了一半、余量很少、已用完；长期持有品只显示使用状态。已用完亮金色，在用亮绿色。
+- 组合只关联既有物品的 ID，可指定主物品、移动成员、移出或解除组合；编辑或删除组合不复制或级联删除物品。删除不需要的物品只移除该条持有记录和关联。支持搜索、类别／状态过滤、可选照片及中日英界面。
+- 独立键 `techo_inventory_v1` 加入现有 CloudSync 和备份，首次打开不写空存档、不注入示例、不读取或修改实际账号记录；旧版演示、其他模块及服务端结构均未改动。
+- 验证：Techo 新模型／旧档案／旧版演示、云同步保护及语言共 14 项检查通过；隔离 DOM 使用测试数据验证新增、点亮、组合移动、删除、切换语言与页面以及重新加载保留。发布走既有 GitHub Pages main。
