@@ -5057,5 +5057,27 @@ window.AppLanguageCatalog = {
     "Stop following? Existing viewing records will be kept."
   ],
   "手账 · 持有": ["手帳 · 持ち物", "Techo · Inventory"],
-  "{0}件 / {1}组": ["{0}件 / {1}セット", "{0} items / {1} sets"]
+  "{0}件 / {1}组": ["{0}件 / {1}セット", "{0} items / {1} sets"],
+  "Favorites": ["お気に入り", "Favorites"],
+  "Tools": ["ツール", "Tools"],
+  "数据工具": ["データ管理", "Data tools"],
+  "旧版入口": ["旧機能", "Legacy tools"],
+  "预留": ["準備中", "Reserved"],
+  "工作": ["仕事", "Work"],
+  "家居": ["家具・住まい", "Home furnishings"],
+  "衣物与日用品": ["衣類・日用品", "Clothing & essentials"],
+  "手账活动": ["手帳・文具イベント", "Stationery events"],
+  "影视艺人活动": ["映像・芸能イベント", "Film & artists"],
+  "娃展": ["ドールイベント", "Doll events"],
+  "联名特典活动": ["コラボ・特典イベント", "Collab & bonus events"],
+  "观察中 ①": ["観察中 ①", "Exploring ①"],
+  "观察中 ②": ["観察中 ②", "Exploring ②"],
+  "联名特典收集": ["コラボ特典コレクション", "Collab extras collection"],
+  "专题收集 ②": ["テーマ収集 ②", "Collection project ②"],
+  "AU 世界": ["AU 世界", "AU worlds"],
+  "原作世界": ["原作の世界", "Canon worlds"],
+  "角色": ["キャラクター", "Characters"],
+  "角色关系": ["キャラクターの関係", "Character relations"],
+  "品牌": ["ブランド", "Brands"],
+  "店铺与补货": ["店舗・補充", "Stores & restocks"]
 };

@@ -42,6 +42,7 @@ class Node {
       if (selector === 'a[href]' && node.href) return node;
       if (selector === '.ds-item[href]' && node.href && node.classes.has('ds-item')) return node;
       if (selector === '.home-page' && node.classes.has('home-page')) return node;
+      if (selector === '#homeToolsDialog' && node.id === 'homeToolsDialog') return node;
       if (selector === '.entry-grid' && node.classes.has('entry-grid')) return node;
     }
     return null;
@@ -68,8 +69,11 @@ function fixture({ url = 'https://example.test/index.html?world=cbi', state = nu
   const shortcut = desktop.appendChild(new Node('shortcut', ['ds-item']));
   shortcut.href = 'kitchen.html';
   const popup = body.appendChild(new Node('catPopupBody'));
+  const tools = body.appendChild(new Node('homeToolsDialog'));
+  const backup = tools.appendChild(new Node('backup', ['entry-card']));
+  backup.href = 'backup.html';
   const dots = pages.map((_, page) => new Node('dot-' + page, ['page-dot'], { page: String(page) }));
-  const nodes = [body, pager, ...pages, mobile, desktop, popup, ...dots];
+  const nodes = [body, pager, ...pages, mobile, desktop, popup, tools, backup, ...dots];
   const document = {
     body, readyState: 'complete', listeners: new Map(),
     getElementById: id => nodes.find(node => node.id === id) || null,
@@ -123,7 +127,7 @@ function fixture({ url = 'https://example.test/index.html?world=cbi', state = nu
   if (guarded) vm.runInContext(appBack, context);
   vm.runInContext(pagerScript, context);
   return {
-    window, pager, pages, links, shortcut, popup, storage, entries, context,
+    window, pager, pages, links, shortcut, popup, backup, storage, entries, context,
     swipe: page => { pager.scrollLeft = page * pager.clientWidth; pager.dispatch('scroll'); },
     click: node => {
       const event = { target: node, button: 0, defaultPrevented: false };
@@ -133,7 +137,7 @@ function fixture({ url = 'https://example.test/index.html?world=cbi', state = nu
   };
 }
 
-for (const [page, name] of [[2, 'Dailies'], [3, 'Events'], [4, 'Archive'], [5, 'Rewards']]) {
+for (const [page, name] of [[2, 'Dailies'], [3, 'Events'], [4, 'Archive'], [5, 'Favorites']]) {
   test(`native Back reloads the ${name} entry page instead of the main Home page`, () => {
     const home = fixture();
     home.swipe(page);
@@ -173,6 +177,21 @@ test('Home shortcuts return to the main page after both reload and bfcache resto
   home.window.dispatch('pageshow', { persisted: true });
   assert.equal(home.pager.scrollLeft, home.pager.clientWidth);
   assert.equal(home.storage.size, 0, 'shortcut origin is consumed once');
+});
+
+test('independent Tools links return to the main page instead of the former Rewards page', () => {
+  const home = fixture({ url: 'https://example.test/index.html?p=5&world=cbi' });
+  home.click(home.backup);
+  home.window.dispatch('pagehide');
+  assert.equal(new URL(home.window.location.href).searchParams.get('p'),null);
+  assert.equal(home.storage.get('home_shortcut_return_main_v1'),'1');
+  assert.deepEqual(JSON.parse(home.storage.get('liminal_module_home_return_v1')), {
+    module:'/backup.html',home:'https://example.test/index.html?world=cbi'
+  });
+  const returned = fixture({url:'https://example.test/index.html?p=5',storage:new Map(home.storage)});
+  assert.equal(returned.pager.scrollLeft,returned.pager.clientWidth);
+  assert.equal(new URL(returned.window.location.href).searchParams.get('world'),'cbi');
+  assert.equal(returned.storage.size,0);
 });
 
 test('desktop category links retain their source when the real grid is moved into a popup', () => {

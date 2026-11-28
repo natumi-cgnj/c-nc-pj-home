@@ -172,7 +172,7 @@ test('CBI locations have separate day and night banner scenes', () => {
 });
 
 test('world-sensitive entries use stable identities instead of mutable hrefs', () => {
-  for (const id of ['daily-drop', 'ledger', 'wallet', 'kitchen', 'story', 'dungeon', 'gacha']) {
+  for (const id of ['daily-drop', 'ledger', 'diet', 'story', 'dungeon', 'gacha']) {
     assert.match(index, new RegExp(`data-entry-id="${id}"`));
   }
   assert.match(index, /function entryOrderKey\(card\)/);
@@ -203,7 +203,7 @@ test('world and CBI data participate in cloud sync and full backup', () => {
 });
 
 test('food archive stays global while meals and recipes switch world layers', () => {
-  assert.match(index, /href="meals\.html" data-world-module="kitchen" data-entry-id="kitchen"/);
+  assert.doesNotMatch(index, /class="entry-card" href="meals\.html"/,'the legacy meal entry is retired from Home, not from its data layer');
   assert.match(index, /href="kitchen\.html" data-entry-id="food-archive"/);
   assert.match(index, /hasSavedModule\?s\.moduleId:/,
     'desktop shortcuts must preserve an explicitly empty module id for global entries such as Food');
