@@ -7,9 +7,31 @@
   'use strict';
   const KEY = 'stationery_event_log_v1';
   const REASONS = Object.freeze(['expensive','sold-out','hesitated','other']);
-  const empty = () => ({version:1,categories:[],events:[],cart:[]});
+  const SOURCES = Object.freeze(['bought','bonus']);
+  const DEFAULT_CATEGORY_ID = 'category_log';
+  const defaultCategory = (id=DEFAULT_CATEGORY_ID) => ({id,name:'LOG',heading:'Attended Events'});
+  const empty = () => ({version:1,categoryLayout:1,categories:[defaultCategory()],events:[],cart:[]});
   const text = value => typeof value === 'string' ? value.trim() : '';
   const lines = values => (Array.isArray(values) ? values : []).map(text).filter(Boolean);
+  const priceText = value => typeof value==='number'&&Number.isFinite(value)&&value>=0?String(value):text(value);
+  function parseYen(value) {
+    const raw=priceText(value).normalize('NFKC').trim();
+    if(/^(?:無料|无料|免费|free)$/i.test(raw))return 0;
+    const amount=raw.replace(/^(?:¥|JPY)\s*/i,'').replace(/\s*(?:円|日元|JPY|yen)$/i,'').trim();
+    if(!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(amount))return null;
+    const number=Number(amount.replace(/,/g,''));
+    return Number.isSafeInteger(number)?number:null;
+  }
+  function spending(items) {
+    let amount=0,known=0,unknown=0;
+    for(const item of items){
+      const value=parseYen(item.price);
+      if(value===null||!Number.isSafeInteger(amount+value))unknown++;
+      else{amount+=value;known++;}
+    }
+    return {amount,known,unknown};
+  }
+  const eventSpending = event => spending(event.purchases.filter(item=>item.source!=='bonus'));
   const makeId = prefix => Techo.makeId(prefix);
   const eventById = (state,id) => state.events.find(event=>event.id===id);
   const categoryById = (state,id) => (state.categories||[]).find(category=>category.id===id);
@@ -22,18 +44,18 @@
     return date;
   }
   function metadata(input) {
-    const result = {name:text(input.name),date:dateValue(input.date),location:text(input.location),poster:text(input.poster),categoryId:text(input.categoryId)||null,ticket:typeof input.ticket==='number'&&Number.isFinite(input.ticket)&&input.ticket>=0?String(input.ticket):text(input.ticket),note:text(input.note),happy:lines(input.happy),interesting:lines(input.interesting)};
+    const result = {name:text(input.name),date:dateValue(input.date),location:text(input.location),poster:text(input.poster),categoryId:text(input.categoryId)||null,ticket:priceText(input.ticket),note:text(input.note),memory:Array.isArray(input.memory)?lines(input.memory):[...lines(input.happy),...lines(input.interesting)],happy:lines(input.happy),interesting:lines(input.interesting)};
     if (!result.name) throw new Error('invalid-event');
     return result;
   }
   function itemFields(input) {
-    const result = {name:text(input.name),category:text(input.category),kind:Techo.KINDS.includes(input.kind)?input.kind:'consumable',image:text(input.image),price:text(input.price),note:text(input.note)};
+    const result = {name:text(input.name),category:text(input.category),kind:Techo.KINDS.includes(input.kind)?input.kind:'consumable',image:text(input.image),price:priceText(input.price),note:text(input.note)};
     if (!result.name) throw new Error('invalid-item');
     return result;
   }
   function purchaseRecord(input,id,inventoryId) {
     if (!id || !inventoryId) throw new Error('invalid-purchase');
-    return {id,inventoryId,...itemFields(input)};
+    return {id,inventoryId,...itemFields(input),source:SOURCES.includes(input.source)?input.source:'bought',bundle:text(input.bundle)};
   }
   function wishRecord(input,id) {
     if (!id) throw new Error('invalid-wish');
@@ -46,14 +68,14 @@
       missed:(Array.isArray(input.missed)?input.missed:[]).map(w=>wishRecord(w,text(w.id)))};
   }
   function categoryRecord(input) {
-    const category={id:text(input?.id),name:text(input?.name)};
+    const category={id:text(input?.id),name:text(input?.name),heading:text(input?.heading)||text(input?.name)};
     if(!category.id||!category.name)throw new Error('invalid-category');
     return category;
   }
   function checkedCategoryName(state,input,excludeId=null){
     const name=text(input),key=name.toLocaleLowerCase();
     if(!name||name.length>40)throw new Error('invalid-category');
-    if(['log','cart'].includes(key)||(state.categories||[]).some(c=>c.id!==excludeId&&c.name.toLocaleLowerCase()===key))throw new Error('duplicate-category');
+    if(key==='cart'||(state.categories||[]).some(c=>c.id!==excludeId&&c.name.toLocaleLowerCase()===key))throw new Error('duplicate-category');
     return name;
   }
   function checkCategory(state,id){if(id&&!categoryById(state,id))throw new Error('missing-category');}
@@ -63,8 +85,14 @@
     const categories=(Array.isArray(value.categories)?value.categories:[]).map(categoryRecord);
     const categoryIds=new Set(categories.map(c=>c.id));
     if(categoryIds.size!==categories.length)throw new Error('duplicate-id');
+    // Older logs had an implicit, fixed LOG page (null categoryId). Materialize it only once.
+    if(value.categoryLayout!==1||!categories.length){
+      let id=DEFAULT_CATEGORY_ID;
+      while(categoryIds.has(id))id+='_';
+      categories.unshift(defaultCategory(id));categoryIds.add(id);
+    }
     const events=value.events.map(e=>eventRecord(e,text(e.id)));
-    for(const event of events)if(event.categoryId&&!categoryIds.has(event.categoryId))event.categoryId=null;
+    for(const event of events)if(!categoryIds.has(event.categoryId))event.categoryId=categories[0].id;
     if(new Set(events.map(e=>e.id)).size!==events.length)throw new Error('duplicate-id');
     const inventoryIds = new Set(), wishKeys = new Set();
     for(const e of events) {
@@ -81,14 +109,14 @@
       const eventId=text(ref?.eventId),wishId=text(ref?.wishId),key=cartKey(eventId,wishId);
       if(wishKeys.has(key)&&!seen.has(key)){seen.add(key);cart.push({eventId,wishId});}
     }
-    return {version:1,categories,events,cart};
+    return {version:1,categoryLayout:1,categories,events,cart};
   }
   function read(storage) {
     const raw=storage.getItem(KEY);
     return raw===null?empty():normalize(JSON.parse(raw));
   }
   function copy(state) {
-    return {version:1,categories:(state.categories||[]).map(c=>({...c})),events:state.events.map(e=>({...e,happy:[...e.happy],interesting:[...e.interesting],purchases:e.purchases.map(p=>({...p})),missed:e.missed.map(w=>({...w}))})),cart:state.cart.map(ref=>({...ref}))};
+    return normalize(state);
   }
   function requireEvent(state,id) {
     const event=eventById(state,id);
@@ -99,7 +127,8 @@
     const next=copy(state);
     id=text(id);
     if(!id||categoryById(next,id))throw new Error('duplicate-id');
-    next.categories.push({id,name:checkedCategoryName(next,name)});
+    const label=checkedCategoryName(next,name);
+    next.categories.push({id,name:label,heading:label});
     return next;
   }
   function renameCategory(state,id,name){
@@ -108,23 +137,42 @@
     category.name=checkedCategoryName(next,name,id);
     return next;
   }
+  function setCategoryHeading(state,id,input){
+    const next=copy(state),category=categoryById(next,id),heading=text(input);
+    if(!category)throw new Error('missing-category');
+    if(!heading||heading.length>100)throw new Error('invalid-category');
+    category.heading=heading;
+    return next;
+  }
+  function reorderCategories(state,order){
+    const next=copy(state);
+    if(!Array.isArray(order)||order.length!==next.categories.length||new Set(order).size!==order.length||order.some(id=>!categoryById(next,id)))throw new Error('stale');
+    next.categories=order.map(id=>categoryById(next,id));
+    return next;
+  }
   function removeCategory(state,id){
     const next=copy(state);
     if(!categoryById(next,id))throw new Error('missing-category');
+    if(next.categories.length===1)throw new Error('last-category');
     next.categories=next.categories.filter(c=>c.id!==id);
-    for(const event of next.events)if(event.categoryId===id)event.categoryId=null;
+    for(const event of next.events)if(event.categoryId===id)event.categoryId=next.categories[0].id;
     return next;
   }
   function newEvent(state,fields,id=makeId('event')) {
     const next=copy(state);
     if(eventById(next,id))throw new Error('duplicate-id');
-    const record=eventRecord({...fields,purchases:[],missed:[]},id);checkCategory(next,record.categoryId);
+    const record=eventRecord({...fields,purchases:[],missed:[]},id);
+    record.categoryId=record.categoryId||next.categories[0].id;checkCategory(next,record.categoryId);
     next.events.unshift(record);
     return next;
   }
   function updateEvent(state,id,fields) {
     const next=copy(state),event=requireEvent(next,id);
-    const nextMeta=metadata({...event,...fields});checkCategory(next,nextMeta.categoryId);
+    const nextMeta=metadata({...event,...fields});
+    // Legacy callers may still edit the former summary fields; never overwrite a separately edited MEMORY.
+    if(!Object.hasOwn(fields,'memory')&&(Object.hasOwn(fields,'happy')||Object.hasOwn(fields,'interesting'))&&
+       JSON.stringify(event.memory)===JSON.stringify([...event.happy,...event.interesting]))nextMeta.memory=[...nextMeta.happy,...nextMeta.interesting];
+    nextMeta.categoryId=nextMeta.categoryId||next.categories[0].id;checkCategory(next,nextMeta.categoryId);
     Object.assign(event,nextMeta);
     return next;
   }
@@ -233,6 +281,6 @@
     writeAtomically(storage,changes);
     return result;
   }
-  const eventsInCategory=(state,id=null)=>sortedEvents(state).filter(event=>(event.categoryId||null)===(id||null));
-  return Object.freeze({KEY,REASONS,empty,normalize,read,makeId,metadata,eventById,categoryById,addCategory,renameCategory,removeCategory,eventsInCategory,purchaseById,wishById,newEvent,updateEvent,removeEvent,linkedInventoryIds,addPurchase,updatePurchase,removePurchase,addWish,updateWish,removeWish,isInCart,setCartActive,cartRows,sortedEvents,saveNewPurchase});
+  const eventsInCategory=(state,id=null)=>sortedEvents(state).filter(event=>(event.categoryId||state.categories[0].id)===(id||state.categories[0].id));
+  return Object.freeze({KEY,REASONS,SOURCES,DEFAULT_CATEGORY_ID,empty,normalize,read,makeId,metadata,parseYen,spending,eventSpending,eventById,categoryById,addCategory,renameCategory,setCategoryHeading,reorderCategories,removeCategory,eventsInCategory,purchaseById,wishById,newEvent,updateEvent,removeEvent,linkedInventoryIds,addPurchase,updatePurchase,removePurchase,addWish,updateWish,removeWish,isInCart,setCartActive,cartRows,sortedEvents,saveNewPurchase});
 });
