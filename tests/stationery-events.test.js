@@ -262,11 +262,11 @@ function eventView(seed,inventory=T.empty(),options={}){
   const vm=require('node:vm');
   const src=fs.readFileSync(path.join(__dirname,'..','stationery-events.js'),'utf8');
   const nodes=new Map(),listeners=new Map(),timers=new Map(),confirmations=[];
-  let timer=0,capture=null;
+  let timer=0,capture=null,topBarHeight=options.topBarHeight,headerResize;
   function element(id){
     if(nodes.has(id))return nodes.get(id);
     const classes=new Set(),handlers=new Map();
-    const node={id,value:'',innerHTML:'',textContent:'',hidden:false,open:false,disabled:false,dataset:{},style:{},handlers,scrollLeft:0,
+    const node={id,value:'',innerHTML:'',textContent:'',hidden:false,open:false,disabled:false,dataset:{},style:{setProperty(key,value){this[key]=value;}},handlers,scrollLeft:0,
       classList:{toggle(k,v){v?classes.add(k):classes.delete(k);},contains(k){return classes.has(k);}},
       setAttribute(k,v){this[k]=v;},removeAttribute(k){delete this[k];},
       querySelectorAll(selector){
@@ -284,7 +284,9 @@ function eventView(seed,inventory=T.empty(),options={}){
   const w={StationeryEventsModel:M,TechoInventoryModel:T,localStorage:storage,sessionStorage,CloudSync:options.cloudSync,AppLanguage:{uiLanguage:'zh'},
     TechoTags:{render(id,choices,value){element(id).value=String(value??'');element(id+'Tags').choices=choices;}},
     scrollTo(){},confirm(message){confirmations.push(message);return true;},addEventListener(type,fn){listeners.set(type,fn);}};
-  vm.runInNewContext(src,{window:w,document:{getElementById:element},console,setTimeout(fn,ms){timers.set(++timer,{fn,ms});return timer;},clearTimeout(id){timers.delete(id);}});
+  const topBar={getBoundingClientRect:()=>({height:topBarHeight})};
+  if(topBarHeight!==undefined)w.ResizeObserver=class{constructor(callback){headerResize=callback;}observe(node){assert.equal(node,topBar);}};
+  vm.runInNewContext(src,{window:w,document:{getElementById:element,querySelector:selector=>selector==='.top-bar'&&topBarHeight!==undefined?topBar:null},console,setTimeout(fn,ms){timers.set(++timer,{fn,ms});return timer;},clearTimeout(id){timers.delete(id);}});
   function target(action,extra={}){
     const dataset={action,...extra},button={dataset,disabled:false};
     return {closest(selector){
@@ -308,7 +310,33 @@ function eventView(seed,inventory=T.empty(),options={}){
   }
   function release(ev){listeners.get('pointerup')(ev);}
   const submit=id=>element(id).handlers.get('submit')({preventDefault(){}});
-  return {element,click,hold,release,move:ev=>listeners.get('pointermove')(ev),submit,read:()=>M.read(storage),readInventory:()=>T.read(storage),storage,sessionStorage,emit:(type,event)=>listeners.get(type)?.(event),w,confirmations};
+  function productGesture(spec,key,kind='pointer'){
+    const list={dataset:{sortScope:spec.scope,sortEvent:spec.eventId||'',sortGroup:spec.group||''},children:[],isConnected:true,
+      insertBefore(row,before){this.children.splice(this.children.indexOf(row),1);this.children.splice(before?this.children.indexOf(before):this.children.length,0,row);}};
+    for(const id of M.sortKeys(M.read(storage),spec)){
+      const classes=new Set();
+      const row={dataset:{sortKey:id},parentElement:list,classList:{toggle(k,v){v?classes.add(k):classes.delete(k);},contains(k){return classes.has(k);}},
+        getBoundingClientRect(){return {top:list.children.indexOf(row)*80,height:80};}};
+      list.children.push(row);
+    }
+    const row=list.children.find(node=>node.dataset.sortKey===key);
+    assert.ok(row,'sortable product is in the requested list');
+    const handle={closest:selector=>selector==='[data-sort-key]'?row:null};
+    const target={closest:selector=>selector==='[data-sort-handle]'?handle:null};
+    const x=20,startY=row.getBoundingClientRect().top+20;
+    let prevented=false;
+    const pointer=y=>({target,button:0,pointerType:'mouse',pointerId:23,clientX:x,clientY:y,preventDefault(){prevented=true;}});
+    const touch=(y,end=false)=>{const point={identifier:23,clientX:x,clientY:y};return {target,touches:end?[]:[point],changedTouches:[point],cancelable:true,preventDefault(){prevented=true;}};};
+    const handlers=element('seRoot').handlers;
+    if(kind==='touch')handlers.get('touchstart')(touch(startY));else handlers.get('pointerdown')(pointer(startY));
+    return {list,row,
+      activate(){const pending=Array.from(timers).find(([_,timer])=>timer.ms===460);assert.ok(pending,'product long press timer');timers.delete(pending[0]);pending[1].fn();},
+      pending:()=>Array.from(timers.values()).some(timer=>timer.ms===460),
+      move(y){prevented=false;if(kind==='touch')handlers.get('touchmove')(touch(y));else listeners.get('pointermove')(pointer(y));return prevented;},
+      finish(cancelled=false){if(kind==='touch')handlers.get(cancelled?'touchcancel':'touchend')(touch(startY,true));else listeners.get(cancelled?'pointercancel':'pointerup')(pointer(startY));},
+      keys:()=>list.children.map(node=>node.dataset.sortKey)};
+  }
+  return {element,click,hold,release,move:ev=>listeners.get('pointermove')(ev),submit,productGesture,resizeHeader:height=>{topBarHeight=height;headerResize?.();},read:()=>M.read(storage),readInventory:()=>T.read(storage),storage,sessionStorage,emit:(type,event)=>listeners.get(type)?.(event),w,confirmations};
 }
 
 test('Events permits independent title and tab renaming, long-press reordering, safe deletion and category moves',()=>{
@@ -386,10 +414,10 @@ test('Events hides nested sections and bundles until opened, shows prices and re
   click('toggle-section',{event:'a',section:'journal'});assert.doesNotMatch(html(),/遇到喜欢的系列/);
   assert.doesNotMatch(html(),/蓝色手账|单张贴纸|特典小卡|想要的笔/);
   click('toggle-section',{event:'a',section:'bought'});assert.doesNotMatch(html(),/自购|toggle-source|se-acquisition-source/);
-  assert.match(html(),/蓝色手账/);assert.match(html(),/se-row-price">1000円</);
+  assert.match(html(),/蓝色手账/);assert.match(html(),/se-row-price"[^>]*>1000円</);
   assert.match(html(),/纸片/);assert.match(html(),/se-row-price">¥500</);
   assert.equal(Array.from(html().matchAll(/data-action="toggle-bundle"/g)).length,1,'one group even across legacy source types');
-  assert.match(html(),/特典小卡/);assert.match(html(),/se-row-price">無料</);
+  assert.match(html(),/特典小卡/);assert.match(html(),/se-row-price"[^>]*>無料</);
   assert.doesNotMatch(html(),/单张贴纸|一笔笺|想要的笔|open-inventory/);
   click('toggle-bundle',{event:'a',bundle:'纸片'});assert.match(html(),/单张贴纸/);
   assert.match(html(),/一笔笺/);
@@ -547,4 +575,140 @@ test('saved wishes have no removal action in the event, while CART removal and a
   click('toggle-cart',{event:'a',id:'wish',add:'true'});
   assert.equal(M.isInCart(read(),'a','wish'),true);
   assert.doesNotMatch(list(),/data-action="toggle-cart"|class="se-wish-links"/);
+});
+
+function cartFixture(){
+  let state=base();
+  for(const [event,id,fields] of [
+    ['a','book-a',{name:'绿色手账',category:'手账',reason:'sold-out'}],
+    ['b','tape',{name:'纸胶带',category:'胶带',reason:'expensive'}],
+    ['b','book-b',{name:'另一本手账',category:'手账',reason:'hesitated'}],
+    ['a','sticker',{name:'小贴纸',category:'贴纸',cartGroup:'胶带',reason:'other'}],
+    ['a','loose',{name:'未分组物品',reason:'unusable'}]
+  ])state=M.addWish(state,event,fields,id);
+  return state;
+}
+
+test('CART combines categories across events and persists custom groups independently of event history',()=>{
+  let state=cartFixture();
+  assert.deepEqual(M.REASONS,['sold-out','expensive','unusable','hesitated']);
+  assert.equal(M.wishById(state,'a','sticker').reason,'other','legacy unspecified reasons remain unspecified');
+  assert.equal(M.wishById(M.normalize(state),'a','sticker').cartGroup,'胶带');
+  const groups=M.cartGroups(state);
+  assert.deepEqual(groups.map(block=>block.group),['','胶带','手账']);
+  assert.deepEqual(groups.find(block=>block.group==='手账').rows.map(row=>row.wish.id),['book-b','book-a']);
+  assert.deepEqual(groups.find(block=>block.group==='胶带').rows.map(row=>row.wish.id),['sticker','tape']);
+  const eventHistory=JSON.stringify(state.events),top={scope:'cart'},group={scope:'cart-group',group:'手账'};
+  const original=M.sortKeys(state,top),order=original.slice().reverse();
+  state=M.reorderItems(state,top,order,original);
+  assert.deepEqual(M.sortKeys(M.normalize(state),top),order);
+  const members=M.sortKeys(state,group),reversed=members.slice().reverse();
+  state=M.reorderItems(state,group,reversed,members);
+  assert.deepEqual(M.sortKeys(state,group),reversed);
+  assert.deepEqual(M.sortKeys(state,top),order);
+  assert.equal(JSON.stringify(state.events),eventHistory);
+  const oldOrder=M.sortKeys(state,top);
+  state=M.addWish(state,'a',{name:'新的胶带',category:'胶带',reason:'unusable'},'new-tape');
+  assert.deepEqual(M.sortKeys(state,top),oldOrder,'a new member does not move its group');
+  state=M.setCartActive(state,'a','new-tape',false);
+  state=M.setCartActive(state,'a','new-tape',true);
+  assert.deepEqual(M.sortKeys(state,top),oldOrder,'adding an existing wish back preserves group order');
+  const unchanged=JSON.stringify(state);
+  assert.throws(()=>M.reorderItems(state,top,oldOrder,original),/stale/);
+  assert.equal(JSON.stringify(state),unchanged);
+});
+
+test('purchase rows, whole bundles, bundle members and wishes can be reordered without changing their data',()=>{
+  let state=cartFixture(),inventory=T.empty();
+  for(const [id,bundle] of [['first',''],['part-a','零碎'],['second',''],['part-b','零碎']]){
+    const result=M.addPurchase(state,inventory,'a',{name:id,price:'100円',bundle},{id,inventoryId:'inv-'+id});
+    state=result.state;inventory=result.inventory;
+  }
+  const top={scope:'purchase',eventId:'a'},group={scope:'purchase-group',eventId:'a',group:'零碎'},wish={scope:'wish',eventId:'a'};
+  const original=M.sortKeys(state,top),order=['group:零碎','item:second','item:first'];
+  assert.deepEqual(original,['item:first','group:零碎','item:second']);
+  state=M.reorderItems(state,top,order,original);
+  assert.deepEqual(M.sortKeys(state,top),order);
+  const members=M.sortKeys(state,group),reversed=members.slice().reverse();
+  state=M.reorderItems(state,group,reversed,members);
+  assert.deepEqual(M.sortKeys(state,group),reversed);
+  assert.deepEqual(M.sortKeys(state,top),order);
+  assert.equal(M.eventSpending(M.eventById(state,'a')).amount,400);
+  assert.deepEqual([...M.linkedInventoryIds(state)].sort(),inventory.items.map(item=>item.id).sort());
+  const cart=JSON.stringify(state.cart),wishes=M.sortKeys(state,wish);
+  state=M.reorderItems(state,wish,wishes.slice().reverse(),wishes);
+  assert.deepEqual(M.sortKeys(M.normalize(state),wish),wishes.slice().reverse());
+  assert.equal(JSON.stringify(state.cart),cart);
+});
+
+test('CART displays collapsible categories and editable manual grouping with the four new reasons',()=>{
+  const {element,click,submit,read}=eventView(cartFixture());
+  click('cart');
+  const html=()=>element('seCartList').innerHTML;
+  assert.match(html(),/data-action="toggle-cart-group" data-bundle="手账" aria-expanded="true"/);
+  assert.match(html(),/绿色手账/);assert.match(html(),/另一本手账/);
+  assert.match(html(),/小贴纸/);assert.match(html(),/纸胶带/);
+  click('toggle-cart-group',{bundle:'手账'});
+  assert.doesNotMatch(html(),/绿色手账|另一本手账/);assert.match(html(),/纸胶带/);
+  click('toggle-cart-group',{bundle:'手账'});
+  click('edit-wish',{event:'a',id:'sticker'});
+  assert.equal(element('seCartGroupField').hidden,false);
+  assert.equal(element('seItemCartGroup').value,'胶带');
+  assert.deepEqual(Array.from(element('seItemReasonTags').choices,tag=>tag.label),['没货了','太贵了','用不了','犹豫了']);
+  element('seItemCartGroup').value='手账';element('seItemReason').value='unusable';submit('seItemForm');
+  assert.equal(M.wishById(read(),'a','sticker').cartGroup,'手账');
+  assert.equal(M.wishById(read(),'a','sticker').reason,'unusable');
+  assert.ok(M.cartGroups(read()).find(block=>block.group==='手账').rows.some(row=>row.wish.id==='sticker'));
+});
+
+test('the shared long-press handler sorts goods and groups by pointer and touch without hijacking ordinary scrolling',()=>{
+  let state=cartFixture(),inventory=T.empty();
+  for(const [id,bundle] of [['p1',''],['p2','组'],['p3','组'],['p4','']]){
+    const r=M.addPurchase(state,inventory,'a',{name:id,bundle,price:'100円'},{id,inventoryId:'inv-'+id});state=r.state;inventory=r.inventory;
+  }
+  const view=eventView(state,inventory);
+  view.click('open-event',{id:'a'});view.click('toggle-section',{event:'a',section:'bought'});
+  const top={scope:'purchase',eventId:'a'},initial=M.sortKeys(view.read(),top);
+  const gesture=view.productGesture(top,'item:p1');
+  gesture.activate();
+  assert.equal(gesture.row.classList.contains('se-sort-dragging'),true);
+  assert.equal(gesture.move(500),true);
+  assert.deepEqual(M.sortKeys(view.read(),top),initial,'drag previews never write before release');
+  gesture.finish();
+  assert.deepEqual(M.sortKeys(view.read(),top),['group:组','item:p4','item:p1']);
+  const group={scope:'purchase-group',eventId:'a',group:'组'};
+  const touch=view.productGesture(group,'item:p2','touch');
+  touch.activate();assert.equal(touch.move(500),true);touch.finish();
+  assert.deepEqual(M.sortKeys(view.read(),group),['item:p3','item:p2']);
+  const wish={scope:'wish',eventId:'a'},oldWish=M.sortKeys(view.read(),wish);
+  const scroll=view.productGesture(wish,oldWish[0],'touch');
+  assert.equal(scroll.move(100),false,'early vertical swipe remains a normal scroll');
+  assert.equal(scroll.pending(),false);
+  scroll.finish();
+  assert.deepEqual(M.sortKeys(view.read(),wish),oldWish);
+  const wishDrag=view.productGesture(wish,oldWish[0]);
+  wishDrag.activate();wishDrag.move(500);wishDrag.finish();
+  assert.deepEqual(M.sortKeys(view.read(),wish),oldWish.slice(1).concat(oldWish[0]));
+  const cart={scope:'cart'},oldCart=M.sortKeys(view.read(),cart);
+  const cartDrag=view.productGesture(cart,oldCart[0]);
+  cartDrag.activate();cartDrag.move(500);cartDrag.finish();
+  assert.deepEqual(M.sortKeys(view.read(),cart),oldCart.slice(1).concat(oldCart[0]));
+  const cartGroup={scope:'cart-group',group:'手账'},oldGroup=M.sortKeys(view.read(),cartGroup);
+  const cancelled=view.productGesture(cartGroup,oldGroup[0],'touch');
+  cancelled.activate();cancelled.move(500);cancelled.finish(true);
+  assert.deepEqual(M.sortKeys(view.read(),cartGroup),oldGroup,'cancelling a press never saves the preview order');
+  const last=view.productGesture(cartGroup,oldGroup[0],'touch');
+  last.activate();last.move(500);last.finish();
+  assert.deepEqual(M.sortKeys(view.read(),cartGroup),oldGroup.slice().reverse());
+  assert.equal(view.readInventory().items.length,4);
+});
+
+test('the Events tabs stick directly below the shared header and adapt to header height changes',()=>{
+  const css=fs.readFileSync(path.join(__dirname,'..','stationery-events.css'),'utf8');
+  assert.match(css,/\.se-subnav\{[^}]*position:sticky;top:var\(--se-sticky-top,42px\);z-index:40;background:#fff/);
+  assert.match(css,/\.se-event-card\{scroll-margin-top:calc\(var\(--se-sticky-top,42px\) \+ 48px\)/);
+  const {element,resizeHeader}=eventView(base(),T.empty(),{topBarHeight:43});
+  assert.equal(element('seRoot').style['--se-sticky-top'],'43px');
+  resizeHeader(61.5);
+  assert.equal(element('seRoot').style['--se-sticky-top'],'61.5px');
 });

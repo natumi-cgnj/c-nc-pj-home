@@ -7,7 +7,7 @@
 #seRoot [hidden]{display:none!important}
 
 /* Events uses the shared Techo header and bottom navigation. LOG and CART stay inside it. */
-.se-subnav{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;max-width:1120px;margin:0 auto;padding:0 clamp(16px,4vw,32px);border-bottom:1px solid #f0f0f0}
+.se-subnav{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;max-width:1120px;margin:0 auto;padding:0 clamp(16px,4vw,32px);border-bottom:1px solid #f0f0f0;position:sticky;top:var(--se-sticky-top,42px);z-index:40;background:#fff}
 .se-tabs{display:flex;align-items:stretch;gap:24px;flex:1;min-width:0;max-width:100%;overflow-x:auto;scrollbar-width:none}
 .se-tabs::-webkit-scrollbar{display:none}
 .se-custom-tabs{display:contents}
@@ -50,7 +50,7 @@
 .se-event-list{display:grid;grid-template-columns:minmax(0,1fr);border-top:1px solid var(--se-section-rule)}
 .se-event-list>.se-empty{grid-column:1/-1}
 .se-event-entry{min-width:0;border-bottom:1px solid var(--se-line)}
-.se-event-card{appearance:none;-webkit-appearance:none;display:flex;align-items:center;gap:16px;width:100%;min-width:0;padding:16px 0 17px;border:0;border-radius:0;background:#fff;color:inherit;text-align:left}
+.se-event-card{scroll-margin-top:calc(var(--se-sticky-top,42px) + 48px);appearance:none;-webkit-appearance:none;display:flex;align-items:center;gap:16px;width:100%;min-width:0;padding:16px 0 17px;border:0;border-radius:0;background:#fff;color:inherit;text-align:left}
 button.se-event-card{touch-action:manipulation}
 button.se-event-card:hover{background:#fdfcfb}
 button.se-event-card:active{background:#faf9f6}
@@ -95,6 +95,10 @@ button.se-event-card:active{background:#faf9f6}
 .se-item-row:last-child{border-bottom-color:var(--se-line)}
 .se-row-main{display:flex;align-items:center;gap:11px;flex:1;min-width:0;padding:0;border:0;background:none;color:inherit;text-align:left}
 button.se-row-main{touch-action:manipulation}
+#seRoot [data-sort-handle]{touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#seRoot.se-sorting-products [data-sort-handle]{cursor:grabbing}
+.se-sort-dragging{background:#fcf8ef;outline:1px solid rgba(176,138,90,.45);outline-offset:-1px}
+.se-cart-group>.se-bundle-toggle{font-weight:500}
 button.se-row-main:hover .se-row-name{color:var(--se-accent)}
 .se-item-media{display:grid;place-items:center;width:44px;height:44px;flex:0 0 44px;border-radius:4px;overflow:hidden;background:var(--se-image);color:#bdbdbd;font-size:13px;font-weight:400}
 .se-item-media img{height:100%;width:100%;object-fit:contain;display:block;background:#fff}

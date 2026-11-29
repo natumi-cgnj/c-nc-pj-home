@@ -22,6 +22,7 @@
     journal:['RECORD&MEMORY','RECORD&MEMORY','RECORD&MEMORY'],
     spend:['物品花销','物品購入額','Item spending'],
     bundle:['合并分组（选填）','まとめるグループ（任意）','Group (optional)'],
+    cartGroup:['CART 分组（选填）','CART グループ（任意）','CART group (optional)'],
     bought:['SHOPPING','SHOPPING','SHOPPING'],missedShort:['WISH LIST','WISH LIST','WISH LIST'],missed:['心动但未入手','気になったもの（未入手）','Liked but not acquired'],
     addBought:['Add shopping item','Add shopping item','Add shopping item'],addMissed:['Add wish list item','Add wish list item','Add wish list item'],
     itemName:['物品名称','アイテム名','Item name'],category:['物品类别','カテゴリ','Category'],kind:['持有方式','保有方法','Management type'],
@@ -30,7 +31,7 @@
     newInventory:['新建 Techo 物品','Techo に新規追加','Create a new Techo item'],
     price:['价格（选填）','価格（任意）','Price (optional)'],reason:['未入手原因','入手しなかった理由','Reason not acquired'],
     expensive:['太贵了','高かった','Too expensive'],'sold-out':['没货了','売り切れ','Sold out'],
-    hesitated:['犹豫没买','迷って買わなかった','Hesitated'],other:['其他','その他','Other'],
+    unusable:['用不了','使えない','Cannot use'],hesitated:['犹豫了','迷った','Hesitated'],
     note:['备注','メモ','Notes'],photo:['物品照片（选填）','商品写真（任意）','Item photo (optional)'],
     chooseImage:['选择图片','画像を選ぶ','Choose image'],removeImage:['移除图片','画像を削除','Remove image'],
     addCart:['加入暂存','リストに追加','Save for later'],removeCart:['移出暂存','リストから外す','Remove'],
@@ -105,13 +106,14 @@
       if(storage&&storage.getItem(VIEW_KEY)!==value)storage.setItem(VIEW_KEY,value);
     }catch{}
   }
-  const expandedIds=new Set(),foldStates=new Map();
+  const expandedIds=new Set(),foldStates=new Map(),closedCartGroups=new Set();
   const firstCategory=()=>state.categories[0]?.id;
   function folds(id){
     if(!foldStates.has(id))foldStates.set(id,{sections:new Set(),bundles:new Set()});
     return foldStates.get(id);
   }
   let arranging=false,tabPress=null,tabOrder=null,lastNameTap=null,suppressTabClick=false,tabsMarkup='';
+  let productPress=null,suppressProductClick=false;
   let eventDraft=null,summaryDraft=null,itemDraft=null,categoryDraft=null,uploadSequence=0,toastTimer=null;
   const basicSnapshot=record=>record&&({name:record.name,date:record.date,location:record.location,poster:record.poster,ticket:record.ticket||'',categoryId:record.categoryId||null});
   const summarySnapshot=record=>record&&({note:record.note,memory:record.memory});
@@ -142,7 +144,7 @@
           <div class="se-list-toolbar">
             <div class="se-heading"><h2 data-se-text="cart"></h2><span class="se-count" id="seCartCount"></span></div>
           </div>
-          <div class="se-item-list" id="seCartList"></div>
+          <div class="se-item-list" id="seCartList" data-sort-scope="cart"></div>
         </section>
       </main>
       <div class="se-toast" id="seToast" role="status" hidden></div>
@@ -183,6 +185,7 @@
           <input id="seItemName" type="text" maxlength="120" required autofocus>
           <label class="se-label" for="seItemCategory">${mark('category')}</label><input id="seItemCategory" type="text" maxlength="60"><div class="techo-tags" id="seItemCategoryTags" role="group"></div><div id="seKindField"><div class="se-label">${mark('kind')}</div>${fieldTags('seItemKind')}</div>
           <div id="sePurchaseFields" hidden><label class="se-label" for="seItemBundle">${mark('bundle')}</label><input id="seItemBundle" type="text" maxlength="80"><div class="techo-tags" id="seItemBundleTags" role="group"></div></div>
+          <div id="seCartGroupField" hidden><label class="se-label" for="seItemCartGroup">${mark('cartGroup')}</label><input id="seItemCartGroup" type="text" maxlength="80"><div class="techo-tags" id="seItemCartGroupTags" role="group"></div></div>
           <label class="se-label" for="seItemPrice">${mark('price')}</label><input id="seItemPrice" type="text" maxlength="60"><div id="seReasonField" hidden><div class="se-label">${mark('reason')}</div>${fieldTags('seItemReason')}</div>
           <label class="se-label" for="seItemNote">${mark('note')}</label><textarea id="seItemNote" rows="2" maxlength="600"></textarea>
           <div class="se-label">${mark('photo')}</div>${imageEditor('Item')}
@@ -219,11 +222,13 @@
   }
   function media(item){
     const url=imageURL(item.image);
-    return '<span class="se-item-media" aria-hidden="true">'+(url?'<img loading="lazy" alt="" src="'+e(url)+'">':e(Array.from(item.name)[0]))+'</span>';
+    return '<span class="se-item-media" aria-hidden="true">'+(url?'<img loading="lazy" draggable="false" alt="" src="'+e(url)+'">':e(Array.from(item.name)[0]))+'</span>';
   }
   function itemMeta(item,includeKind=false){return [item.category,includeKind?t(item.kind):'',item.note].filter(Boolean).map(e).join(' · ');}
+  const sortAttrs=(scope,eventId='',group='')=>` data-sort-scope="${e(scope)}" data-sort-event="${e(eventId)}" data-sort-group="${e(group)}"`;
+  const sortKeyAttr=key=>' data-sort-key="'+e(key)+'"';
   function purchasedRow(item,event){
-    return `<div class="se-item-row"><button class="se-row-main" type="button" data-action="edit-purchase" data-event="${e(event.id)}" data-id="${e(item.id)}">${media(item)}<span class="se-row-text"><strong class="se-row-name">${e(item.name)}</strong><span class="se-row-meta">${itemMeta(item,true)}</span></span></button><span class="se-row-price">${e(ticketAmount(item.price))}</span></div>`;
+    return `<div class="se-item-row"${sortKeyAttr(M.itemSortKey(item.id))}><button class="se-row-main" type="button" data-sort-handle data-action="edit-purchase" data-event="${e(event.id)}" data-id="${e(item.id)}">${media(item)}<span class="se-row-text"><strong class="se-row-name">${e(item.name)}</strong><span class="se-row-meta">${itemMeta(item,true)}</span></span></button><span class="se-row-price" data-sort-handle>${e(ticketAmount(item.price))}</span></div>`;
   }
   function cartButton(item,event,inCart){
     const saved=M.isInCart(state,event.id,item.id);
@@ -231,28 +236,22 @@
     return `<button class="se-mini ${saved?'remove':'saved'}" type="button" data-action="toggle-cart" data-event="${e(event.id)}" data-id="${e(item.id)}" data-add="${!saved}" aria-pressed="${saved}">${h(saved?'removeCart':'addCart')}</button>`;
   }
   function wishRow(item,event,inCart=false){
-    const meta=itemMeta(item);
-    const contents=`${media(item)}<span class="se-row-text"><strong class="se-row-name">${e(item.name)}</strong><span class="se-row-meta"><span class="se-reason">${h(item.reason)}</span>${meta?' · '+meta:''}</span></span>`;
+    const meta=itemMeta(item),reason=M.REASONS.includes(item.reason)?'<span class="se-reason">'+h(item.reason)+'</span>':'';
+    const contents=`${media(item)}<span class="se-row-text"><strong class="se-row-name">${e(item.name)}</strong><span class="se-row-meta">${[reason,meta].filter(Boolean).join(' · ')}</span></span>`;
     const source=inCart?`<button class="se-cart-source" type="button" data-action="open-source" data-id="${e(event.id)}">${formatDate(event.date)} · ${e(event.name)}</button>`:'';
     const links=source+cartButton(item,event,inCart);
-    return `<div class="se-item-row${inCart?' se-cart-row':''}"><div class="se-wish-content"><button type="button" class="se-row-main" data-action="edit-wish" data-event="${e(event.id)}" data-id="${e(item.id)}">${contents}</button>${links?'<div class="se-wish-links">'+links+'</div>':''}</div><span class="se-row-price">${e(ticketAmount(item.price))}</span></div>`;
+    return `<div class="se-item-row${inCart?' se-cart-row':''}"${sortKeyAttr(inCart?M.cartSortKey(event.id,item.id):M.itemSortKey(item.id))}><div class="se-wish-content"><button type="button" class="se-row-main" data-sort-handle data-action="edit-wish" data-event="${e(event.id)}" data-id="${e(item.id)}">${contents}</button>${links?'<div class="se-wish-links">'+links+'</div>':''}</div><span class="se-row-price" data-sort-handle>${e(ticketAmount(item.price))}</span></div>`;
   }
   const foldId=(...parts)=>'seFold-'+encodeURIComponent(JSON.stringify(parts));
-  function acquisitionRows(items,event){
-    const groups=new Map(),rows=[];
-    for(const item of items){
-      if(!item.bundle){rows.push({item});continue;}
-      if(!groups.has(item.bundle)){groups.set(item.bundle,[]);rows.push({bundle:item.bundle});}
-      groups.get(item.bundle).push(item);
-    }
-    return rows.map(row=>{
-      if(row.item)return purchasedRow(row.item,event);
-      const items=groups.get(row.bundle),open=folds(event.id).bundles.has(row.bundle),id=foldId('bundle',event.id,row.bundle);
-      return `<div class="se-purchase-bundle"><button type="button" class="se-bundle-toggle" data-action="toggle-bundle" data-event="${e(event.id)}" data-bundle="${e(row.bundle)}" aria-expanded="${open}" aria-controls="${e(id)}"><span>${e(row.bundle)}</span><span class="se-row-price">${e(totalAmount(M.spending(items)))}</span></button><div class="se-bundle-items" id="${e(id)}"${open?'':' hidden'}>${open?items.map(item=>purchasedRow(item,event)).join(''):''}</div></div>`;
+  function acquisitionRows(event){
+    return M.purchaseGroups(event).map(block=>{
+      if(!block.group)return purchasedRow(block.rows[0],event);
+      const group=block.group,items=block.rows,open=folds(event.id).bundles.has(group),id=foldId('bundle',event.id,group);
+      return `<div class="se-purchase-bundle"${sortKeyAttr(block.key)}><button type="button" class="se-bundle-toggle" data-sort-handle data-action="toggle-bundle" data-event="${e(event.id)}" data-bundle="${e(group)}" aria-expanded="${open}" aria-controls="${e(id)}"><span>${e(group)}</span><span class="se-row-price">${e(totalAmount(M.spending(items)))}</span></button><div class="se-bundle-items" id="${e(id)}"${sortAttrs('purchase-group',event.id,group)}${open?'':' hidden'}>${open?items.map(item=>purchasedRow(item,event)).join(''):''}</div></div>`;
     }).join('');
   }
   function acquisitions(event){
-    return '<div class="se-item-list">'+(event.purchases.length?acquisitionRows(event.purchases,event):empty('noBought',true))+'</div>';
+    return '<div class="se-item-list"'+sortAttrs('purchase',event.id)+'>'+(event.purchases.length?acquisitionRows(event):empty('noBought',true))+'</div>';
   }
   function foldSection(event,key,title,action,actionLabel,body,add=true){
     const open=folds(event.id).sections.has(key),id=foldId('section',event.id,key);
@@ -267,9 +266,13 @@
   }
   function renderCart(){
     if(logError){$('seCartCount').textContent='';$('seCartList').innerHTML=empty('readError');return;}
-    const rows=M.cartRows(state);
-    $('seCartCount').textContent=t('itemCount',{n:rows.length});
-    $('seCartList').innerHTML=rows.length?rows.map(({event,wish})=>wishRow(wish,event,true)).join(''):empty('noCart');
+    const blocks=M.cartGroups(state);
+    $('seCartCount').textContent=t('itemCount',{n:state.cart.length});
+    $('seCartList').innerHTML=blocks.length?blocks.map(block=>{
+      if(!block.group){const {event,wish}=block.rows[0];return wishRow(wish,event,true);}
+      const group=block.group,open=!closedCartGroups.has(group),id=foldId('cart-group',group);
+      return `<div class="se-purchase-bundle se-cart-group"${sortKeyAttr(block.key)}><button type="button" class="se-bundle-toggle" data-sort-handle data-action="toggle-cart-group" data-bundle="${e(group)}" aria-expanded="${open}" aria-controls="${e(id)}"><span>${e(group)}</span></button><div class="se-bundle-items" id="${e(id)}"${sortAttrs('cart-group','',group)}${open?'':' hidden'}>${open?block.rows.map(({event,wish})=>wishRow(wish,event,true)).join(''):''}</div></div>`;
+    }).join(''):empty('noCart');
   }
   function renderJournal(event){
     const text=journalText(event);
@@ -279,7 +282,7 @@
     return `
       <div class="se-expanded-tools"><button type="button" class="se-btn" data-action="edit-event" data-event="${e(event.id)}">${h('editEventTitle')}</button></div>
       ${foldSection(event,'bought','bought','add-purchase','addBought',()=>acquisitions(event))}
-      ${foldSection(event,'missed','missedShort','add-wish','addMissed',()=>'<div class="se-item-list">'+(event.missed.length?event.missed.map(item=>wishRow(item,event)).join(''):empty('noMissed',true))+'</div>')}
+      ${foldSection(event,'missed','missedShort','add-wish','addMissed',()=>'<div class="se-item-list"'+sortAttrs('wish',event.id)+'>'+(event.missed.length?event.missed.map(item=>wishRow(item,event)).join(''):empty('noMissed',true))+'</div>')}
       ${foldSection(event,'journal','journal','edit-summary','edit',()=>renderJournal(event),false)}`;
   }
   function categoryIds(){return state.categories.map(category=>category.id);}
@@ -298,6 +301,7 @@
     $('seCartBadge').textContent=state.cart.length?String(state.cart.length):'';
   }
   function render(){
+    if(productPress)clearProductPress();
     if(!M.categoryById(state,activeCategoryId))activeCategoryId=firstCategory();
     const activeCategory=M.categoryById(state,activeCategoryId);
     for(const id of expandedIds)if(!M.eventById(state,id))expandedIds.delete(id);
@@ -584,8 +588,12 @@
     renderTags('seExisting',[tag('',t('newInventory')),...draft.available.map(item=>tag(item.id,[item.name,item.category].filter(Boolean).join(' · ')))],existing);
     $('seExistingField').hidden=draft.type!=='purchase'||!!draft.id||!draft.available.length;
     $('seKindField').hidden=draft.type!=='purchase';$('seReasonField').hidden=draft.type!=='wish';
-    $('sePurchaseFields').hidden=draft.type!=='purchase';
+    $('sePurchaseFields').hidden=draft.type!=='purchase';$('seCartGroupField').hidden=draft.type!=='wish';
     groupOptions();
+    if(draft.type==='wish'){
+      const groups=[...new Set(state.events.flatMap(event=>event.missed.map(M.cartGroupName)).filter(Boolean))];
+      renderTags('seItemCartGroup',groups.map(value=>tag(value,value)),$('seItemCartGroup').value);
+    }
     const categories=[...new Set([...T.categories(inventory),...state.events.flatMap(event=>[...event.purchases,...event.missed].map(item=>item.category)).filter(Boolean)])].sort();
     renderTags('seItemCategory',categories.map(value=>tag(value,value)),$('seItemCategory').value);
   }
@@ -598,7 +606,7 @@
     itemDraft={type,eventId:ownerId,id,newId:M.makeId(type),inventoryId:M.makeId('event_item'),original:signature(item),kind:item?.kind||'consumable',reason:item?.reason||'other',image:item?.image||'',uploading:false,token:++uploadSequence,available:type==='purchase'&&!id?inventory.items.filter(item=>!linked.has(item.id)).map(item=>({...item})):[]};
     $('seItemTitle').textContent=t(type==='purchase'?(id?'editPurchase':'newPurchase'):(id?'editWish':'newWish'));
     $('seItemName').value=item?.name||'';$('seItemCategory').value=item?.category||'';$('seItemPrice').value=item?.price||'';$('seItemNote').value=item?.note||'';
-    $('seItemKind').value=itemDraft.kind;$('seItemReason').value=itemDraft.reason;$('seExisting').value='';$('seItemBundle').value=item?.bundle||'';itemOptions();
+    $('seItemKind').value=itemDraft.kind;$('seItemReason').value=itemDraft.reason;$('seExisting').value='';$('seItemBundle').value=item?.bundle||'';$('seItemCartGroup').value=item?.cartGroup||'';itemOptions();
     $('seItemFile').value='';$('seDeleteItem').hidden=!id;message('Item');photoControls('Item');$('seItemDialog').showModal();
   }
   function selectExisting(){
@@ -613,7 +621,7 @@
   function saveItem(ev){
     ev.preventDefault();const draft=itemDraft;if(!draft)return;
     if(draft.uploading)return message('Item','waitUpload');
-    const fields={name:$('seItemName').value,category:$('seItemCategory').value,kind:$('seItemKind').value,image:draft.image,price:$('seItemPrice').value,note:$('seItemNote').value,reason:$('seItemReason').value,bundle:$('seItemBundle').value.trim()};
+    const fields={name:$('seItemName').value,category:$('seItemCategory').value,kind:$('seItemKind').value,image:draft.image,price:$('seItemPrice').value,note:$('seItemNote').value,reason:$('seItemReason').value,bundle:$('seItemBundle').value.trim(),cartGroup:$('seItemCartGroup').value.trim()};
     if(!fields.name.trim())return $('seItemName').focus();
     try{
       let resultKey='saved';
@@ -636,6 +644,7 @@
       const f=folds(draft.eventId);
       f.sections.add(draft.type==='purchase'?'bought':'missed');
       if(draft.type==='purchase'&&fields.bundle)f.bundles.add(fields.bundle);
+      if(draft.type==='wish')closedCartGroups.delete(M.cartGroupName(fields));
       render();closeItem();toast(resultKey);
     }catch(error){report(error,'Item');}
   }
@@ -658,7 +667,94 @@
     const button=Array.from($(panelId(eventId))?.querySelectorAll('[data-action]')||[]).find(node=>node.dataset.action===type&&(type==='toggle-section'?node.dataset.section===key:node.dataset.bundle===key));
     button?.focus({preventScroll:true});
   }
+  const sortChildren=list=>Array.from(list.children||[]).filter(node=>typeof node.dataset?.sortKey==='string');
+  const displayedSortKeys=list=>sortChildren(list).map(node=>node.dataset.sortKey);
+  function reorderProductAt(press,y){
+    const others=sortChildren(press.list).filter(node=>node!==press.row);
+    const before=others.find(node=>{const rect=node.getBoundingClientRect();return y<rect.top+rect.height/2;})||null;
+    const order=others.map(node=>node.dataset.sortKey);
+    order.splice(before?order.indexOf(before.dataset.sortKey):order.length,0,press.row.dataset.sortKey);
+    if(signature(order)!==signature(displayedSortKeys(press.list)))press.list.insertBefore(press.row,before);
+  }
+  function productAutoScroll(press){
+    if(productPress!==press||!press.held)return;
+    const height=global.innerHeight||0,y=press.lastY,edge=64;
+    if(press.moved&&height&&global.scrollBy){
+      const navBottom=root.querySelector?.('.se-subnav')?.getBoundingClientRect?.()?.bottom||0;
+      const topEdge=Math.max(edge,Math.min(height/3,navBottom+24));
+      const delta=y<topEdge?-Math.ceil((topEdge-y)/5):y>height-edge?Math.ceil((y-height+edge)/5):0;
+      if(delta){global.scrollBy(0,Math.max(-18,Math.min(18,delta)));reorderProductAt(press,y);}
+    }
+    if(global.requestAnimationFrame)press.frame=global.requestAnimationFrame(()=>productAutoScroll(press));
+  }
+  function beginProductPress(target,kind,id,x,y){
+    if(productPress||syncPending||logError)return;
+    const handle=target.closest?.('[data-sort-handle]'),row=handle?.closest?.('[data-sort-key]'),list=row?.parentElement;
+    if(!row||!list?.dataset?.sortScope)return;
+    const spec={scope:list.dataset.sortScope,eventId:list.dataset.sortEvent||'',group:list.dataset.sortGroup||''};
+    let expected;
+    try{expected=M.sortKeys(state,spec);}catch{return;}
+    if(expected.length<2||signature(displayedSortKeys(list))!==signature(expected))return;
+    const press=productPress={kind,id,row,list,spec,expected,startX:x,startY:y,lastY:y,held:false,moved:false};
+    press.timer=setTimeout(()=>{
+      if(productPress!==press||list.isConnected===false)return;
+      press.held=true;row.classList.toggle('se-sort-dragging',true);root.classList.toggle('se-sorting-products',true);
+      if(kind==='pointer'){try{root.setPointerCapture?.(id);}catch{}}
+      productAutoScroll(press);
+    },460);
+  }
+  function clearProductPress(){
+    const press=productPress;if(!press)return null;
+    productPress=null;clearTimeout(press.timer);
+    if(press.frame!==undefined)global.cancelAnimationFrame?.(press.frame);
+    if(press.held){
+      suppressProductClick=true;press.row.classList.toggle('se-sort-dragging',false);root.classList.toggle('se-sorting-products',false);
+      if(press.kind==='pointer'){try{if(root.hasPointerCapture?.(press.id))root.releasePointerCapture(press.id);}catch{}}
+    }
+    return press;
+  }
+  function moveProductPress(kind,id,x,y,ev){
+    const press=productPress;if(!press||press.kind!==kind||press.id!==id)return;
+    const distance=Math.hypot(x-press.startX,y-press.startY);
+    if(!press.held){if(distance>8)clearProductPress();return;}
+    if(kind==='touch'&&ev.cancelable===false){finishProductPress(kind,id,true);return;}
+    ev.preventDefault();press.lastY=y;
+    if(distance>4)press.moved=true;
+    if(press.moved)reorderProductAt(press,y);
+  }
+  function finishProductPress(kind,id,cancelled=false){
+    const press=productPress;if(!press||press.kind!==kind||press.id!==id)return;
+    const order=displayedSortKeys(press.list),changed=signature(order)!==signature(press.expected);
+    clearProductPress();
+    if(!press.held||!changed)return;
+    if(cancelled||press.list.isConnected===false){render();return;}
+    try{commit(current=>M.reorderItems(current,press.spec,order,press.expected));}catch(error){report(error);}
+  }
+  function startProductPointer(ev){
+    if(!productPress)suppressProductClick=false;
+    if(ev.pointerType==='touch'||ev.button!==0)return;
+    beginProductPress(ev.target,'pointer',ev.pointerId,ev.clientX,ev.clientY);
+  }
+  function startProductTouch(ev){
+    if(!productPress)suppressProductClick=false;
+    if(ev.touches.length!==1){if(productPress?.kind==='touch')finishProductPress('touch',productPress.id,true);return;}
+    const point=ev.touches[0];
+    beginProductPress(ev.target,'touch',point.identifier,point.clientX,point.clientY);
+  }
+  function moveProductTouch(ev){
+    const press=productPress;if(press?.kind!=='touch')return;
+    if(ev.touches.length!==1){finishProductPress('touch',press.id,true);return;}
+    const point=Array.from(ev.touches).find(t=>t.identifier===press.id);
+    if(point)moveProductPress('touch',point.identifier,point.clientX,point.clientY,ev);
+  }
+  function finishProductTouch(ev,cancelled=false){
+    const press=productPress;if(press?.kind!=='touch')return;
+    if(!cancelled&&!Array.from(ev.changedTouches||[]).some(t=>t.identifier===press.id))return;
+    if(press.held&&ev.cancelable)ev.preventDefault();
+    finishProductPress('touch',press.id,cancelled);
+  }
   function onClick(ev){
+    if(suppressProductClick){suppressProductClick=false;ev.preventDefault();return;}
     const button=ev.target.closest('[data-action]');
     if(arranging&&!ev.target.closest('.se-tabs')){arranging=false;renderTabs();}
     if(!button||button.disabled)return;
@@ -677,6 +773,7 @@
     else if(action==='cart')navigate('cart');
     else if(action==='toggle-section')toggleFold(event,action,section);
     else if(action==='toggle-bundle')toggleFold(event,action,bundle);
+    else if(action==='toggle-cart-group'){if(closedCartGroups.has(bundle))closedCartGroups.delete(bundle);else closedCartGroups.add(bundle);render();}
     else if(action==='edit-event')openEventEditor(event);
     else if(action==='edit-summary')openSummaryEditor(event);
     else if(action==='add-purchase')openItemEditor('purchase',event);
@@ -706,17 +803,31 @@
     if(summaryDraft){$('seSummaryTitle').textContent=t('journal');message('Summary',$('seSummaryMessage').dataset.message);}
     if(itemDraft){$('seItemTitle').textContent=t(itemDraft.type==='purchase'?(itemDraft.id?'editPurchase':'newPurchase'):(itemDraft.id?'editWish':'newWish'));itemOptions();message('Item',$('seItemMessage').dataset.message,$('seItemMessage').dataset.detail);}
   }
+  function initStickySubnav(){
+    const bar=document.querySelector?.('.top-bar');if(!bar)return;
+    const update=()=>{
+      const height=bar.getBoundingClientRect().height;
+      if(Number.isFinite(height)&&height>0)root.style.setProperty('--se-sticky-top',height+'px');
+    };
+    update();
+    if(typeof global.ResizeObserver==='function')new global.ResizeObserver(update).observe(bar);
+    global.addEventListener('resize',update);
+  }
   function mount(){
     root=$('seRoot');if(!root)return;
-    root.innerHTML=markup();translate();
+    root.innerHTML=markup();translate();initStickySubnav();
     root.addEventListener('click',onClick);root.addEventListener('change',onChange);
     root.addEventListener('dblclick',onNameEdit);root.addEventListener('keydown',onNameEdit);
-    root.addEventListener('contextmenu',event=>{if(event.target.closest?.('[data-action="category-tab"]'))event.preventDefault();});
-    root.addEventListener('pointerdown',startTabPress);
-    global.addEventListener('pointermove',moveTabPress,{passive:false});
-    global.addEventListener('pointerup',finishTabPress);
-    global.addEventListener('pointercancel',event=>finishTabPress(event,true));
-    global.addEventListener('blur',()=>{if(tabPress)finishTabPress({pointerId:tabPress.pointerId},true);});
+    root.addEventListener('contextmenu',event=>{if(event.target.closest?.('[data-action="category-tab"],[data-sort-handle]'))event.preventDefault();});
+    root.addEventListener('pointerdown',event=>{startTabPress(event);startProductPointer(event);});
+    global.addEventListener('pointermove',event=>{moveTabPress(event);moveProductPress('pointer',event.pointerId,event.clientX,event.clientY,event);},{passive:false});
+    global.addEventListener('pointerup',event=>{finishTabPress(event);finishProductPress('pointer',event.pointerId);});
+    global.addEventListener('pointercancel',event=>{finishTabPress(event,true);finishProductPress('pointer',event.pointerId,true);});
+    root.addEventListener('touchstart',startProductTouch,{passive:true});
+    root.addEventListener('touchmove',moveProductTouch,{passive:false});
+    root.addEventListener('touchend',event=>finishProductTouch(event),{passive:false});
+    root.addEventListener('touchcancel',event=>finishProductTouch(event,true),{passive:false});
+    global.addEventListener('blur',()=>{if(tabPress)finishTabPress({pointerId:tabPress.pointerId},true);if(productPress)finishProductPress(productPress.kind,productPress.id,true);});
     $('seCategoryForm').addEventListener('submit',saveCategory);
     $('seEventForm').addEventListener('submit',saveEvent);$('seSummaryForm').addEventListener('submit',saveSummary);$('seItemForm').addEventListener('submit',saveItem);
     $('seEventDialog').addEventListener('close',()=>{if(!$('seEventDialog').open){++uploadSequence;eventDraft=null;}});
@@ -731,6 +842,7 @@
     refresh();
   }
   function back(){
+    if(productPress?.held){finishProductPress(productPress.kind,productPress.id,true);return true;}
     if(arranging){arranging=false;renderTabs();return true;}
     if(view==='cart'){navigate('log',activeCategoryId);return true;}
     if(cartOrigin){if(!cartOrigin.wasOpen)expandedIds.delete(cartOrigin.id);if(!cartOrigin.wasWishOpen)folds(cartOrigin.id).sections.delete('missed');navigate('cart',cartOrigin.previousCategoryId);return true;}
