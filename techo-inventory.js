@@ -658,16 +658,23 @@
     }
   }
   let linkReady=typeof global.CloudSync?.whenReady!=='function';
+  function openStoredItem(id) {
+    if (!root || !linkReady || itemDraft || groupDraft) return false;
+    refresh();
+    if (unreadable || !M.itemById(state,id)) return false;
+    if (typeof global.switchTechoTab === 'function') global.switchTechoTab('inventory');
+    openItem(id);
+    return true;
+  }
   function openLinkedInventoryItem() {
     if(!linkReady)return;
     const id = new URLSearchParams(global.location.search).get('inventoryItem');
-    if (!id || unreadable || !M.itemById(state,id) || itemDraft || groupDraft) return;
+    if (!id || !openStoredItem(id)) return;
     try {
       const url = new URL(global.location.href);
       url.searchParams.delete('inventoryItem');
       global.history.replaceState(global.history.state,'',url.pathname+url.search+url.hash);
     } catch (error) {}
-    openItem(id);
   }
   function refreshLinkedInventory() {refresh();openLinkedInventoryItem();}
   function mount() {
@@ -690,5 +697,5 @@
     global.addEventListener('omniverse:languagechange',languageChange);
     refreshLinkedInventory();
   }
-  global.TechoInventoryPage = {mount, refresh};
+  global.TechoInventoryPage = {mount, refresh, openStoredItem};
 })(window);

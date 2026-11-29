@@ -110,7 +110,7 @@ test('inventory loads without writing empty or malformed data, and has its own s
   assert.equal(writes,before);
   const read = name => fs.readFileSync(path.join(__dirname,'..',name),'utf8');
   assert.match(read('techo.html'),/id="viewInventory"/);
-  assert.match(read('techo.html'),/class="active" id="tab-inventory"/);
+  assert.match(read('techo.html'),/class="active" id="tab-events"/);
   assert.match(read('cloud-sync.js'),/'techo_archive_db', 'techo_inventory_v1'/);
   assert.match(read('cloud-sync.js'),/'techo.html': \['techo_archive_db', 'techo_inventory_v1'/);
   assert.match(read('backup.html'),/key:'techo_inventory_v1'/);

@@ -150,8 +150,11 @@ test('cloud sync keeps running everywhere while its status badge stays on Home',
       assert.match(html, /location\.replace\('kitchen\.html'\+location\.search\+location\.hash\)/);
       return; // The retired entry redirects to the synced ACTIVITY page.
     }
-    // Home, Techo, event log and backup use the newest event-aware sync cache reference.
-    const version = ['index.html','backup.html','techo.html','stationery-events.html'].includes(page) ? '20261129-stationery-events1' : '20261125-language1';
+    if (page === 'stationery-events.html') {
+      assert.match(html,/location\.replace\('techo\.html'/);
+      return; // The former stationery event entrance opens the merged Techo.
+    }
+    const version = page==='techo.html'?'20261129-techo-merge1':['index.html','backup.html'].includes(page) ? '20261129-stationery-events1' : '20261125-language1';
     assert.ok(html.includes('cloud-sync.js?v='+version), page);
   });
   assert.match(cloudSync, /function showsCloudBadge\(\)[\s\S]*?=== 'index\.html'/);

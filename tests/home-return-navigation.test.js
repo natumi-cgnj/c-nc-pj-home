@@ -55,14 +55,14 @@ function fixture({ url = 'https://example.test/index.html?world=cbi', state = nu
   pager.clientWidth = width;
   pager.scrollLeft = 0;
   pager.scrollTo = ({ left }) => { pager.scrollLeft = left; pager.dispatch('scroll'); };
-  const ids = ['pageFiles', 'pageMain', 'pageDaily', 'pageEvents', 'pageCollect', 'pageRewards'];
+  const ids = ['pageMemo', 'pageMain', 'pageDaily', 'pageCollect', 'pageRewards'];
   const pages = ids.map(id => pager.appendChild(new Node(id, ['home-page'])));
-  const categories = { 2: 'daily', 3: 'events', 4: 'collect', 5: 'rewards' };
+  const categories = { 2: 'daily', 3: 'collect', 4: 'rewards' };
   const links = {};
   for (const [page, section] of Object.entries(categories)) {
     const grid = pages[page].appendChild(new Node('grid-' + section, ['entry-grid'], { section }));
     links[page] = grid.appendChild(new Node('entry-' + section, ['entry-card']));
-    links[page].href = page === '4' ? 'kitchen.html' : 'daily.html';
+    links[page].href = page === '3' ? 'kitchen.html' : 'daily.html';
   }
   const mobile = pages[1].appendChild(new Node('mobileShortcutsWrap'));
   const desktop = body.appendChild(new Node('desktopShortcutsWrap'));
@@ -122,7 +122,7 @@ function fixture({ url = 'https://example.test/index.html?world=cbi', state = nu
   };
   window.window = window;
   const context = vm.createContext({ window, document, sessionStorage, URL, URLSearchParams, requestAnimationFrame: callback => callback(), CATEGORY_MAP: {
-    daily: { pageId: 'pageDaily' }, events: { pageId: 'pageEvents' }, collect: { pageId: 'pageCollect' }, rewards: { pageId: 'pageRewards' }
+    daily: { pageId: 'pageDaily' }, collect: { pageId: 'pageCollect' }, rewards: { pageId: 'pageRewards' }
   } });
   if (guarded) vm.runInContext(appBack, context);
   vm.runInContext(pagerScript, context);
@@ -137,7 +137,7 @@ function fixture({ url = 'https://example.test/index.html?world=cbi', state = nu
   };
 }
 
-for (const [page, name] of [[2, 'Dailies'], [3, 'Events'], [4, 'Archive'], [5, 'Favorites']]) {
+for (const [page, name] of [[2, 'Dailies'], [3, 'Archive'], [4, 'Favorites']]) {
   test(`native Back reloads the ${name} entry page instead of the main Home page`, () => {
     const home = fixture();
     home.swipe(page);
@@ -152,8 +152,8 @@ for (const [page, name] of [[2, 'Dailies'], [3, 'Events'], [4, 'Archive'], [5, '
 
 test('pagehide keeps the clicked category even if the browser resets scroll before leaving', () => {
   const home = fixture();
-  home.pager.scrollLeft = 4 * home.pager.clientWidth;
-  home.click(home.links[4]);
+  home.pager.scrollLeft = 3 * home.pager.clientWidth;
+  home.click(home.links[3]);
   home.pager.scrollLeft = 0;
   home.window.dispatch('pagehide');
   assert.equal(new URL(home.window.location.href).searchParams.get('p'), '4');
@@ -161,10 +161,10 @@ test('pagehide keeps the clicked category even if the browser resets scroll befo
 
 test('a bfcache return restores the category position from its history URL', () => {
   const home = fixture({ url: 'https://example.test/index.html?p=4' });
-  home.click(home.links[4]);
+  home.click(home.links[3]);
   home.pager.scrollLeft = 0;
   home.window.dispatch('pageshow', { persisted: true });
-  assert.equal(home.pager.scrollLeft, 4 * home.pager.clientWidth);
+  assert.equal(home.pager.scrollLeft, 3 * home.pager.clientWidth);
 });
 
 test('Home shortcuts return to the main page after both reload and bfcache restore', () => {
@@ -196,22 +196,22 @@ test('independent Tools links return to the main page instead of the former Rewa
 
 test('desktop category links retain their source when the real grid is moved into a popup', () => {
   const home = fixture({ width: 0 });
-  home.popup.appendChild(home.links[4].parentNode);
-  home.click(home.links[4]);
+  home.popup.appendChild(home.links[3].parentNode);
+  home.click(home.links[3]);
   assert.equal(new URL(home.window.location.href).searchParams.get('p'), '4');
 });
 
 test('recording a category preserves the shared Android Back guard and the browser entry', () => {
   const home = fixture({ guarded: true });
-  home.swipe(4);
-  home.click(home.links[4]);
+  home.swipe(3);
+  home.click(home.links[3]);
   assert.equal(home.window.LiminalMobileBack.isArmed(), true);
   assert.equal(home.entries.length, 2);
   home.window.history.pushState(null, '', 'kitchen.html');
   home.window.history.back();
   assert.equal(home.window.location.pathname, '/index.html');
   const reloaded = fixture({ url: home.window.location.href, state: home.window.history.state, storage: home.storage });
-  assert.equal(reloaded.pager.scrollLeft, 4 * reloaded.pager.clientWidth);
+  assert.equal(reloaded.pager.scrollLeft, 3 * reloaded.pager.clientWidth);
 });
 
 test('invalid category parameters fall back to the main page', () => {
@@ -224,14 +224,14 @@ test('invalid category parameters fall back to the main page', () => {
 test('Activity explicit Home navigation points to its Archive entry page', () => {
   const href = kitchen.match(/<a class="back-btn" href="([^"]+)"/)[1];
   const home = fixture({ url: new URL(href, 'https://example.test/kitchen.html').href });
-  assert.equal(home.pager.scrollLeft, 4 * home.pager.clientWidth);
+  assert.equal(home.pager.scrollLeft, 3 * home.pager.clientWidth);
 });
 
 test('Home records the exact module destination and category separately from browser history', () => {
   const home = fixture();
-  home.links[4].href = 'techo.html';
-  home.swipe(4);
-  home.click(home.links[4]);
+  home.links[3].href = 'techo.html';
+  home.swipe(3);
+  home.click(home.links[3]);
   const record = JSON.parse(home.storage.get('liminal_module_home_return_v1'));
   assert.equal(record.module, '/techo.html');
   assert.equal(record.home, 'https://example.test/index.html?world=cbi&p=4');
@@ -240,7 +240,7 @@ test('Home records the exact module destination and category separately from bro
 test('a module hint recovers Archive when Android skips guards and reloads an old main Home entry', () => {
   const storage = new Map([['liminal_module_home_return_v1', JSON.stringify({ module: '/techo.html', home: 'https://example.test/index.html?p=4&world=cbi' })]]);
   const home = fixture({ url: 'https://example.test/index.html', storage });
-  assert.equal(home.pager.scrollLeft, 4 * home.pager.clientWidth);
+  assert.equal(home.pager.scrollLeft, 3 * home.pager.clientWidth);
   assert.equal(new URL(home.window.location.href).searchParams.get('world'), 'cbi');
   assert.equal(storage.has('liminal_module_home_return_v1'), false);
   assert.equal(home.window.history.scrollRestoration, 'manual');
@@ -250,7 +250,7 @@ test('a cached main Home entry also restores a module hint before a browser pops
   const home = fixture({ guarded: true });
   home.storage.set('liminal_module_home_return_v1', JSON.stringify({ module: '/techo.html', home: 'https://example.test/index.html?p=4' }));
   home.window.dispatch('pageshow', { persisted: true });
-  assert.equal(home.pager.scrollLeft, 4 * home.pager.clientWidth);
+  assert.equal(home.pager.scrollLeft, 3 * home.pager.clientWidth);
   assert.equal(new URL(home.window.location.href).searchParams.get('p'), '4');
   assert.equal(home.window.LiminalMobileBack.isArmed(), true);
   assert.equal(home.storage.has('liminal_module_home_return_v1'), false);
@@ -271,3 +271,15 @@ for (const [open, module] of [['openWorldFiles', '/world-files.html'], ['openSui
     assert.equal(new URL(returned.window.location.href).searchParams.get('world'), 'cbi');
   });
 }
+
+test('legacy Events URL lands in Archive without an extra page or broken return route', () => {
+  const home = fixture({url:'https://example.test/index.html?p=3&world=cbi'});
+  assert.equal(home.pager.scrollLeft,3 * home.pager.clientWidth);
+  assert.equal(new URL(home.window.location.href).searchParams.get('p'),'4');
+  assert.equal(new URL(home.window.location.href).searchParams.get('world'),'cbi');
+});
+test('Favorites keeps its existing p=5 URL at the new fourth pager index',()=>{
+  const home=fixture({url:'https://example.test/index.html?p=5'});
+  assert.equal(home.pager.scrollLeft,4 * home.pager.clientWidth);
+  assert.equal(new URL(home.window.location.href).searchParams.get('p'),'5');
+});

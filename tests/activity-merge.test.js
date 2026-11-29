@@ -210,3 +210,14 @@ test('an unavailable cloud connection keeps the Food page usable and defers migr
   assert.equal(storage.getItem(migration.KEYS.migration), null);
   assert.equal(storage.read('activity_db')[0].items.length, 19);
 });
+
+test('stationery events and Techo shortcuts merge in place, with specialized links retained',()=>{
+  const other={href:'reading.html',icon:'📚',label:'Book',category:'collect'};
+  const specialized={href:'techo.html?tab=inventory',label:'Inventory'};
+  const result=migration.normalizeShortcuts([
+    other,{href:'stationery-events.html',label:'手账活动',category:'events'},specialized,
+    {href:'techo.html',label:'Techo',category:'collect'}
+  ]);
+  assert.deepEqual(result,[other,{href:'techo.html',label:'Techo',category:'collect',moduleId:'',icon:'✎',draft:false},specialized]);
+  assert.deepEqual(migration.normalizeShortcuts(result),result);
+});

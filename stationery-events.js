@@ -76,7 +76,7 @@
   const splitLines=v=>v.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
   let root,state=M.empty(),inventory=T.empty(),logError=false,inventoryError=false;
   let syncPending=typeof global.CloudSync?.whenReady==='function';
-  const mutations=new Set(['new-event','edit-event','edit-summary','add-purchase','add-wish','edit-purchase','edit-wish','toggle-cart']);
+  const mutations=new Set(['new-event','edit-event','edit-summary','add-purchase','add-wish','edit-purchase','edit-wish','toggle-cart','open-inventory']);
   let view='log',eventId=null,detailOrigin='log',logQuery='',cartQuery='';
   let eventDraft=null,itemDraft=null,uploadSequence=0,toastTimer=null;
   function translate(scope=root){
@@ -89,20 +89,23 @@
   }
   function markup(){
     return `
-      <header class="se-topbar"><a class="back" href="index.html?p=3" data-se-text="home"></a><h1>STATIONERY</h1><button class="se-btn primary" type="button" id="seNewEvent" data-action="new-event" data-se-text="newEvent"></button></header>
+      <div class="se-subnav">
+        <nav class="se-tabs" aria-label="Stationery event sections"><button type="button" id="seLogTab" data-action="log" class="active">LOG</button><button type="button" id="seCartTab" data-action="cart">CART <span class="se-tab-count" id="seCartBadge"></span></button></nav>
+        <button class="se-btn primary" type="button" id="seNewEvent" data-action="new-event" data-se-text="newEvent"></button>
+      </div>
       <main class="se-shell">
-        <section class="view active" id="seLogView">
+        <section class="se-view active" id="seLogView">
           <div class="se-list-toolbar">
             <div class="se-heading"><h2 data-se-text="log"></h2><span class="se-count" id="seLogCount"></span></div>
             <input type="search" class="se-search" id="seLogSearch" data-se-placeholder="searchEvents" data-se-aria="searchEvents" autocomplete="off">
           </div>
           <div class="se-event-list" id="seLogList"></div>
         </section>
-        <section class="view" id="seDetailView">
+        <section class="se-view" id="seDetailView">
           <div class="se-detail-tools"><button type="button" class="back" data-app-back data-action="back-detail" id="seDetailBack"></button><button type="button" class="se-btn" data-action="edit-event" data-se-text="edit"></button></div>
           <div id="seDetailContent"></div>
         </section>
-        <section class="view" id="seCartView">
+        <section class="se-view" id="seCartView">
           <div class="se-list-toolbar">
             <div class="se-heading"><h2 data-se-text="cart"></h2><span class="se-count" id="seCartCount"></span></div>
             <input type="search" class="se-search" id="seCartSearch" data-se-placeholder="searchCart" data-se-aria="searchCart" autocomplete="off">
@@ -110,7 +113,6 @@
           <div class="se-item-list" id="seCartList"></div>
         </section>
       </main>
-      <nav class="se-tabs tab-bar" aria-label="Stationery sections"><button type="button" id="seLogTab" data-action="log" class="active">LOG</button><button type="button" id="seCartTab" data-action="cart">CART <span class="se-tab-count" id="seCartBadge"></span></button></nav>
       <div class="se-toast" id="seToast" role="status" hidden></div>
       <dialog class="se-dialog" id="seEventDialog" data-app-back-layer aria-labelledby="seEventTitle">
         <form class="se-form" id="seEventForm" autocomplete="off">
@@ -159,7 +161,7 @@
   function itemMeta(item,includeKind=false){return [item.category,includeKind?t(item.kind):'',item.price,item.note].filter(Boolean).map(e).join(' · ');}
   function purchasedRow(item,event){
     const exists=!inventoryError&&T.itemById(inventory,item.inventoryId);
-    const link=exists?'<a class="se-mini open-techo" href="techo.html?inventoryItem='+encodeURIComponent(item.inventoryId)+'" target="_blank" rel="noopener">Techo</a>':'';
+    const link=exists?'<button class="se-mini open-techo" type="button" data-action="open-inventory" data-id="'+e(item.inventoryId)+'">Inventory</button>':'';
     return `<div class="se-item-row"><button class="se-row-main" type="button" data-action="edit-purchase" data-event="${e(event.id)}" data-id="${e(item.id)}">${media(item)}<span class="se-row-text"><strong class="se-row-name">${e(item.name)}</strong><span class="se-row-meta">${itemMeta(item,true)}</span></span></button><div class="se-row-actions">${link}</div></div>`;
   }
   function cartButton(item,event,cartView=false){
@@ -391,6 +393,7 @@
     else if(action==='log')navigate('log');
     else if(action==='cart')navigate('cart');
     else if(action==='back-detail')navigate(detailOrigin);
+    else if(action==='open-inventory'){if(!global.TechoInventoryPage?.openStoredItem(id)){refresh();toast('stale');}}
     else if(action==='edit-event'||action==='edit-summary')openEventEditor(eventId,action==='edit-summary');
     else if(action==='add-purchase')openItemEditor('purchase');
     else if(action==='add-wish')openItemEditor('wish');
@@ -434,6 +437,11 @@
     global.addEventListener('omniverse:languagechange',languageChange);
     refresh();
   }
-  global.switchView=id=>{const next={seLogView:'log',seCartView:'cart',seDetailView:'detail'}[id];if(next)navigate(next);};
+  function back(){
+    if(view==='detail'){navigate(detailOrigin);return true;}
+    if(view==='cart'){navigate('log');return true;}
+    return false;
+  }
+  global.StationeryEventsPage=Object.freeze({refresh,back});
   mount();
 })(window);

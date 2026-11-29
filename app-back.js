@@ -299,6 +299,7 @@
 
   function backWithinHierarchicalView() {
     var view = activeHierarchicalView();
+    if (pageName() === 'techo.html' && view && view.id === 'viewEvents' && global.StationeryEventsPage?.back()) return true;
     if (!view || isBaselineView(view)) return false;
     if (pageName() === 'cbi.html' && typeof global.handleBack === 'function') {
       global.handleBack();

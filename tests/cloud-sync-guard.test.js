@@ -652,7 +652,7 @@ async function testStationeryEventLogAndTechoPurchaseSync() {
   const M=require('../stationery-events-model.js'),T=require('../techo-inventory-model.js');
   const prior=T.createItem(T.empty(),{name:'Existing item',kind:'durable',inUse:true},'old');
   const archive={version:4,items:[],lists:[]};
-  const env=makeEnvironment({pathname:'/stationery-events.html',remoteValue:{},localValue:{},
+  const env=makeEnvironment({pathname:'/techo.html',remoteValue:{},localValue:{},
     localStates:{techo_archive_db:archive},remoteStates:{[T.KEY]:prior,techo_archive_db:archive},alreadyReloaded:true});
   await env.window.CloudSync.whenReady();
   assert.deepEqual(T.read(env.localStorage),prior);
@@ -670,7 +670,7 @@ async function testStationeryEventLogAndTechoPurchaseSync() {
   assert.deepEqual(currentRow(env,T.KEY).state_data,result.inventory,'cart edit never alters physical inventory');
   assert.equal(currentRow(env,M.KEY).state_data.events[0].missed.length,1);
   assert.deepEqual(currentRow(env,'techo_archive_db').state_data,archive);
-  const second=makeEnvironment({pathname:'/stationery-events.html',remoteValue:{},localValue:{},remoteStates:{[M.KEY]:log,[T.KEY]:result.inventory},alreadyReloaded:true});
+  const second=makeEnvironment({pathname:'/techo.html',remoteValue:{},localValue:{},remoteStates:{[M.KEY]:log,[T.KEY]:result.inventory},alreadyReloaded:true});
   await second.window.CloudSync.whenReady();
   assert.deepEqual(M.read(second.localStorage),log);
   assert.deepEqual(T.read(second.localStorage),result.inventory);

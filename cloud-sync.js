@@ -54,7 +54,7 @@
     'world-empty.html': ['omniverse_world_context'],
     'bjd.html': ['doll_db2'],
     'merch.html': ['merch_db'],
-    'techo.html': ['techo_archive_db', 'techo_inventory_v1', 'stationery_db'],
+    'techo.html': ['techo_archive_db', 'techo_inventory_v1', 'stationery_db', 'stationery_event_log_v1'],
     'stationery-events.html': ['stationery_event_log_v1', 'techo_inventory_v1'],
     'event.html': ['activity_db'],
     'cinema.html': ['cinema_db'],

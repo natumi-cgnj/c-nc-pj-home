@@ -256,7 +256,7 @@ test('opening a module from a Home shortcut returns to the main Home page', () =
   helpers.markHomeShortcutReturn({ target: { closest: () => ({ getAttribute: () => 'wallet.html' }) } });
   assert.equal(helpers.consumeHomeShortcutReturn(), true);
   assert.equal(helpers.consumeHomeShortcutReturn(), false, 'the return marker should be consumed only once');
-  assert.match(index, /var defaultPage=returnToMain\?1:\(urlP!==null\?\+urlP:1\)/);
+  assert.match(index, /var defaultPage=returnToMain\?1:indexForRoute\(urlP\)/);
   assert.match(index, /cleanUrl\.searchParams\.delete\('p'\)/);
 });
 

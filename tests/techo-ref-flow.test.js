@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const html = fs.readFileSync(path.join(__dirname, '..', 'techo.html'), 'utf8');
 const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(match => match[1]).filter(Boolean);
 let source = scripts.at(-1);
-source = source.replace(/load\(\);window\.TechoInventoryPage\?\.mount\(\);syncTechoTabs\('viewInventory'\);\s*$/, '');
+source = source.replace(/initializeTecho\(\);\s*$/, '');
 source += `\n;globalThis.__testApi={
   getDb:()=>db,setDb:value=>{db=value;},load,save,normalizeTechoData,clampCols,
   renderItems,renderRefList,openRefDetail,openRefItemDetail,openGridItemDetail,handleRefItemClick,handleGridItemClick,toggleListItemCheck,toggleGridItemCheck,reorderRefProjects,
@@ -38,8 +38,8 @@ const document = {
   addEventListener() {}, removeEventListener() {},
   getElementById(id) { if (!elements.has(id)) elements.set(id, element(id)); return elements.get(id); },
   querySelectorAll(selector) {
-    if (selector === '.view') return ['viewInventory','viewItems','viewRef','viewRefDetail','viewRefItemDetail'].map(id => this.getElementById(id));
-    if (selector === '.tab-bar button') return ['tab-inventory','tab-items','tab-list'].map(id => this.getElementById(id));
+    if (selector === '.view') return ['viewEvents','viewInventory','viewItems','viewRef','viewRefDetail','viewRefItemDetail'].map(id => this.getElementById(id));
+    if (selector === '.tab-bar button') return ['tab-events','tab-inventory','tab-items'].map(id => this.getElementById(id));
     return [];
   },
   elementFromPoint() { return null; },
@@ -215,9 +215,14 @@ assert.equal(state.sections[0].count, 0, 'moving an Item out of a section repair
 document.getElementById('viewItems').classList.add('active');
 api.switchTechoTab('list');
 assert.equal(document.getElementById('viewRefDetail').classList.contains('active'), true, 'the List tab restores its open detail');
-assert.equal(document.getElementById('tab-list').classList.contains('active'), true, 'List remains independently selectable');
+assert.ok(!document.querySelectorAll('.tab-bar button').some(btn=>btn.classList.contains('active')), 'legacy List remains readable without a visible tab');
 
-assert.match(html, /class="tab-bar"[\s\S]*?>INVENTORY<\/button>[\s\S]*?>ITEM<\/button>[\s\S]*?>LIST<\/button>/, 'Inventory comes before the original Item and List');
+assert.match(html, /class="tab-bar"[\s\S]*?>EVENTS<\/button>[\s\S]*?>INVENTORY<\/button>[\s\S]*?>ITEM<\/button>/, 'Events is the first Techo tab');
+assert.doesNotMatch(html, /id="tab-list"|>LIST<\/button>/);
+assert.match(html, /tab==='list'\?'viewRef'/, 'old Lists can still be opened explicitly');
+api.switchTechoTab('events');
+assert.equal(document.getElementById('viewEvents').classList.contains('active'),true);
+assert.equal(document.getElementById('tab-events').classList.contains('active'),true);
 api.switchTechoTab('inventory');
 assert.equal(document.getElementById('viewInventory').classList.contains('active'), true);
 assert.equal(document.getElementById('tab-inventory').classList.contains('active'), true);

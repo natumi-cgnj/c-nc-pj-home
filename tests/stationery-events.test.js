@@ -114,13 +114,18 @@ test('persisted purchases are a two-key local write, with rollback and no automa
   assert.deepEqual(M.read(fresh),M.empty());
   assert.equal(fresh.writes.length,0);
 });
-test('event log has its own synchronized key, backup and a stable home slot',()=>{
+test('event log retains its synchronized key and backup inside the first Techo tab',()=>{
   const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
   assert.match(read('cloud-sync.js'),/'stationery_event_log_v1'/);
   assert.match(read('cloud-sync.js'),/'stationery-events.html': \['stationery_event_log_v1', 'techo_inventory_v1'\]/);
   assert.match(read('backup.html'),/key:'stationery_event_log_v1'/);
-  assert.match(read('index.html'),/href="stationery-events.html" data-entry-id="stationery-events-slot"/);
-  assert.match(read('app-back.js'),/'stationery-events.html': true/);
-  assert.match(read('stationery-events.js'),/techo\.html\?inventoryItem=/);
+  assert.match(read('cloud-sync.js'),/'techo.html': \[[^\]]*'stationery_event_log_v1'[^\]]*\]/);
+  assert.doesNotMatch(read('index.html'),/data-entry-id="stationery-events-slot"/);
+  assert.match(read('techo.html'),/id="viewEvents"><div id="seRoot"/);
+  assert.match(read('techo.html'),/stationery-events-model\.js/);
+  assert.match(read('stationery-events.html'),/location\.replace\('techo\.html'/);
+  assert.match(read('app-back.js'),/StationeryEventsPage\?\.back/);
+  assert.match(read('stationery-events.js'),/data-action="open-inventory"/);
+  assert.match(read('stationery-events.js'),/TechoInventoryPage\?\.openStoredItem/);
   assert.match(read('techo-inventory.js'),/get\('inventoryItem'\)/);
 });

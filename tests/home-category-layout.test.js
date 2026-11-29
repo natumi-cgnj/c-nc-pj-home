@@ -21,7 +21,6 @@ function parseCards(source) {
 }
 const expected = {
   daily:['ledger','diet','work-slot','home-slot','personal-slot','study-slot'],
-  events:['stationery-events-slot','screen-events-slot','observe-events-1','doll-events-slot','collab-events-slot','observe-events-2'],
   collect:['cinema','techo','food-archive','book','doll','collect-topic-2'],
   rewards:['favorite-au','favorite-character','favorite-brand','favorite-canon','favorite-relation','favorite-shop']
 };
@@ -32,7 +31,7 @@ const groups = Object.fromEntries(Object.keys(expected).map(name => {
 const drawer = html.match(/<dialog class="home-tools-dialog" id="homeToolsDialog"[\s\S]*?<\/dialog>/)?.[0] || '';
 const old = parseCards(drawer);
 
-test('six slots per category with the agreed vertical pairs and no dead links', () => {
+test('three retained categories preserve their six slots and have no dead links', () => {
   for (const [name, ids] of Object.entries(expected)) {
     assert.deepEqual(groups[name].map(card=>card.id),ids);
     for (const card of groups[name]) {
@@ -49,9 +48,12 @@ test('six slots per category with the agreed vertical pairs and no dead links', 
   }
   assert.deepEqual(groups.daily.filter(c=>c.href).map(c=>c.href),['ledger.html','diet.html']);
   assert.deepEqual(groups.collect.filter(c=>c.href).map(c=>c.href),['cinema.html','techo.html','kitchen.html','reading.html','bjd.html']);
-  assert.deepEqual(groups.events.filter(c=>c.href).map(c=>c.href),['stationery-events.html'],'only the first Events slot is implemented');
+  assert.doesNotMatch(html,/id="pageEvents"|data-section="events"|data-entry-id="(?:stationery-events-slot|screen-events-slot|observe-events-1|doll-events-slot|collab-events-slot|observe-events-2)"/);
+  assert.deepEqual([...html.matchAll(/class="db-block db-category" onclick="openCategoryPopup\('([^']+)'\)"/g)].map(match=>match[1]),['daily','collect','rewards']);
+  assert.match(html,/\.db-category\{grid-column:1\/-1;/,'the three desktop blocks occupy one row each');
+  assert.equal((html.match(/class="page-dot(?: active)?" data-page=/g)||[]).length,5,'Notes, Home and three mobile categories');
   assert.equal(groups.rewards.filter(c=>c.href).length,0,'Favorites is a skeleton, not an empty fake feature');
-  assert.equal((html.match(/data-ui="Favorites">Favorites<\/div>/g)||[]).length,2,'same fourth category on desktop and mobile');
+  assert.equal((html.match(/data-ui="Favorites">Favorites<\/div>/g)||[]).length,2,'same third category on desktop and mobile');
   assert.match(html,/rewards:\{title:'Favorites',pageId:'pageRewards'\}/,'stable pager link identity');
   assert.match(html,/entry_order_v3_/,'new paired layout does not overwrite old order keys');
 });
@@ -95,12 +97,12 @@ test('shortcut picker includes only real entries, including Tools, regardless of
   vm.createContext(context);
   vm.runInContext(src,context);
   const entries=Array.from(context.getAllDSEntries());
-  assert.equal(entries.length,15);
+  assert.equal(entries.length,14);
   assert.ok(entries.every(entry=>entry.href));
   assert.ok(entries.some(entry=>entry.href==='backup.html'&&entry.category==='system'));
   assert.ok(entries.some(entry=>entry.href==='techo.html'&&entry.category==='collect'));
   assert.ok(!entries.some(entry=>entry.category==='rewards'));
-  assert.ok(entries.some(entry=>entry.href==='stationery-events.html'&&entry.category==='events'));
+  assert.ok(!entries.some(entry=>entry.href==='stationery-events.html'||entry.category==='events'));
   assert.ok(!entries.some(entry=>['wallet','kitchen'].includes(entry.moduleId)||['wallet.html','meals.html'].includes(entry.href)));
 });
 
