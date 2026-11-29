@@ -87,7 +87,7 @@
   const h = (key, values) => esc(t(key, values));
   const $ = id => document.getElementById(id);
   const mark = key => '<span data-iv-text="' + key + '">' + h(key) + '</span>';
-  const imageURL = value => /^https:\/\//i.test(value || '') ? value : '';
+  const imageURL = value => typeof value==='string'&&(/^https:\/\//i.test(value)||(/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/i.test(value)&&value.length<=500000)) ? value : '';
   const categoriesSuggested = ['notebookCategory','tapeCategory','stickerCategory','penCategory','refillCategory','charmCategory','accessoryCategory','storageCategory'];
   const extraLabels={
     uncategorized:['未分类','未分類','Uncategorized'], back:['← 栏目','← カテゴリ','← Categories'],
