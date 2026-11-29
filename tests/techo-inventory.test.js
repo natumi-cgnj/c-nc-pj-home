@@ -442,3 +442,47 @@ test('clicking a usage circle cycles in place without a modal; durable items hav
   assert.match(html(),/iv-progress-dot s0/);
   assert.equal(v.node('ivItemDialog').open,false);
 });
+
+test('expanded SYSTEM and STOCK details keep their item groups and controls in compact indented lists',()=>{
+  let seed=fixture();seed=inv.saveGroup(seed,{name:'M5 set',primaryId:'notebook-a',memberIds:['tape','refill']},null,'daily');
+  const v=workView(seed),system=()=>v.node('ivSystemList').innerHTML,stock=()=>v.node('ivStockList').innerHTML;
+  v.click('toggle-system',{id:'daily'},'viewSystem');
+  assert.equal((system().match(/class="iv-detail-group"/g)||[]).length,2);
+  assert.match(system(),/<h3>PRIMARY<\/h3><\/div><div class="se-bundle-items se-item-list">/);
+  assert.match(system(),/<h3>MEMBERS<\/h3>[\s\S]*?data-system-group="daily"[\s\S]*?class="se-bundle-items se-item-list" data-iv-sort-scope="members"/);
+  assert.doesNotMatch(system(),/class="se-section"|class="se-section-head"/);
+  assert.match(system(),/data-action="cycle-progress" data-id="tape"/);
+  v.setMode('stock');const group=inv.itemById(v.read(),'charm').stockGroupId;
+  v.click('toggle-stock-group',{id:group},'viewInventory');
+  assert.match(stock(),/<h3>ITEMS<\/h3>[\s\S]*?data-stock-group=[\s\S]*?class="se-bundle-items se-item-list" data-iv-sort-scope="stock-items"/);
+  assert.doesNotMatch(stock(),/class="se-section"|class="se-section-head"/);
+  assert.match(stock(),/狐狸挂件/);assert.equal(v.storage.writes,0);
+});
+
+test('item categories are learned only from actual records and STOCK does not offer system group assignment',()=>{
+  const empty=workView(inv.empty(),'stock');empty.click('add-item',{},'viewInventory');
+  assert.equal(empty.node('ivItemCategoryTags').hidden,true);
+  assert.deepEqual(Array.from(empty.node('ivItemCategoryTags').choices),[]);
+  let seed=inv.empty();
+  seed=inv.createItem(seed,{name:'クリップ',category:'クリップ',kind:'durable'},'clip');
+  seed=inv.createItem(seed,{name:'M5',category:'システム手帳',kind:'durable'},'m5');
+  seed=inv.createItem(seed,{name:'ボールペン',category:'ペン',kind:'consumable'},'pen');
+  seed=inv.saveGroup(seed,{name:'M5 set',primaryId:'m5',memberIds:[]},null,'daily');
+  const v=workView(seed,'stock'),categoryChoices=()=>Array.from(v.node('ivItemCategoryTags').choices,choice=>choice.value);
+  v.click('edit-item',{id:'clip'},'viewInventory');
+  assert.deepEqual(categoryChoices(),inv.categories(seed));assert.equal(v.node('ivItemCategoryTags').hidden,false);
+  assert.equal(v.node('ivItemGroupField').hidden,true);assert.deepEqual(Array.from(v.node('ivItemGroupTags').choices),[]);
+  assert.equal(v.node('ivItemStockPlacement').hidden,false);
+  v.node('ivItemCategory').value='新分類';assert.ok(!categoryChoices().includes('新分類'));
+  v.node('ivItemGroup').value='daily';v.submit('ivItemForm');
+  assert.equal(inv.itemById(v.read(),'clip').groupId,null,'a hidden group control cannot change STOCK membership');
+  v.click('edit-item',{id:'clip'},'viewInventory');assert.ok(categoryChoices().includes('新分類'));
+  assert.ok(!categoryChoices().includes('クリップ'),'unused categories are not retained as presets');
+  v.node('ivItemUse').value='using';v.change('ivItemUse');
+  assert.equal(v.node('ivItemGroupField').hidden,true);assert.equal(v.node('ivItemSystemPageField').hidden,false);
+  v.submit('ivItemForm');assert.equal(inv.placement(inv.itemById(v.read(),'clip')),'system');assert.equal(inv.itemById(v.read(),'clip').groupId,null);
+  v.setMode('system');v.click('edit-item',{id:'clip'},'viewSystem');
+  assert.equal(v.node('ivItemGroupField').hidden,false);assert.ok(v.node('ivItemGroupTags').choices.some(choice=>choice.value==='daily'));
+  v.node('ivItemGroup').value='daily';v.change('ivItemGroup');v.submit('ivItemForm');assert.equal(inv.itemById(v.read(),'clip').groupId,'daily');
+  v.click('edit-item',{id:'m5'},'viewSystem');assert.equal(v.node('ivItemGroupField').hidden,false);assert.equal(v.node('ivItemGroup').value,'daily');
+});

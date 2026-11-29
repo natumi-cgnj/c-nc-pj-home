@@ -68,15 +68,7 @@
     itemCount: ['{n} 件', '{n} 件', '{n} items'],
     groupCount: ['{n} 组', '{n} セット', '{n} sets'],
     categoryHint: ['如本子、纸胶带', 'ノート、マステなど', 'e.g. notebook, washi tape'],
-    nameHint: ['物品名称', 'アイテム名', 'Item name'],
-    notebookCategory: ['本子', 'ノート', 'Notebook'],
-    tapeCategory: ['纸胶带', 'マスキングテープ', 'Washi tape'],
-    stickerCategory: ['贴纸', 'シール', 'Stickers'],
-    penCategory: ['笔', 'ペン', 'Pen'],
-    refillCategory: ['内页', 'リフィル', 'Refills'],
-    charmCategory: ['挂件', 'チャーム', 'Charm'],
-    accessoryCategory: ['配件', 'アクセサリー', 'Accessories'],
-    storageCategory: ['收纳', '収納', 'Storage']
+    nameHint: ['物品名称', 'アイテム名', 'Item name']
   };
   const t = (key, values = {}) => {
     const language = global.AppLanguage?.uiLanguage || 'zh';
@@ -89,7 +81,6 @@
   const $ = id => document.getElementById(id);
   const mark = key => '<span data-iv-text="' + key + '">' + h(key) + '</span>';
   const imageURL = value => typeof value==='string'&&(/^https:\/\//i.test(value)||(/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/i.test(value)&&value.length<=500000)) ? value : '';
-  const categoriesSuggested = ['notebookCategory','tapeCategory','stickerCategory','penCategory','refillCategory','charmCategory','accessoryCategory','storageCategory'];
   const extraLabels={
     uncategorized:['未分类','未分類','Uncategorized'], back:['← 栏目','← カテゴリ','← Categories'],
     shortNew:['未用','未使用','Unused'],shortLight:['稍用','少し使用','Light'],shortHalf:['一半','半分','Half'],
@@ -140,7 +131,7 @@
         <div class="iv-label">${mark('kind')}</div>${fieldTags('ivItemKind')}
         <div id="ivItemRemainingField"><div class="iv-label">${mark('remaining')}</div><input type="hidden" id="ivItemRemaining"><div id="ivDraftProgress" class="iv-draft-progress"></div></div>
         <div id="ivItemUseField"><div class="iv-label">${mark('usage')}</div>${fieldTags('ivItemUse')}</div>
-        <div class="iv-label">${mark('group')}</div>${fieldTags('ivItemGroup',true)}
+        <div id="ivItemGroupField" hidden><div class="iv-label">${mark('group')}</div>${fieldTags('ivItemGroup',true)}</div>
         <div id="ivItemStockPlacement"><div class="iv-label">${mark('stockPage')}</div>${fieldTags('ivItemStockPage',true)}<div class="iv-label">${mark('stockCollection')}</div>${fieldTags('ivItemStockGroup',true)}</div>
         <div id="ivItemSystemPageField"><div class="iv-label">${mark('systemPage')}</div>${fieldTags('ivItemSystemPage',true)}</div>
         <label class="iv-label" for="ivItemNote">${mark('note')}</label>
@@ -199,18 +190,18 @@
   function stockRow(group){
     const items=M.stockGroupItems(state,group.id),open=expandedStock.has(group.id),cover=coverFor(items)||{name:group.name},panel=panelId('stock',group.id);
     const attrs='data-place="stock" data-id="'+dataValue(group.id)+'"';
-    const detail='<div class="se-expanded-tools">'+actionButton('edit-group','edit',attrs)+'</div><section class="se-section">'+heading('itemsHeading',plus('add-item','data-stock-group="'+dataValue(group.id)+'"'))+'<div class="se-item-list"'+sortAttrs('stock-items',group.pageId,group.id)+'>'+(items.length?items.map(item=>itemRow(item)).join(''):emptyView('noItems'))+'</div></section>';
+    const detail='<div class="se-expanded-tools">'+actionButton('edit-group','edit',attrs)+'</div>'+detailGroup('itemsHeading',plus('add-item','data-stock-group="'+dataValue(group.id)+'"'),items.length?items.map(item=>itemRow(item)).join(''):emptyView('noItems'),sortAttrs('stock-items',group.pageId,group.id));
     return '<article class="se-event-entry iv-stock-entry"'+sortKeyAttr(group.id)+'><button type="button" class="se-event-card iv-system-card" data-iv-sort-handle data-action="toggle-stock-group" data-id="'+dataValue(group.id)+'" aria-expanded="'+open+'" aria-controls="'+dataValue(panel)+'"><span class="iv-system-cover">'+media(cover)+'</span><span class="se-event-info"><strong class="se-event-name">'+esc(group.name)+'</strong></span></button><div class="se-event-expanded" id="'+dataValue(panel)+'"'+(open?'':' hidden')+'>'+(open?detail:'')+'</div></article>';
   }
-  function heading(label,action=''){
-    return '<div class="se-section-head"><h3>'+h(label)+'</h3>'+action+'</div>';
+  function detailGroup(label,action,rows,attrs=''){
+    return '<section class="iv-detail-group"><div class="iv-detail-heading"><h3>'+h(label)+'</h3>'+action+'</div><div class="se-bundle-items se-item-list"'+attrs+'>'+rows+'</div></section>';
   }
   function systemRow(group){
     const items=M.members(state,group.id),primary=items.find(item=>item.id===group.primaryId),others=items.filter(item=>item.id!==group.primaryId),open=expandedSystems.has(group.id),cover=primary||coverFor(items)||{name:group.name},panel=panelId('system',group.id);
     const note=primary&&primary.name!==group.name?'<span class="se-event-location">'+esc(primary.name)+'</span>':'';
     const detail='<div class="se-expanded-tools">'+actionButton('edit-group','edit','data-place="system" data-id="'+dataValue(group.id)+'"')+'</div>'+
-      (primary?'<section class="se-section">'+heading('primaryHeading')+itemRow(primary,false,false)+'</section>':'')+
-      '<section class="se-section">'+heading('membersHeading',plus('add-item','data-system-group="'+dataValue(group.id)+'"'))+'<div class="se-item-list"'+sortAttrs('members',group.pageId,group.id)+'>'+(others.length?others.map(item=>itemRow(item)).join(''):emptyView('noMembers'))+'</div></section>';
+      (primary?detailGroup('primaryHeading','',itemRow(primary,false,false)):'')+
+      detailGroup('membersHeading',plus('add-item','data-system-group="'+dataValue(group.id)+'"'),others.length?others.map(item=>itemRow(item)).join(''):emptyView('noMembers'),sortAttrs('members',group.pageId,group.id));
     return '<article class="se-event-entry iv-system-entry"'+sortKeyAttr(group.id)+'><button type="button" class="se-event-card iv-system-card" data-iv-sort-handle data-action="toggle-system" data-id="'+dataValue(group.id)+'" aria-expanded="'+open+'" aria-controls="'+dataValue(panel)+'"><span class="iv-system-cover">'+media(cover)+'</span><span class="se-event-info"><strong class="se-event-name">'+esc(group.name)+'</strong>'+note+'</span></button>'+
       '<div class="se-event-expanded" id="'+dataValue(panel)+'"'+(open?'':' hidden')+'>'+(open?detail:'')+'</div></article>';
   }
@@ -292,16 +283,18 @@
   function itemOptions(){
     const draft=itemDraft;if(!draft)return;
     const category=$('ivItemCategory').value;
-    const categoryList=[...new Set([...M.categories(state),...categoriesSuggested.map(key=>t(key))])];
+    const categoryList=M.categories(state),stockEditor=draft.place==='stock';
     renderTags('ivItemCategory',categoryList.map(value=>tag(value,value)),category);
+    $('ivItemCategoryTags').hidden=!categoryList.length;
     renderTags('ivItemKind',M.KINDS.map(value=>tag(value,t(value))),$('ivItemKind').value||draft.kind);
-    renderTags('ivItemGroup',[tag('',t('noneGroup')),...state.groups.map(group=>tag(group.id,(M.pages(state,'system').length>1?M.pageById(state,'system',group.pageId).name+' · ':'')+group.name))],$('ivItemGroup').value);
+    $('ivItemGroupField').hidden=stockEditor;
+    renderTags('ivItemGroup',stockEditor?[]:[tag('',t('noneGroup')),...state.groups.map(group=>tag(group.id,(M.pages(state,'system').length>1?M.pageById(state,'system',group.pageId).name+' · ':'')+group.name))],stockEditor?draft.groupId||'':$('ivItemGroup').value);
     pageOptions('stock','ivItemStockPage',$('ivItemStockPage').value);stockGroupOptions();
     pageOptions('system','ivItemSystemPage',$('ivItemSystemPage').value);
     updateUsageFields();
   }
   function updateUsageFields(){
-    const consumable=$('ivItemKind').value==='consumable',level=$('ivItemRemaining').value||'new',finished=consumable&&level==='finished',grouped=!!$('ivItemGroup').value;
+    const consumable=$('ivItemKind').value==='consumable',level=$('ivItemRemaining').value||'new',finished=consumable&&level==='finished',grouped=!!(itemDraft?.place==='stock'?itemDraft.groupId:$('ivItemGroup').value);
     $('ivItemRemainingField').hidden=!consumable;
     $('ivDraftProgress').innerHTML=consumable?progressButton(level,'cycle-draft-progress')+'<span>'+esc(shortLevel(level))+'</span>':'';
     $('ivItemUseField').hidden=grouped;
@@ -321,7 +314,7 @@
     const stockGroup=M.stockGroupById(state,item?.stockGroupId||options.stockGroup),systemGroup=M.groupById(state,item?.groupId||options.systemGroup);
     const stockPage=M.pageById(state,'stock',stockGroup?.pageId)||activePage('stock'),category=stockGroup?(stockGroup.manual?(stockPage.id===M.firstPage(state,'stock')?'':stockPage.name):(stockGroup.name==='Uncategorized'?'':stockGroup.name)):'';
     const initialKind=item?.kind||'consumable';
-    itemDraft={id,original:signature(item),kind:initialKind,remaining:item?.remaining||'new',inUse:item?M.isUsing(item):!!options.active,image:item?.image||'',uploading:false,token:++uploadSequence};
+    itemDraft={id,place:mode(),groupId:systemGroup?.id||null,original:signature(item),kind:initialKind,remaining:item?.remaining||'new',inUse:item?M.isUsing(item):!!options.active,image:item?.image||'',uploading:false,token:++uploadSequence};
     $('ivItemTitle').textContent=t(id?'editItem':'newItem');
     $('ivItemName').value=item?.name||'';$('ivItemCategory').value=item?.category??category??'';$('ivItemNote').value=item?.note||'';
     $('ivItemKind').value=initialKind;$('ivItemRemaining').value=itemDraft.remaining;$('ivItemUse').value=itemDraft.inUse?'using':'idle';$('ivItemGroup').value=systemGroup?.id||'';
@@ -340,7 +333,7 @@
   function saveItem(event){
     event.preventDefault();const draft=itemDraft;if(!draft)return;
     if(draft.uploading)return message('ivItemMessage','waitUpload');
-    const fields={name:$('ivItemName').value.trim(),category:$('ivItemCategory').value.trim(),kind:$('ivItemKind').value,remaining:$('ivItemRemaining').value,inUse:$('ivItemUse').value==='using',note:$('ivItemNote').value,image:draft.image,groupId:$('ivItemGroup').value||null,stockGroupId:$('ivItemStockGroup').value||null,stockPageId:$('ivItemStockPage').value,systemPageId:$('ivItemSystemPage').value};
+    const fields={name:$('ivItemName').value.trim(),category:$('ivItemCategory').value.trim(),kind:$('ivItemKind').value,remaining:$('ivItemRemaining').value,inUse:$('ivItemUse').value==='using',note:$('ivItemNote').value,image:draft.image,groupId:draft.place==='stock'?draft.groupId:$('ivItemGroup').value||null,stockGroupId:$('ivItemStockGroup').value||null,stockPageId:$('ivItemStockPage').value,systemPageId:$('ivItemSystemPage').value};
     if(!fields.name){$('ivItemName').focus();return;}
     try{
       const id=draft.id||M.makeId('item');
