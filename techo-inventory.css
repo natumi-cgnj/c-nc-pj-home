@@ -13,7 +13,8 @@
 .iv-page-heading:focus-visible{outline:1px solid var(--se-accent);outline-offset:3px}
 #viewInventory .iv-page-action,#viewSystem .iv-page-action{font-weight:400;letter-spacing:.3px}
 .iv-system-card:hover{background:#fdfcfb}
-.iv-system-cover{display:block;width:94px;flex:0 0 94px;aspect-ratio:3/4;border:1px solid #f0f0f0;border-radius:4px;overflow:hidden}
+.iv-stock-entry>.se-event-card,.iv-system-entry>.se-event-card{gap:14px;padding:12px 0}
+.iv-system-cover{display:block;width:76px;flex:0 0 76px;aspect-ratio:1/1;border:1px solid #f0f0f0;border-radius:4px;overflow:hidden}
 .iv-media{display:grid;place-items:center;width:100%;height:100%;min-width:0;overflow:hidden;background:#f6f6f6}
 .iv-media img{width:100%;height:100%;object-fit:contain;display:block;background:#fff;padding:4px}
 .iv-media-small{width:44px;height:44px;flex:0 0 44px;border-radius:4px;aspect-ratio:1}
@@ -78,12 +79,12 @@
 .iv-picker-copy small{font-size:10px;color:#aaa;overflow-wrap:anywhere}
 .iv-picker-check{font-size:13px;color:#c5b89f}
 .iv-picker-item.selected .iv-picker-check{color:#a58349}
-@media(min-width:900px){.iv-system-cover{width:100px;flex-basis:100px}}
+@media(min-width:900px){.iv-system-cover{width:84px;flex-basis:84px}.iv-stock-entry>.se-event-card,.iv-system-entry>.se-event-card{gap:16px;padding:14px 0}}
 @media(max-width:599px){
-  .iv-system-cover{width:82px;flex-basis:82px}.iv-media-small{width:40px;height:40px;flex-basis:40px}
+  .iv-system-cover{width:66px;flex-basis:66px}.iv-stock-entry>.se-event-card,.iv-system-entry>.se-event-card{gap:11px;padding:11px 0}.iv-media-small{width:40px;height:40px;flex-basis:40px}
   .iv-row-actions{gap:4px;max-width:44%}.iv-row-actions .iv-state-tag{padding-inline:5px;min-height:30px}
   .iv-dialog{margin:auto auto 0;width:100%;max-height:91dvh;border-radius:16px 16px 0 0}
   .iv-form{padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}
   .iv-form input:not([type=file]):not([type=hidden]),.iv-form textarea{font-size:16px}
 }
-@media(max-width:359px){.iv-system-cover{width:74px;flex-basis:74px}.iv-row-actions{max-width:45%}}
+@media(max-width:359px){.iv-system-cover{width:60px;flex-basis:60px}.iv-row-actions{max-width:45%}}

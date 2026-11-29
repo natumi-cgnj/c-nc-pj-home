@@ -36,6 +36,15 @@ test('STOCK and SYSTEM share EVENT headings, tabs, and the nutrition-style circu
   assert.match(css,/\.iv-progress-dot\.s1\{background:conic-gradient\(from 180deg,#D9B86F 0 25%,transparent 25% 100%\)/);
   assert.match(css,/\.iv-progress-dot\.s3\{background:conic-gradient\(from 180deg,#D9B86F 0 75%,transparent 75% 100%\)/);
 });
+test('STOCK and SYSTEM use compact square collection covers without changing EVENT posters',()=>{
+  const css=read('techo-inventory.css'),event=read('stationery-events.css'),html=read('techo.html');
+  assert.match(css,/\.iv-system-cover\{[^}]*width:76px;flex:0 0 76px;aspect-ratio:1\/1/);
+  assert.match(css,/\.iv-stock-entry>\.se-event-card,\.iv-system-entry>\.se-event-card\{gap:14px;padding:12px 0\}/);
+  assert.match(css,/@media\(min-width:900px\)\{\.iv-system-cover\{width:84px;flex-basis:84px\}/);
+  assert.match(css,/@media\(max-width:599px\)\{\s*\.iv-system-cover\{width:66px;flex-basis:66px\}/);
+  assert.match(event,/\.se-poster\{[^}]*aspect-ratio:3\/4/);
+  assert.match(html,/techo-inventory\.css\?v=20261130-compact-collections1/);
+});
 test('shared tag selections preserve exact custom text and dispatch the original field change',()=>{
   const subscribers=new Map(),events=[];
   const input={value:'',dispatchEvent(event){events.push(event.type);}};
