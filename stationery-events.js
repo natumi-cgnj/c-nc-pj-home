@@ -92,8 +92,10 @@
       <header class="se-topbar"><a class="back" href="index.html?p=3" data-se-text="home"></a><h1>STATIONERY</h1><button class="se-btn primary" type="button" id="seNewEvent" data-action="new-event" data-se-text="newEvent"></button></header>
       <main class="se-shell">
         <section class="view active" id="seLogView">
-          <div class="se-heading"><h2 data-se-text="log"></h2><span class="se-count" id="seLogCount"></span></div>
-          <input type="search" class="se-search" id="seLogSearch" data-se-placeholder="searchEvents" data-se-aria="searchEvents" autocomplete="off">
+          <div class="se-list-toolbar">
+            <div class="se-heading"><h2 data-se-text="log"></h2><span class="se-count" id="seLogCount"></span></div>
+            <input type="search" class="se-search" id="seLogSearch" data-se-placeholder="searchEvents" data-se-aria="searchEvents" autocomplete="off">
+          </div>
           <div class="se-event-list" id="seLogList"></div>
         </section>
         <section class="view" id="seDetailView">
@@ -101,8 +103,10 @@
           <div id="seDetailContent"></div>
         </section>
         <section class="view" id="seCartView">
-          <div class="se-heading"><h2 data-se-text="cart"></h2><span class="se-count" id="seCartCount"></span></div>
-          <input type="search" class="se-search" id="seCartSearch" data-se-placeholder="searchCart" data-se-aria="searchCart" autocomplete="off">
+          <div class="se-list-toolbar">
+            <div class="se-heading"><h2 data-se-text="cart"></h2><span class="se-count" id="seCartCount"></span></div>
+            <input type="search" class="se-search" id="seCartSearch" data-se-placeholder="searchCart" data-se-aria="searchCart" autocomplete="off">
+          </div>
           <div class="se-item-list" id="seCartList"></div>
         </section>
       </main>
@@ -166,10 +170,10 @@
     const meta=itemMeta(item);
     const contents=`${media(item)}<span class="se-row-text"><strong class="se-row-name">${e(item.name)}</strong><span class="se-row-meta"><span class="se-reason">${h(item.reason)}</span>${meta?' · '+meta:''}</span></span>`;
     const source=inCart?`<button class="se-cart-source" type="button" data-action="open-source" data-id="${e(event.id)}">${formatDate(event.date)} · ${e(event.name)}</button>`:'';
-    return `<div class="se-item-row${inCart?' se-cart-row':''}">${inCart?`<div class="se-row-main" style="align-items:center">${media(item)}<div class="se-row-text"><button type="button" class="se-row-main" data-action="edit-wish" data-event="${e(event.id)}" data-id="${e(item.id)}" style="display:block"><strong class="se-row-name">${e(item.name)}</strong></button><span class="se-row-meta"><span class="se-reason">${h(item.reason)}</span>${meta?' · '+meta:''}</span>${source}</div></div>`:`<button type="button" class="se-row-main" data-action="edit-wish" data-event="${e(event.id)}" data-id="${e(item.id)}">${contents}</button>`}<div class="se-row-actions">${cartButton(item,event,inCart)}</div></div>`;
+    return `<div class="se-item-row${inCart?' se-cart-row':''}">${inCart?`<div class="se-row-main">${media(item)}<div class="se-row-text"><button type="button" class="se-cart-name" data-action="edit-wish" data-event="${e(event.id)}" data-id="${e(item.id)}"><strong class="se-row-name">${e(item.name)}</strong></button><span class="se-row-meta"><span class="se-reason">${h(item.reason)}</span>${meta?' · '+meta:''}</span>${source}</div></div>`:`<button type="button" class="se-row-main" data-action="edit-wish" data-event="${e(event.id)}" data-id="${e(item.id)}">${contents}</button>`}<div class="se-row-actions">${cartButton(item,event,inCart)}</div></div>`;
   }
   function sectionHead(title,count,action,addLabel){
-    return `<div class="se-section-head"><span class="se-section-title"><h3>${h(title)}</h3>${count!==null?'<span class="se-count">'+count+'</span>':''}</span><span class="se-rule"></span><button class="se-btn" type="button" data-action="${action}">${h(addLabel)}</button></div>`;
+    return `<div class="se-section-head"><div class="se-section-title"><h3>${h(title)}</h3>${count!==null?'<span class="se-count">'+count+'</span>':''}</div><button class="se-btn" type="button" data-action="${action}">${h(addLabel)}</button></div>`;
   }
   function summaryBox(key,entries){return `<div class="se-summary-card"><h4>${h(key)}</h4>${entries.length?'<ul>'+entries.map(v=>'<li>'+e(v)+'</li>').join('')+'</ul>':'<span class="se-summary-empty">'+h('noSummary')+'</span>'}</div>`;}
   function renderLog(){
