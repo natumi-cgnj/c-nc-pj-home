@@ -22,8 +22,8 @@
     journal:['RECORD&MEMORY','RECORD&MEMORY','RECORD&MEMORY'],
     spend:['物品花销','物品購入額','Item spending'],
     bundle:['合并分组（选填）','まとめるグループ（任意）','Group (optional)'],
-    bought:['SHOPPING','SHOPPING','SHOPPING'],missedShort:['WISHLIST','WISHLIST','WISHLIST'],missed:['心动但未入手','気になったもの（未入手）','Liked but not acquired'],
-    addBought:['Add shopping item','Add shopping item','Add shopping item'],addMissed:['Add wishlist item','Add wishlist item','Add wishlist item'],
+    bought:['SHOPPING','SHOPPING','SHOPPING'],missedShort:['WISH LIST','WISH LIST','WISH LIST'],missed:['心动但未入手','気になったもの（未入手）','Liked but not acquired'],
+    addBought:['Add shopping item','Add shopping item','Add shopping item'],addMissed:['Add wish list item','Add wish list item','Add wish list item'],
     itemName:['物品名称','アイテム名','Item name'],category:['物品类别','カテゴリ','Category'],kind:['持有方式','保有方法','Management type'],
     consumable:['消耗','消耗','Consume'],durable:['持有','保有','Keep'],undecided:['未定','未定','Undecided'],
     existing:['关联已有 Techo 物品','既存の Techo アイテムを関連付ける','Link an existing Techo item'],
@@ -87,7 +87,24 @@
   let root,state=M.empty(),inventory=T.empty(),logError=false,inventoryError=false;
   let syncPending=typeof global.CloudSync?.whenReady==='function';
   const mutations=new Set(['new-category','delete-tab','new-event','edit-event','edit-summary','add-purchase','add-wish','edit-purchase','edit-wish','toggle-cart']);
-  let view='log',activeCategoryId=null,cartOrigin=null;
+  const VIEW_KEY='stationery_event_view_v1';
+  function readViewSelection(){
+    try{
+      const saved=JSON.parse(global.sessionStorage?.getItem(VIEW_KEY)||'null');
+      if(saved&&['log','cart'].includes(saved.view)&&typeof saved.categoryId==='string')return saved;
+    }catch{}
+    return null;
+  }
+  const savedView=readViewSelection();
+  let restoringView=true;
+  let view=savedView?.view||'log',activeCategoryId=savedView?.categoryId||null,cartOrigin=null;
+  function rememberView(){
+    if(restoringView||logError||!M.categoryById(state,activeCategoryId))return;
+    try{
+      const value=JSON.stringify({view,categoryId:activeCategoryId}),storage=global.sessionStorage;
+      if(storage&&storage.getItem(VIEW_KEY)!==value)storage.setItem(VIEW_KEY,value);
+    }catch{}
+  }
   const expandedIds=new Set(),foldStates=new Map();
   const firstCategory=()=>state.categories[0]?.id;
   function folds(id){
@@ -208,15 +225,17 @@
   function purchasedRow(item,event){
     return `<div class="se-item-row"><button class="se-row-main" type="button" data-action="edit-purchase" data-event="${e(event.id)}" data-id="${e(item.id)}">${media(item)}<span class="se-row-text"><strong class="se-row-name">${e(item.name)}</strong><span class="se-row-meta">${itemMeta(item,true)}</span></span></button><span class="se-row-price">${e(ticketAmount(item.price))}</span></div>`;
   }
-  function cartButton(item,event){
+  function cartButton(item,event,inCart){
     const saved=M.isInCart(state,event.id,item.id);
+    if(saved&&!inCart)return '';
     return `<button class="se-mini ${saved?'remove':'saved'}" type="button" data-action="toggle-cart" data-event="${e(event.id)}" data-id="${e(item.id)}" data-add="${!saved}" aria-pressed="${saved}">${h(saved?'removeCart':'addCart')}</button>`;
   }
   function wishRow(item,event,inCart=false){
     const meta=itemMeta(item);
     const contents=`${media(item)}<span class="se-row-text"><strong class="se-row-name">${e(item.name)}</strong><span class="se-row-meta"><span class="se-reason">${h(item.reason)}</span>${meta?' · '+meta:''}</span></span>`;
     const source=inCart?`<button class="se-cart-source" type="button" data-action="open-source" data-id="${e(event.id)}">${formatDate(event.date)} · ${e(event.name)}</button>`:'';
-    return `<div class="se-item-row${inCart?' se-cart-row':''}"><div class="se-wish-content"><button type="button" class="se-row-main" data-action="edit-wish" data-event="${e(event.id)}" data-id="${e(item.id)}">${contents}</button><div class="se-wish-links">${source}${cartButton(item,event)}</div></div><span class="se-row-price">${e(ticketAmount(item.price))}</span></div>`;
+    const links=source+cartButton(item,event,inCart);
+    return `<div class="se-item-row${inCart?' se-cart-row':''}"><div class="se-wish-content"><button type="button" class="se-row-main" data-action="edit-wish" data-event="${e(event.id)}" data-id="${e(item.id)}">${contents}</button>${links?'<div class="se-wish-links">'+links+'</div>':''}</div><span class="se-row-price">${e(ticketAmount(item.price))}</span></div>`;
   }
   const foldId=(...parts)=>'seFold-'+encodeURIComponent(JSON.stringify(parts));
   function acquisitionRows(items,event){
@@ -295,8 +314,9 @@
       root.querySelectorAll('[data-action]').forEach(node=>{if(mutations.has(node.dataset.action))node.disabled=true;});
       if(syncPending){$('seLogCount').textContent=t('syncing');$('seCartCount').textContent=t('syncing');}
     }
+    rememberView();
   }
-  function navigate(next,categoryId=activeCategoryId){view=next;activeCategoryId=categoryId||firstCategory();cartOrigin=null;arranging=false;render();global.scrollTo(0,0);}
+  function navigate(next,categoryId=activeCategoryId){restoringView=false;view=next;activeCategoryId=categoryId||firstCategory();cartOrigin=null;arranging=false;render();global.scrollTo(0,0);}
   function revealRow(id){
     const button=$(rowId(id))?.querySelector('.se-event-card');
     button?.scrollIntoView?.({block:'nearest'});
@@ -312,11 +332,17 @@
   function openSource(id){
     if(logError||!M.eventById(state,id))return toast('stale');
     const record=M.eventById(state,id);cartOrigin={id,wasOpen:expandedIds.has(id),wasWishOpen:folds(id).sections.has('missed'),previousCategoryId:activeCategoryId};
-    activeCategoryId=record.categoryId;expandedIds.add(id);folds(id).sections.add('missed');view='log';render();revealRow(id);
+    restoringView=false;activeCategoryId=record.categoryId;expandedIds.add(id);folds(id).sections.add('missed');view='log';render();revealRow(id);
   }
   function refresh(){
     try{state=M.read(global.localStorage);logError=false;}catch(error){logError=true;console.warn('Stationery event log read failed',error);}
     try{inventory=T.read(global.localStorage);inventoryError=false;}catch(error){inventoryError=true;console.warn('Techo read failed',error);}
+    // During startup the saved category may not exist until cloud data arrives.
+    if(!logError&&restoringView){
+      activeCategoryId=M.categoryById(state,savedView?.categoryId)?savedView.categoryId:firstCategory();
+      view=savedView?.view||'log';
+      if(!syncPending)restoringView=false;
+    }
     render();
   }
   function commit(change){

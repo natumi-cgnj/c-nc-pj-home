@@ -258,7 +258,7 @@ test('legacy LOG and custom categories become ordered editable pages; deletion m
   assert.throws(()=>M.removeCategory(state,'offline'),/last-category/);
 });
 
-function eventView(seed,inventory=T.empty()){
+function eventView(seed,inventory=T.empty(),options={}){
   const vm=require('node:vm');
   const src=fs.readFileSync(path.join(__dirname,'..','stationery-events.js'),'utf8');
   const nodes=new Map(),listeners=new Map(),timers=new Map(),confirmations=[];
@@ -280,7 +280,8 @@ function eventView(seed,inventory=T.empty()){
     nodes.set(id,node);return node;
   }
   const storage=new MemoryStorage({[M.KEY]:JSON.stringify(seed),[T.KEY]:JSON.stringify(inventory)});
-  const w={StationeryEventsModel:M,TechoInventoryModel:T,localStorage:storage,AppLanguage:{uiLanguage:'zh'},
+  const sessionStorage=options.sessionStorage||new MemoryStorage();
+  const w={StationeryEventsModel:M,TechoInventoryModel:T,localStorage:storage,sessionStorage,CloudSync:options.cloudSync,AppLanguage:{uiLanguage:'zh'},
     TechoTags:{render(id,choices,value){element(id).value=String(value??'');element(id+'Tags').choices=choices;}},
     scrollTo(){},confirm(message){confirmations.push(message);return true;},addEventListener(type,fn){listeners.set(type,fn);}};
   vm.runInNewContext(src,{window:w,document:{getElementById:element},console,setTimeout(fn,ms){timers.set(++timer,{fn,ms});return timer;},clearTimeout(id){timers.delete(id);}});
@@ -307,7 +308,7 @@ function eventView(seed,inventory=T.empty()){
   }
   function release(ev){listeners.get('pointerup')(ev);}
   const submit=id=>element(id).handlers.get('submit')({preventDefault(){}});
-  return {element,click,hold,release,move:ev=>listeners.get('pointermove')(ev),submit,read:()=>M.read(storage),readInventory:()=>T.read(storage),storage,w,confirmations};
+  return {element,click,hold,release,move:ev=>listeners.get('pointermove')(ev),submit,read:()=>M.read(storage),readInventory:()=>T.read(storage),storage,sessionStorage,emit:(type,event)=>listeners.get(type)?.(event),w,confirmations};
 }
 
 test('Events permits independent title and tab renaming, long-press reordering, safe deletion and category moves',()=>{
@@ -349,7 +350,7 @@ test('Events permits independent title and tab renaming, long-press reordering, 
   assert.deepEqual(read().categories.map(c=>c.id),[log,cat],'drag does not write before release');
   release({...press,clientX:15});
   assert.deepEqual(read().categories.map(c=>c.id),[cat,log]);
-  assert.equal(eventView(read()).element('seLogHeading').textContent,'FRIENDS','reload starts on the first ordered category');
+  assert.equal(eventView(read()).element('seLogHeading').textContent,'FRIENDS','a fresh session starts on the first ordered category');
   click('category-tab',{id:log});
   click('new-event');element('seEventName').value='LOG中的活动';element('seEventDate').value='2026-11-27';submit('seEventForm');
   click('delete-tab',{id:log});
@@ -465,11 +466,11 @@ test('event section headings and actions are English, and the journal has no ins
   const {element,click}=eventView(base());
   click('open-event',{id:'a'});
   const html=element('seLogList').innerHTML;
-  for(const label of ['SHOPPING','WISHLIST','Edit Event','Edit']){
+  for(const label of ['SHOPPING','WISH LIST','Edit Event','Edit']){
     assert.ok(html.includes('>'+label+'<'),'missing label '+label);
   }
   assert.match(html,/class="se-btn se-section-add"[^>]*data-action="add-purchase"[^>]*aria-label="Add shopping item">\+<\/button>/);
-  assert.match(html,/class="se-btn se-section-add"[^>]*data-action="add-wish"[^>]*aria-label="Add wishlist item">\+<\/button>/);
+  assert.match(html,/class="se-btn se-section-add"[^>]*data-action="add-wish"[^>]*aria-label="Add wish list item">\+<\/button>/);
   assert.doesNotMatch(html,/>ACQUIRED<|>\+ Acquired<|>\+ Wishlist</);
   const css=fs.readFileSync(path.join(__dirname,'..','stationery-events.css'),'utf8');
   assert.match(css,/\.se-section-head \.se-section-add\{[^}]*min-width:44px;min-height:44px;[^}]*font-weight:400/);
@@ -484,4 +485,66 @@ test('CART stays before the reorderable category tabs and the first category ope
   assert.match(markup,/id="seTabs"[\s\S]*?id="seCartTab" data-action="cart"[\s\S]*?id="seCustomTabs"/);
   assert.doesNotMatch(element('seCustomTabs').innerHTML,/seCartTab|data-action="cart"/);
   assert.equal(element('seLogHeading').textContent,'Attended Events');
+});
+
+function exhibitionCategories(){
+  let state=M.renameCategory(base(),M.DEFAULT_CATEGORY_ID,'FROM AFAR');
+  state=M.setCategoryHeading(state,M.DEFAULT_CATEGORY_ID,'From Afar');
+  state=M.addCategory(state,'IN PERSON','in-person');
+  state=M.setCategoryHeading(state,'in-person','In Person');
+  return M.updateEvent(state,'a',{categoryId:'in-person'});
+}
+test('a refresh remembers the selected event category and CART within the browser session',()=>{
+  const state=exhibitionCategories(),sessionStorage=new MemoryStorage();
+  const options={sessionStorage};
+  const first=eventView(state,T.empty(),options);
+  assert.equal(first.element('seLogHeading').textContent,'From Afar');
+  first.click('category-tab',{id:'in-person'});
+  assert.equal(first.element('seLogHeading').textContent,'In Person');
+  const refreshed=eventView(first.read(),T.empty(),options);
+  assert.equal(refreshed.element('seLogHeading').textContent,'In Person');
+  assert.match(refreshed.element('seLogList').innerHTML,/纸博 A/);
+  assert.doesNotMatch(refreshed.element('seLogList').innerHTML,/市集 B/);
+  assert.equal(refreshed.storage.writes.length,0,'remembering navigation never writes event data');
+  refreshed.click('cart');
+  const cart=eventView(refreshed.read(),T.empty(),options);
+  assert.equal(cart.element('seCartTab').classList.contains('active'),true);
+  assert.equal(cart.w.StationeryEventsPage.back(),true);
+  assert.equal(cart.element('seLogHeading').textContent,'In Person');
+  const deleted=eventView(M.removeCategory(cart.read(),'in-person'),T.empty(),options);
+  assert.equal(deleted.element('seLogHeading').textContent,'From Afar');
+  assert.deepEqual(JSON.parse(sessionStorage.getItem('stationery_event_view_v1')),{view:'log',categoryId:M.DEFAULT_CATEGORY_ID});
+});
+
+test('cloud startup does not erase a remembered category before it is loaded',()=>{
+  const state=exhibitionCategories();
+  const sessionStorage=new MemoryStorage({'stationery_event_view_v1':JSON.stringify({view:'log',categoryId:'in-person'})});
+  const startup=eventView(M.empty(),T.empty(),{sessionStorage,cloudSync:{whenReady:()=>new Promise(()=>{})}});
+  assert.equal(JSON.parse(sessionStorage.getItem('stationery_event_view_v1')).categoryId,'in-person');
+  startup.storage.setItem(M.KEY,JSON.stringify(state));
+  startup.emit('liminal-cloud-ready');
+  assert.equal(startup.element('seLogHeading').textContent,'In Person');
+  assert.match(startup.element('seLogList').innerHTML,/纸博 A/);
+});
+
+test('saved wishes have no removal action in the event, while CART removal and adding back still work',()=>{
+  const seed=M.addWish(base(),'a',{name:'喜欢的绿本',reason:'sold-out',price:'3000円'},'wish');
+  const {element,click,read}=eventView(seed);
+  click('open-event',{id:'a'});
+  click('toggle-section',{event:'a',section:'missed'});
+  const list=()=>element('seLogList').innerHTML;
+  assert.match(list(),/>WISH LIST</);
+  assert.match(list(),/喜欢的绿本/);
+  assert.doesNotMatch(list(),/data-action="toggle-cart"|移出暂存|class="se-wish-links"/);
+  click('cart');
+  assert.match(element('seCartList').innerHTML,/data-action="toggle-cart"[^>]*data-add="false"/);
+  click('toggle-cart',{event:'a',id:'wish',add:'false'});
+  assert.equal(M.isInCart(read(),'a','wish'),false);
+  assert.equal(M.wishById(read(),'a','wish').name,'喜欢的绿本');
+  click('category-tab',{id:M.DEFAULT_CATEGORY_ID});
+  assert.match(list(),/喜欢的绿本/);
+  assert.match(list(),/data-action="toggle-cart"[^>]*data-add="true"/);
+  click('toggle-cart',{event:'a',id:'wish',add:'true'});
+  assert.equal(M.isInCart(read(),'a','wish'),true);
+  assert.doesNotMatch(list(),/data-action="toggle-cart"|class="se-wish-links"/);
 });
