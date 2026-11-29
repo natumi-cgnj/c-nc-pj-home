@@ -6,6 +6,7 @@ const UPLOAD_PRESET='omni_catalog_upload';
 const UPLOAD_URL=`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`;
 const MAX_DIMENSION=1600;
 const MAX_FILE_SIZE=25*1024*1024;
+const UPLOAD_TIMEOUT_MS=45000;
 
 function loadImage(file){
   return new Promise((resolve,reject)=>{
@@ -43,16 +44,42 @@ function deliveryUrl(url){
   return value.replace('/image/upload/','/image/upload/f_auto,q_auto,c_limit,w_1600,h_1600/');
 }
 
+function uploadError(code,message,status){
+  const error=new Error(message);
+  error.code=code;
+  if(status!==undefined)error.status=status;
+  return error;
+}
+
+function describeError(error,language='zh'){
+  const index=language==='ja'?1:language==='en'?2:0;
+  if(error?.code==='cloudinary-network')return ['无法连接 Cloudinary（未收到 HTTP 响应）','Cloudinary に接続できません（HTTP 応答なし）','Cloudinary connection failed (no HTTP response)'][index];
+  if(error?.code==='cloudinary-timeout')return ['Cloudinary 上传超时','Cloudinary へのアップロードがタイムアウトしました','Cloudinary upload timed out'][index];
+  return String(error?.message||error||'Cloudinary upload failed').slice(0,300);
+}
+
 async function uploadImage(file){
   const prepared=await prepareImage(file);
   const form=new FormData();
   form.append('file',prepared.body,prepared.name);
   form.append('upload_preset',UPLOAD_PRESET);
-  const response=await fetch(UPLOAD_URL,{method:'POST',body:form});
-  let data={};try{data=await response.json();}catch(e){}
-  if(!response.ok||!data.secure_url)throw new Error(data&&data.error&&data.error.message||'Cloudinary upload failed');
-  return deliveryUrl(data.secure_url);
+  const controller=typeof AbortController==='function'?new AbortController():null;
+  const timer=controller?setTimeout(()=>controller.abort(),UPLOAD_TIMEOUT_MS):null;
+  try{
+    const response=await fetch(UPLOAD_URL,{method:'POST',body:form,...(controller?{signal:controller.signal}:{})});
+    let data;
+    try{data=await response.json();}catch(error){if(controller?.signal.aborted)throw error;}
+    if(!response.ok||!data?.secure_url){
+      const detail=data?.error?.message||(!response.ok?response.statusText:'Invalid upload response')||'Invalid upload response';
+      throw uploadError('cloudinary-response','Cloudinary HTTP '+response.status+': '+detail,response.status);
+    }
+    return deliveryUrl(data.secure_url);
+  }catch(error){
+    if(error?.code==='cloudinary-response')throw error;
+    if(controller?.signal.aborted)throw uploadError('cloudinary-timeout','Cloudinary upload timed out');
+    throw uploadError('cloudinary-network','Cloudinary connection failed (no HTTP response)');
+  }finally{if(timer!==null)clearTimeout(timer);}
 }
 
-window.CloudinaryAssets=Object.freeze({cloudName:CLOUD_NAME,uploadPreset:UPLOAD_PRESET,uploadImage,deliveryUrl});
+window.CloudinaryAssets=Object.freeze({cloudName:CLOUD_NAME,uploadPreset:UPLOAD_PRESET,uploadImage,deliveryUrl,describeError});
 })();

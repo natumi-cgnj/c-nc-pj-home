@@ -6,8 +6,9 @@
   const labels = {
     title: ['持有', '持ち物', 'Inventory'],
     all: ['全部', 'すべて', 'All'],
-    consumable: ['消耗品', '消耗品', 'Consumables'],
-    durable: ['长期持有品', '長期保有品', 'Long-term items'],
+    consumable: ['消耗', '消耗', 'Consume'],
+    durable: ['持有', '保有', 'Keep'],
+    undecided: ['未定', '未定', 'Undecided'],
     groups: ['组合', 'セット', 'Sets'],
     addItem: ['+ 物品', '+ アイテム', '+ Item'],
     addGroup: ['+ 组合', '+ セット', '+ Set'],
@@ -56,7 +57,7 @@
     deleted: ['已删除', '削除しました', 'Deleted'],
     dissolved: ['已解除组合', 'セットを解除しました', 'Set dissolved'],
     uploading: ['正在上传照片…', '写真をアップロード中…', 'Uploading photo…'],
-    uploadFailed: ['照片上传失败，请重试', '写真のアップロードに失敗しました', 'Photo upload failed. Try again.'],
+    uploadFailed: ['照片上传失败', '写真のアップロードに失敗しました', 'Photo upload failed'],
     waitUpload: ['请等待照片上传完成', '写真のアップロード完了をお待ちください', 'Wait for the photo to finish uploading'],
     readFailed: ['无法读取持有记录，请刷新后重试', '持ち物の記録を読み込めません。再読み込みしてください', 'Unable to read inventory. Refresh and try again.'],
     writeFailed: ['未能保存，请重试', '保存できませんでした。もう一度お試しください', 'Could not save. Try again.'],
@@ -236,7 +237,10 @@
   }
   function toast(key){const value=t(key);if(typeof global.toast==='function')global.toast(value);else console.info(value);}
   const isStale=error=>['stale','missing-item','missing-group','invalid-status'].includes(error?.message);
-  function message(id,key=''){const node=$(id);node.textContent=key?t(key):'';node.dataset.message=key;}
+  function message(id,key='',detail=''){
+    const node=$(id);node.textContent=key?t(key)+(detail?' · '+detail:''):'';node.dataset.message=key;node.dataset.detail=detail;
+  }
+  function uploadDetail(error){return global.CloudinaryAssets?.describeError?.(error,global.AppLanguage?.uiLanguage||'zh')||String(error?.message||error||'').slice(0,300);}
   function showError(error,id){const key=isStale(error)?'stale':'writeFailed';if(id)message(id,key);else{toast(key);refresh();}}
   const signature=item=>JSON.stringify(item||null);
   const groupSignature=(data,id)=>signature([M.groupById(data,id)||null,M.members(data,id).map(item=>item.id).sort()]);
@@ -276,7 +280,7 @@
     const draft=itemDraft,file=$('ivItemPhoto').files?.[0];if(!draft||!file)return;
     const token=draft.token=++uploadSequence;draft.uploading=true;message('ivItemMessage','uploading');renderEditPhoto();
     try{if(!global.CloudinaryAssets)throw new Error('no-image-service');const url=await global.CloudinaryAssets.uploadImage(file);if(itemDraft!==draft||draft.token!==token)return;if(!imageURL(url))throw new Error('invalid-image');draft.image=url;message('ivItemMessage');}
-    catch(error){if(itemDraft!==draft||draft.token!==token)return;console.warn('Techo inventory image upload failed:',error);message('ivItemMessage','uploadFailed');}
+    catch(error){if(itemDraft!==draft||draft.token!==token)return;console.warn('Techo inventory image upload failed:',error);message('ivItemMessage','uploadFailed',uploadDetail(error));}
     finally{if(itemDraft===draft&&draft.token===token){draft.uploading=false;$('ivItemPhoto').value='';renderEditPhoto();}}
   }
   function clearPhoto(){if(!itemDraft)return;itemDraft.token=++uploadSequence;itemDraft.image='';itemDraft.uploading=false;$('ivItemPhoto').value='';message('ivItemMessage');renderEditPhoto();}
@@ -382,7 +386,7 @@
   function onInput(event){if(event.target.id==='ivMemberQuery')renderPicker();}
   function languageChange(){
     applyLabels();render();
-    if(itemDraft){$('ivItemTitle').textContent=t(itemDraft.id?'editItem':'newItem');itemOptions();message('ivItemMessage',$('ivItemMessage').dataset.message);}
+    if(itemDraft){$('ivItemTitle').textContent=t(itemDraft.id?'editItem':'newItem');itemOptions();message('ivItemMessage',$('ivItemMessage').dataset.message,$('ivItemMessage').dataset.detail);}
     if(groupDraft){$('ivGroupTitle').textContent=t(groupDraft.id?'editGroup':'newGroup');renderPicker();message('ivGroupMessage',$('ivGroupMessage').dataset.message);}
     if(statusDraft)renderQuickStatus();
   }

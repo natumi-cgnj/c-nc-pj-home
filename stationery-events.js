@@ -15,19 +15,17 @@
     removeCategory:['删除分类','カテゴリを削除','Remove category'],
     deleteCategory:['删除「{name}」？其中的活动记录会移到「{target}」。','「{name}」を削除しますか？記録は「{target}」に移動します。','Remove “{name}”? Its event records will move to “{target}”.'],
     lastCategory:['至少保留一个活动分类','イベントカテゴリは1つ以上必要です','Keep at least one event category'],
-    edit:['编辑','編集','Edit'],back:['← 列表','← 一覧','← List'],
+    edit:['Edit','Edit','Edit'],back:['← 列表','← 一覧','← List'],
     backCart:['← 暂存','← リスト','← Saved list'],
     eventName:['展会名','イベント名','Event name'],date:['参加日期','参加日','Attended on'],location:['地点','開催場所','Location'],
     poster:['海报','ポスター','Poster'],ticket:['チケット','チケット','チケット'],
-    record:['RECORD','RECORD','RECORD'],memory:['MEMORY','MEMORY','MEMORY'],eachLine:['每行一点','1行に1つ','One per line'],
+    record:['RECORD','RECORD','RECORD'],memory:['MEMORY','MEMORY','MEMORY'],
     spend:['物品花销','物品購入額','Item spending'],
-    acquiredSource:['取得方式','入手方法','Acquired through'],
-    selfBought:['自购','購入','Purchased'],bonus:['特典','特典','Bonus'],
     bundle:['合并分组（选填）','まとめるグループ（任意）','Group (optional)'],
-    bought:['入手','入手','Acquired'],missedShort:['心动','気になる','Liked'],missed:['心动但未入手','気になったもの（未入手）','Liked but not acquired'],
-    addBought:['+ 入手','+ 入手品','+ Acquired'],addMissed:['+ 心动','+ 気になるもの','+ Liked'],
+    bought:['ACQUIRED','ACQUIRED','ACQUIRED'],missedShort:['WISHLIST','WISHLIST','WISHLIST'],missed:['心动但未入手','気になったもの（未入手）','Liked but not acquired'],
+    addBought:['+ Acquired','+ Acquired','+ Acquired'],addMissed:['+ Wishlist','+ Wishlist','+ Wishlist'],
     itemName:['物品名称','アイテム名','Item name'],category:['物品类别','カテゴリ','Category'],kind:['持有方式','保有方法','Management type'],
-    consumable:['消耗品','消耗品','Consumable'],durable:['长期持有品','長期保有品','Long-term item'],
+    consumable:['消耗','消耗','Consume'],durable:['持有','保有','Keep'],undecided:['未定','未定','Undecided'],
     existing:['关联已有 Techo 物品','既存の Techo アイテムを関連付ける','Link an existing Techo item'],
     newInventory:['新建 Techo 物品','Techo に新規追加','Create a new Techo item'],
     price:['价格（选填）','価格（任意）','Price (optional)'],reason:['未入手原因','入手しなかった理由','Reason not acquired'],
@@ -43,7 +41,7 @@
     noMissed:['暂无心动记录','気になったものはありません','No liked items'],
     noSummary:['—','—','—'],
     newEventTitle:['添加展会记录','イベント記録を追加','New event record'],
-    editEventTitle:['编辑展会信息','イベント情報を編集','Edit event information'],
+    editEventTitle:['Edit Event','Edit Event','Edit Event'],
     editSummaryTitle:['RECORD / MEMORY','RECORD / MEMORY','RECORD / MEMORY'],
     newPurchase:['记录入手物品','入手品を記録','Record acquired item'],
     editPurchase:['编辑入手记录','入手記録を編集','Edit acquired item'],
@@ -54,7 +52,7 @@
     linked:['已关联 Techo 物品','Techo アイテムと関連付けました','Linked to Techo'],addedCart:['已加入暂存','リストに追加しました','Saved for later'],
     removedCart:['已移出暂存','リストから外しました','Removed from saved list'],deleted:['已删除记录','記録を削除しました','Record deleted'],
     uploading:['正在上传图片…','画像をアップロード中…','Uploading image…'],
-    uploadFailed:['图片上传失败，请重试','画像のアップロードに失敗しました','Image upload failed. Try again.'],
+    uploadFailed:['图片上传失败','画像のアップロードに失敗しました','Image upload failed'],
     waitUpload:['请等待图片上传完成','アップロード完了をお待ちください','Wait for the image upload'],
     syncing:['同步中…','同期中…','Syncing…'],
     readError:['无法读取展会记录，请刷新后重试','イベント記録を読み込めません','Could not read the event log'],
@@ -95,7 +93,7 @@
   const expandedIds=new Set(),foldStates=new Map();
   const firstCategory=()=>state.categories[0]?.id;
   function folds(id){
-    if(!foldStates.has(id))foldStates.set(id,{sections:new Set(),closedSources:new Set(),bundles:new Set()});
+    if(!foldStates.has(id))foldStates.set(id,{sections:new Set(),bundles:new Set()});
     return foldStates.get(id);
   }
   let arranging=false,tabPress=null,tabOrder=null,lastNameTap=null,suppressTabClick=false,tabsMarkup='';
@@ -113,7 +111,7 @@
   function markup(){
     return `
       <div class="se-subnav">
-        <nav class="se-tabs" id="seTabs" aria-label="Stationery event sections"><span id="seCustomTabs" class="se-custom-tabs"></span><button type="button" id="seCartTab" data-action="cart">CART <span class="se-tab-count" id="seCartBadge"></span></button></nav>
+        <nav class="se-tabs" id="seTabs" aria-label="Stationery event sections"><button type="button" id="seCartTab" data-action="cart">CART <span class="se-tab-count" id="seCartBadge"></span></button><span id="seCustomTabs" class="se-custom-tabs"></span></nav>
         <button class="se-btn primary se-add-category" type="button" id="seNewCategory" data-action="new-category" data-se-text="newCategory"></button>
       </div>
       <main class="se-shell">
@@ -157,7 +155,7 @@
         <form class="se-form" id="seSummaryForm" autocomplete="off">
           <div class="se-dialog-header"><h2 id="seSummaryTitle"></h2><button type="button" class="se-close" data-action="close-summary" data-close data-se-aria="cancel">×</button></div>
           <label class="se-label" for="seEventNote">${mark('record')}</label><textarea id="seEventNote" rows="3"></textarea>
-          <label class="se-label" for="seEventMemory">${mark('memory')}</label><textarea id="seEventMemory" rows="4" data-se-placeholder="eachLine"></textarea>
+          <label class="se-label" for="seEventMemory">${mark('memory')}</label><textarea id="seEventMemory" rows="4"></textarea>
           <p class="se-msg" id="seSummaryMessage" role="alert"></p>
           <div class="se-form-actions"><button type="button" class="se-btn" data-action="close-summary" data-close data-se-text="cancel"></button><button type="submit" class="se-btn primary" data-se-text="save"></button></div>
         </form>
@@ -169,7 +167,7 @@
           <label class="se-label" for="seItemName">${mark('itemName')}</label>
           <input id="seItemName" type="text" maxlength="120" required autofocus>
           <label class="se-label" for="seItemCategory">${mark('category')}</label><input id="seItemCategory" type="text" maxlength="60"><div class="techo-tags" id="seItemCategoryTags" role="group"></div><div id="seKindField"><div class="se-label">${mark('kind')}</div>${fieldTags('seItemKind')}</div>
-          <div id="sePurchaseFields" hidden><div class="se-label">${mark('acquiredSource')}</div>${fieldTags('seItemSource')}<label class="se-label" for="seItemBundle">${mark('bundle')}</label><input id="seItemBundle" type="text" maxlength="80"><div class="techo-tags" id="seItemBundleTags" role="group"></div></div>
+          <div id="sePurchaseFields" hidden><label class="se-label" for="seItemBundle">${mark('bundle')}</label><input id="seItemBundle" type="text" maxlength="80"><div class="techo-tags" id="seItemBundleTags" role="group"></div></div>
           <label class="se-label" for="seItemPrice">${mark('price')}</label><input id="seItemPrice" type="text" maxlength="60"><div id="seReasonField" hidden><div class="se-label">${mark('reason')}</div>${fieldTags('seItemReason')}</div>
           <label class="se-label" for="seItemNote">${mark('note')}</label><textarea id="seItemNote" rows="2" maxlength="600"></textarea>
           <div class="se-label">${mark('photo')}</div>${imageEditor('Item')}
@@ -223,9 +221,7 @@
     return `<div class="se-item-row${inCart?' se-cart-row':''}"><div class="se-wish-content"><button type="button" class="se-row-main" data-action="edit-wish" data-event="${e(event.id)}" data-id="${e(item.id)}">${contents}</button><div class="se-wish-links">${source}${cartButton(item,event)}</div></div><span class="se-row-price">${e(ticketAmount(item.price))}</span></div>`;
   }
   const foldId=(...parts)=>'seFold-'+encodeURIComponent(JSON.stringify(parts));
-  const bundleKey=(source,name)=>JSON.stringify([source,name]);
-  const sourceLabel=source=>source==='bonus'?'bonus':'selfBought';
-  function acquisitionRows(items,event,source){
+  function acquisitionRows(items,event){
     const groups=new Map(),rows=[];
     for(const item of items){
       if(!item.bundle){rows.push({item});continue;}
@@ -234,15 +230,12 @@
     }
     return rows.map(row=>{
       if(row.item)return purchasedRow(row.item,event);
-      const items=groups.get(row.bundle),open=folds(event.id).bundles.has(bundleKey(source,row.bundle)),id=foldId('bundle',event.id,source,row.bundle);
-      return `<div class="se-purchase-bundle"><button type="button" class="se-bundle-toggle" data-action="toggle-bundle" data-event="${e(event.id)}" data-source="${e(source)}" data-bundle="${e(row.bundle)}" aria-expanded="${open}" aria-controls="${e(id)}"><span>${e(row.bundle)}</span><span class="se-row-price">${e(totalAmount(M.spending(items)))}</span></button><div class="se-bundle-items" id="${e(id)}"${open?'':' hidden'}>${open?items.map(item=>purchasedRow(item,event)).join(''):''}</div></div>`;
+      const items=groups.get(row.bundle),open=folds(event.id).bundles.has(row.bundle),id=foldId('bundle',event.id,row.bundle);
+      return `<div class="se-purchase-bundle"><button type="button" class="se-bundle-toggle" data-action="toggle-bundle" data-event="${e(event.id)}" data-bundle="${e(row.bundle)}" aria-expanded="${open}" aria-controls="${e(id)}"><span>${e(row.bundle)}</span><span class="se-row-price">${e(totalAmount(M.spending(items)))}</span></button><div class="se-bundle-items" id="${e(id)}"${open?'':' hidden'}>${open?items.map(item=>purchasedRow(item,event)).join(''):''}</div></div>`;
     }).join('');
   }
   function acquisitions(event){
-    return M.SOURCES.map(source=>{
-      const items=event.purchases.filter(item=>item.source===source),open=!folds(event.id).closedSources.has(source),id=foldId('source',event.id,source);
-      return `<div class="se-acquisition-source"><button class="se-source-toggle" type="button" data-action="toggle-source" data-event="${e(event.id)}" data-source="${e(source)}" aria-expanded="${open}" aria-controls="${e(id)}">${h(sourceLabel(source))}</button><div class="se-item-list" id="${e(id)}"${open?'':' hidden'}>${open?(items.length?acquisitionRows(items,event,source):empty('noSummary',true)):''}</div></div>`;
-    }).join('');
+    return '<div class="se-item-list">'+(event.purchases.length?acquisitionRows(event.purchases,event):empty('noBought',true))+'</div>';
   }
   function foldSection(event,key,action,addLabel,body){
     const open=folds(event.id).sections.has(key),id=foldId('section',event.id,key);
@@ -267,7 +260,7 @@
       <div class="se-expanded-tools"><button type="button" class="se-btn" data-action="edit-event" data-event="${e(event.id)}">${h('editEventTitle')}</button></div>
       ${foldSection(event,'bought','add-purchase','addBought',()=>acquisitions(event))}
       ${foldSection(event,'missed','add-wish','addMissed',()=>'<div class="se-item-list">'+(event.missed.length?event.missed.map(item=>wishRow(item,event)).join(''):empty('noMissed',true))+'</div>')}
-      <section class="se-section se-summary-section"><div class="se-summary"><div class="se-summary-card"><div class="se-summary-title"><h4>${h('record')}</h4></div>${note}</div><div class="se-summary-card"><div class="se-summary-title"><h4>${h('memory')}</h4><button type="button" class="se-btn" data-action="edit-summary" data-event="${e(event.id)}">${h('edit')}</button></div>${memory}</div></div></section>`;
+      <section class="se-section se-summary-section"><div class="se-summary"><div class="se-summary-card"><div class="se-summary-title"><h4>${h('record')}</h4><button type="button" class="se-btn" data-action="edit-summary" data-event="${e(event.id)}">${h('edit')}</button></div>${note}</div><div class="se-summary-card"><div class="se-summary-title"><h4>${h('memory')}</h4></div>${memory}</div></div></section>`;
   }
   function categoryIds(){return state.categories.map(category=>category.id);}
   function renderTabs(){
@@ -332,7 +325,8 @@
   function toast(key){
     const node=$('seToast');node.textContent=t(key);node.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>{node.hidden=true;},2200);
   }
-  function message(prefix,key=''){const node=$('se'+prefix+'Message');node.textContent=key?t(key):'';node.dataset.message=key;}
+  function message(prefix,key='',detail=''){const node=$('se'+prefix+'Message');node.textContent=key?t(key)+(detail?' · '+detail:''):'';node.dataset.message=key;node.dataset.detail=detail;}
+  function uploadDetail(error){return global.CloudinaryAssets?.describeError?.(error,global.AppLanguage?.uiLanguage||'zh')||String(error?.message||error||'').slice(0,300);}
   function errorKey(error){
     if(error?.message==='duplicate-inventory-link')return 'duplicateLink';
     if(error?.message==='invalid-date')return 'invalidDate';
@@ -365,7 +359,7 @@
       draft.image=url;message(prefix);
     }catch(error){
       if(getDraft(prefix)!==draft||draft.token!==token)return;
-      message(prefix,'uploadFailed');console.warn('Stationery image upload failed',error);
+      message(prefix,'uploadFailed',uploadDetail(error));console.warn('Stationery image upload failed',error);
     }finally{
       if(getDraft(prefix)===draft&&draft.token===token){draft.uploading=false;input.value='';photoControls(prefix);}
     }
@@ -552,8 +546,7 @@
   function groupOptions(){
     if(itemDraft?.type!=='purchase')return;
     const event=M.eventById(state,itemDraft.eventId);
-    const source=$('seItemSource').value;
-    const groups=[...new Set((event?.purchases||[]).filter(item=>item.source===source&&item.bundle).map(item=>item.bundle))];
+    const groups=[...new Set((event?.purchases||[]).map(item=>item.bundle).filter(Boolean))];
     renderTags('seItemBundle',groups.map(value=>tag(value,value)),$('seItemBundle').value);
   }
   function itemOptions(){
@@ -565,7 +558,7 @@
     $('seExistingField').hidden=draft.type!=='purchase'||!!draft.id||!draft.available.length;
     $('seKindField').hidden=draft.type!=='purchase';$('seReasonField').hidden=draft.type!=='wish';
     $('sePurchaseFields').hidden=draft.type!=='purchase';
-    renderTags('seItemSource',M.SOURCES.map(value=>tag(value,t(sourceLabel(value)))),$('seItemSource').value||'bought');groupOptions();
+    groupOptions();
     const categories=[...new Set([...T.categories(inventory),...state.events.flatMap(event=>[...event.purchases,...event.missed].map(item=>item.category)).filter(Boolean)])].sort();
     renderTags('seItemCategory',categories.map(value=>tag(value,value)),$('seItemCategory').value);
   }
@@ -578,7 +571,7 @@
     itemDraft={type,eventId:ownerId,id,newId:M.makeId(type),inventoryId:M.makeId('event_item'),original:signature(item),kind:item?.kind||'consumable',reason:item?.reason||'other',image:item?.image||'',uploading:false,token:++uploadSequence,available:type==='purchase'&&!id?inventory.items.filter(item=>!linked.has(item.id)).map(item=>({...item})):[]};
     $('seItemTitle').textContent=t(type==='purchase'?(id?'editPurchase':'newPurchase'):(id?'editWish':'newWish'));
     $('seItemName').value=item?.name||'';$('seItemCategory').value=item?.category||'';$('seItemPrice').value=item?.price||'';$('seItemNote').value=item?.note||'';
-    $('seItemKind').value=itemDraft.kind;$('seItemReason').value=itemDraft.reason;$('seExisting').value='';$('seItemSource').value=item?.source||'bought';$('seItemBundle').value=item?.bundle||'';itemOptions();
+    $('seItemKind').value=itemDraft.kind;$('seItemReason').value=itemDraft.reason;$('seExisting').value='';$('seItemBundle').value=item?.bundle||'';itemOptions();
     $('seItemFile').value='';$('seDeleteItem').hidden=!id;message('Item');photoControls('Item');$('seItemDialog').showModal();
   }
   function selectExisting(){
@@ -593,7 +586,7 @@
   function saveItem(ev){
     ev.preventDefault();const draft=itemDraft;if(!draft)return;
     if(draft.uploading)return message('Item','waitUpload');
-    const fields={name:$('seItemName').value,category:$('seItemCategory').value,kind:$('seItemKind').value,image:draft.image,price:$('seItemPrice').value,note:$('seItemNote').value,reason:$('seItemReason').value,source:$('seItemSource').value,bundle:$('seItemBundle').value.trim()};
+    const fields={name:$('seItemName').value,category:$('seItemCategory').value,kind:$('seItemKind').value,image:draft.image,price:$('seItemPrice').value,note:$('seItemNote').value,reason:$('seItemReason').value,bundle:$('seItemBundle').value.trim()};
     if(!fields.name.trim())return $('seItemName').focus();
     try{
       let resultKey='saved';
@@ -615,10 +608,7 @@
       }
       const f=folds(draft.eventId);
       f.sections.add(draft.type==='purchase'?'bought':'missed');
-      if(draft.type==='purchase'){
-        f.closedSources.delete(fields.source);
-        if(fields.bundle)f.bundles.add(bundleKey(fields.source,fields.bundle));
-      }
+      if(draft.type==='purchase'&&fields.bundle)f.bundles.add(fields.bundle);
       render();closeItem();toast(resultKey);
     }catch(error){report(error,'Item');}
   }
@@ -633,21 +623,19 @@
       closeItem();toast('deleted');
     }catch(error){report(error,'Item');}
   }
-  function toggleFold(eventId,type,key,source){
+  function toggleFold(eventId,type,key){
     if(!M.eventById(state,eventId))return;
-    const f=folds(eventId),set=type==='toggle-section'?f.sections:type==='toggle-source'?f.closedSources:f.bundles;
-    const value=type==='toggle-bundle'?bundleKey(source,key):key;
-    if(set.has(value))set.delete(value);else set.add(value);
+    const f=folds(eventId),set=type==='toggle-section'?f.sections:f.bundles;
+    if(set.has(key))set.delete(key);else set.add(key);
     render();
-    const focusAction=type==='toggle-section'?'toggle-section':type==='toggle-source'?'toggle-source':'toggle-bundle';
-    const button=Array.from($(panelId(eventId))?.querySelectorAll('[data-action]')||[]).find(node=>node.dataset.action===focusAction&&(type==='toggle-section'?node.dataset.section===key:type==='toggle-source'?node.dataset.source===key:node.dataset.source===source&&node.dataset.bundle===key));
+    const button=Array.from($(panelId(eventId))?.querySelectorAll('[data-action]')||[]).find(node=>node.dataset.action===type&&(type==='toggle-section'?node.dataset.section===key:node.dataset.bundle===key));
     button?.focus({preventScroll:true});
   }
   function onClick(ev){
     const button=ev.target.closest('[data-action]');
     if(arranging&&!ev.target.closest('.se-tabs')){arranging=false;renderTabs();}
     if(!button||button.disabled)return;
-    const {action,id,event,form,add,section,source,bundle}=button.dataset;
+    const {action,id,event,form,add,section,bundle}=button.dataset;
     if(action!=='category-tab'&&action!=='heading-tap')lastNameTap=null;
     if(syncPending&&mutations.has(action))return toast('syncing');
     if(action==='new-category')openCategoryEditor();
@@ -661,8 +649,7 @@
     else if(action==='log')navigate('log',null);
     else if(action==='cart')navigate('cart');
     else if(action==='toggle-section')toggleFold(event,action,section);
-    else if(action==='toggle-source')toggleFold(event,action,source);
-    else if(action==='toggle-bundle')toggleFold(event,action,bundle,source);
+    else if(action==='toggle-bundle')toggleFold(event,action,bundle);
     else if(action==='edit-event')openEventEditor(event);
     else if(action==='edit-summary')openSummaryEditor(event);
     else if(action==='add-purchase')openItemEditor('purchase',event);
@@ -684,14 +671,13 @@
     if(ev.target.id==='seEventFile')uploadPhoto('Event');
     else if(ev.target.id==='seItemFile')uploadPhoto('Item');
     else if(ev.target.id==='seExisting')selectExisting();
-    else if(ev.target.id==='seItemSource')groupOptions();
   }
   function languageChange(){
     translate();render();
-    if(eventDraft){$('seEventTitle').textContent=t(eventDraft.id?'editEventTitle':'newEventTitle');eventCategoryOptions($('seEventCategory').value);message('Event',$('seEventMessage').dataset.message);}
+    if(eventDraft){$('seEventTitle').textContent=t(eventDraft.id?'editEventTitle':'newEventTitle');eventCategoryOptions($('seEventCategory').value);message('Event',$('seEventMessage').dataset.message,$('seEventMessage').dataset.detail);}
     if(categoryDraft){categoryEditorLabels(categoryDraft);message('Category',$('seCategoryMessage').dataset.message);}
     if(summaryDraft){$('seSummaryTitle').textContent=t('editSummaryTitle');message('Summary',$('seSummaryMessage').dataset.message);}
-    if(itemDraft){$('seItemTitle').textContent=t(itemDraft.type==='purchase'?(itemDraft.id?'editPurchase':'newPurchase'):(itemDraft.id?'editWish':'newWish'));itemOptions();message('Item',$('seItemMessage').dataset.message);}
+    if(itemDraft){$('seItemTitle').textContent=t(itemDraft.type==='purchase'?(itemDraft.id?'editPurchase':'newPurchase'):(itemDraft.id?'editWish':'newWish'));itemOptions();message('Item',$('seItemMessage').dataset.message,$('seItemMessage').dataset.detail);}
   }
   function mount(){
     root=$('seRoot');if(!root)return;

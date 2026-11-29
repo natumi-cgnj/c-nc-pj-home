@@ -186,7 +186,7 @@ test('the event row shows only known item spending on the right, keeping the tic
   assert.doesNotMatch(css,/se-event-card[^{}]*::after|se-event-tally/);
 });
 
-test('source and bundle fields survive storage; only self-purchased known prices enter the event spending',()=>{
+test('legacy source and bundle fields survive storage without overriding entered spending amounts',()=>{
   let state=M.updateEvent(base(),'a',{ticket:'500円'}),inventory=T.empty();
   for(const [id,fields] of [
     ['p1',{name:'手账本',price:'￥１２，０００'}],
@@ -200,7 +200,7 @@ test('source and bundle fields survive storage; only self-purchased known prices
     state=result.state;inventory=result.inventory;
   }
   state=M.normalize(JSON.parse(JSON.stringify(state)));
-  assert.deepEqual(M.eventSpending(M.eventById(state,'a')),{amount:13000,known:3,unknown:1});
+  assert.deepEqual(M.eventSpending(M.eventById(state,'a')),{amount:13300,known:5,unknown:1});
   assert.deepEqual(M.spending(M.eventById(state,'a').purchases.filter(p=>p.bundle==='纸品')),{amount:1000,known:2,unknown:0});
   assert.equal(M.purchaseById(state,'a','p1').source,'bought');
   assert.equal(M.purchaseById(state,'a','p4').source,'bonus');
@@ -210,7 +210,7 @@ test('source and bundle fields survive storage; only self-purchased known prices
   assert.equal(M.parseYen('不明'),null);assert.equal(M.parseYen('100〜200円'),null);
   assert.equal(M.parseYen('10,00円'),null);assert.equal(M.parseYen(''),null);
   state=M.updatePurchase(state,'a','p6',{price:0,source:'bonus',bundle:'抽奖所得'});
-  assert.deepEqual(M.eventSpending(M.eventById(state,'a')),{amount:13000,known:3,unknown:0});
+  assert.deepEqual(M.eventSpending(M.eventById(state,'a')),{amount:13300,known:6,unknown:0});
   assert.equal(M.purchaseById(state,'a','p6').inventoryId,'inventory-p6');
   assert.equal(inventory.items.length,6);
 });
@@ -368,7 +368,7 @@ test('Events hides nested sections and bundles until opened, shows prices and re
   for(const [id,fields] of [
     ['book',{name:'蓝色手账',price:'1000円',kind:'durable'}],
     ['sticker',{name:'单张贴纸',price:'300円',bundle:'纸片'}],
-    ['card',{name:'一笔笺',price:'200円',bundle:'纸片'}],
+    ['card',{name:'一笔笺',price:'200円',bundle:'纸片',source:'bonus'}],
     ['gift',{name:'特典小卡',price:'無料',source:'bonus'}]
   ]){
     const r=M.addPurchase(seed,inventory,'a',fields,{id,inventoryId:'inventory-'+id});seed=r.state;inventory=r.inventory;
@@ -381,34 +381,76 @@ test('Events hides nested sections and bundles until opened, shows prices and re
   click('open-event',{id:'a'});assert.match(html(),/RECORD/);assert.match(html(),/MEMORY/);
   assert.match(html(),/遇到喜欢的系列/);
   assert.doesNotMatch(html(),/蓝色手账|单张贴纸|特典小卡|想要的笔/);
-  click('toggle-section',{event:'a',section:'bought'});assert.match(html(),/自购/);assert.match(html(),/特典/);
+  click('toggle-section',{event:'a',section:'bought'});assert.doesNotMatch(html(),/自购|toggle-source|se-acquisition-source/);
   assert.match(html(),/蓝色手账/);assert.match(html(),/se-row-price">1000円</);
   assert.match(html(),/纸片/);assert.match(html(),/se-row-price">¥500</);
+  assert.equal(Array.from(html().matchAll(/data-action="toggle-bundle"/g)).length,1,'one group even across legacy source types');
   assert.match(html(),/特典小卡/);assert.match(html(),/se-row-price">無料</);
   assert.doesNotMatch(html(),/单张贴纸|一笔笺|想要的笔|open-inventory/);
-  click('toggle-bundle',{event:'a',source:'bought',bundle:'纸片'});assert.match(html(),/单张贴纸/);
+  click('toggle-bundle',{event:'a',bundle:'纸片'});assert.match(html(),/单张贴纸/);
   assert.match(html(),/一笔笺/);
-  click('toggle-source',{event:'a',source:'bonus'});assert.doesNotMatch(html(),/特典小卡/);
+  click('toggle-bundle',{event:'a',bundle:'纸片'});assert.doesNotMatch(html(),/单张贴纸|一笔笺/);assert.match(html(),/特典小卡/);
+  click('toggle-bundle',{event:'a',bundle:'纸片'});
   click('toggle-section',{event:'a',section:'missed'});assert.match(html(),/想要的笔/);
   click('toggle-section',{event:'a',section:'bought'});assert.doesNotMatch(html(),/蓝色手账|单张贴纸/);assert.match(html(),/想要的笔/);
   click('toggle-section',{event:'a',section:'bought'});
   click('edit-purchase',{event:'a',id:'sticker'});
-  assert.deepEqual(Array.from(element('seItemSourceTags').choices,c=>c.value),['bought','bonus']);
+  assert.deepEqual(Array.from(element('seItemBundleTags').choices,c=>c.value),['纸片']);
+  assert.doesNotMatch(element('seRoot').innerHTML,/seItemSource|取得方式/);
   assert.equal(element('seItemBundle').value,'纸片');
-  element('seItemSource').value='bonus';element('seItemPrice').value='無料';submit('seItemForm');
-  assert.equal(M.purchaseById(read(),'a','sticker').source,'bonus');
+  element('seItemPrice').value='無料';submit('seItemForm');
+  assert.equal(M.purchaseById(read(),'a','sticker').source,'bought','legacy source is preserved but no longer controls the UI or total');
   assert.equal(M.purchaseById(read(),'a','sticker').inventoryId,'inventory-sticker');
   assert.equal(readInventory().items.length,4);assert.match(html(),/se-event-spend[^>]*>¥1,200</);
   click('add-purchase',{event:'a'});
   assert.equal(element('sePurchaseFields').hidden,false);
-  element('seItemName').value='另外的赠品';element('seItemSource').value='bonus';element('seItemPrice').value='無料';element('seItemBundle').value='纸片';
+  element('seItemName').value='另外的赠品';element('seItemPrice').value='無料';element('seItemBundle').value='纸片';
   submit('seItemForm');
   const gift=M.eventById(read(),'a').purchases.find(item=>item.name==='另外的赠品');
-  assert.equal(gift.bundle,'纸片');assert.equal(gift.source,'bonus');assert.equal(gift.price,'無料');
+  assert.equal(gift.bundle,'纸片');assert.equal(gift.price,'無料');
   assert.equal(readInventory().items.length,5);assert.match(html(),/se-event-spend[^>]*>¥1,200</);
   assert.match(html(),/另外的赠品/);
   click('edit-summary',{event:'a'});assert.equal(element('seEventMemory').value,'遇到喜欢的系列\n聊了几句\n意外碰到旧款');
   element('seEventNote').value='新的记录';element('seEventMemory').value='新的记忆';submit('seSummaryForm');
   assert.equal(M.eventById(read(),'a').note,'新的记录');assert.deepEqual(M.eventById(read(),'a').memory,['新的记忆']);
   assert.equal(M.eventById(read(),'a').location,'大阪');assert.equal(M.cartRows(read()).length,1);
+});
+
+test('an undecided acquisition keeps its category in both the event history and the inventory',()=>{
+  const r=M.addPurchase(base(),T.empty(),'a',{name:'待整理的赠品',kind:'undecided',source:'bonus',price:'無料'},{id:'undecided-acquisition',inventoryId:'undecided-item'});
+  assert.equal(M.purchaseById(M.normalize(r.state),'a','undecided-acquisition').kind,'undecided');
+  assert.equal(T.itemById(T.normalize(r.inventory),'undecided-item').kind,'undecided');
+  assert.equal(T.stats(r.inventory).undecided,1);
+  assert.equal(T.stats(r.inventory).consumables,0);
+});
+
+test('RECORD and MEMORY remain distinct full-width rows on desktop and mobile; the editor is shared',()=>{
+  const css=fs.readFileSync(path.join(__dirname,'..','stationery-events.css'),'utf8');
+  assert.match(css,/\.se-summary\{display:grid;grid-template-columns:minmax\(0,1fr\)/);
+  assert.doesNotMatch(css,/\.se-summary\{[^}]*repeat\(2/);
+  const {element,click}=eventView(base());
+  click('open-event',{id:'a'});
+  const html=element('seLogList').innerHTML;
+  assert.match(html,/<h4>RECORD<\/h4>[\s\S]*?data-action="edit-summary"[\s\S]*?<h4>MEMORY<\/h4>/);
+  assert.equal(Array.from(html.matchAll(/data-action="edit-summary"/g)).length,1);
+});
+
+test('event section headings and actions are English, and MEMORY has no instructional placeholder',()=>{
+  const {element,click}=eventView(base());
+  click('open-event',{id:'a'});
+  const html=element('seLogList').innerHTML;
+  for(const label of ['ACQUIRED','WISHLIST','+ Acquired','+ Wishlist','Edit Event','Edit']){
+    assert.ok(html.includes('>'+label+'<'),'missing label '+label);
+  }
+  const markup=element('seRoot').innerHTML;
+  assert.match(markup,/<textarea id="seEventMemory" rows="4"><\/textarea>/);
+  assert.doesNotMatch(markup,/eachLine|每行一点/);
+});
+
+test('CART stays before the reorderable category tabs and the first category opens by default',()=>{
+  const {element}=eventView(M.addCategory(base(),'REMOTE','remote'));
+  const markup=element('seRoot').innerHTML;
+  assert.match(markup,/id="seTabs"[\s\S]*?id="seCartTab" data-action="cart"[\s\S]*?id="seCustomTabs"/);
+  assert.doesNotMatch(element('seCustomTabs').innerHTML,/seCartTab|data-action="cart"/);
+  assert.equal(element('seLogHeading').textContent,'Attended Events');
 });

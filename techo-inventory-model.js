@@ -6,7 +6,7 @@
 })(globalThis, function () {
   'use strict';
   const KEY = 'techo_inventory_v1';
-  const KINDS = Object.freeze(['consumable', 'durable']);
+  const KINDS = Object.freeze(['consumable', 'durable', 'undecided']);
   const LEVELS = Object.freeze(['new', 'light', 'half', 'low', 'finished']);
   const empty = () => ({version: 1, items: [], groups: []});
   const text = value => typeof value === 'string' ? value.trim() : '';
@@ -28,7 +28,7 @@
       name: text(input.name),
       category: text(input.category),
       kind,
-      remaining, // Kept when the user changes the management type, hidden for durables.
+      remaining, // Kept when management type changes; visible only for consumables.
       inUse: input.inUse === true,
       image: text(input.image),
       note: text(input.note),
@@ -138,11 +138,12 @@
   const members = (state, groupId) => state.items.filter(item => item.groupId === groupId);
   const categories = state => [...new Set(state.items.map(item => item.category).filter(Boolean))].sort((a,b) => a.localeCompare(b));
   function stats(state) {
-    const result = {total: state.items.length, consumables: 0, durables: 0, unfinished: 0, low: 0, finished: 0, using: 0, groups: state.groups.length};
+    const result = {total: state.items.length, consumables: 0, durables: 0, undecided: 0, unfinished: 0, low: 0, finished: 0, using: 0, groups: state.groups.length};
     for (const item of state.items) {
       if (isUsing(item)) result.using++;
       if (item.kind === 'durable') result.durables++;
-      else {
+      else if (item.kind === 'undecided') result.undecided++;
+      else if (item.kind === 'consumable') {
         result.consumables++;
         if (isFinished(item)) result.finished++;
         else {

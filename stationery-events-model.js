@@ -31,7 +31,8 @@
     }
     return {amount,known,unknown};
   }
-  const eventSpending = event => spending(event.purchases.filter(item=>item.source!=='bonus'));
+  // Prices are the source of truth; legacy acquisition types must not change totals.
+  const eventSpending = event => spending(event.purchases);
   const makeId = prefix => Techo.makeId(prefix);
   const eventById = (state,id) => state.events.find(event=>event.id===id);
   const categoryById = (state,id) => (state.categories||[]).find(category=>category.id===id);

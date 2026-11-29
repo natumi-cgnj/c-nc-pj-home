@@ -16,7 +16,7 @@ function fixture() {
 
 test('management type is independent of the item category, with five coarse remaining levels', () => {
   let state = fixture();
-  assert.deepEqual(inv.KINDS,['consumable','durable']);
+  assert.deepEqual(inv.KINDS,['consumable','durable','undecided']);
   assert.deepEqual(inv.LEVELS,['new','light','half','low','finished']);
   assert.deepEqual(inv.filterItems(state,{category:'本子'}).map(item => item.id),['notebook-b','notebook-a']);
   assert.deepEqual(inv.filterItems(state,{category:'本子',kind:'durable'}).map(item => item.id),['notebook-a']);
@@ -43,7 +43,7 @@ test('in-use and used-up highlights are distinct; finishing ends usage and can b
   assert.equal(inv.light(inv.itemById(state,'tape')),'finished');
   assert.equal(inv.itemById(state,'tape').inUse,false);
   assert.throws(()=>inv.setUsing(state,'tape',true),/invalid-status/);
-  assert.deepEqual(inv.stats(state),{total:5,consumables:3,durables:2,unfinished:2,low:0,finished:1,using:2,groups:0});
+  assert.deepEqual(inv.stats(state),{total:5,consumables:3,durables:2,undecided:0,unfinished:2,low:0,finished:1,using:2,groups:0});
   assert.deepEqual(inv.filterItems(state,{status:'using'}).map(item=>item.id),['notebook-b','notebook-a']);
   assert.deepEqual(inv.filterItems(state,{status:'finished'}).map(item=>item.id),['tape']);
   state = inv.setRemaining(state,'tape','half');
@@ -114,4 +114,72 @@ test('inventory loads without writing empty or malformed data, and has its own s
   assert.match(read('cloud-sync.js'),/'techo_archive_db', 'techo_inventory_v1'/);
   assert.match(read('cloud-sync.js'),/'techo.html': \['techo_archive_db', 'techo_inventory_v1'/);
   assert.match(read('backup.html'),/key:'techo_inventory_v1'/);
+});
+
+test('undecided items remain distinct, can move between kinds, and do not affect consumption counts',()=>{
+  let state=fixture();
+  state=inv.createItem(state,{name:'待决定的小卡',category:'纸片',kind:'undecided',remaining:'half',note:'留待决定'},'pending');
+  state=inv.setUsing(state,'pending',true);
+  state=inv.normalize(JSON.parse(JSON.stringify(state)));
+  const before=inv.itemById(state,'pending');
+  assert.equal(before.kind,'undecided');
+  assert.equal(inv.levelBars(before),null);
+  assert.equal(inv.isFinished(before),false);
+  assert.equal(inv.isUsing(before),true);
+  assert.deepEqual(inv.filterItems(state,{kind:'undecided'}).map(item=>item.id),['pending']);
+  assert.deepEqual(inv.stats(state),{total:6,consumables:3,durables:2,undecided:1,unfinished:3,low:0,finished:0,using:1,groups:0});
+  assert.throws(()=>inv.setRemaining(state,'pending','low'),/invalid-status/);
+  state=inv.updateItem(state,'pending',{kind:'consumable'});
+  assert.equal(inv.itemById(state,'pending').remaining,'half');
+  assert.equal(inv.stats(state).undecided,0);
+  assert.equal(inv.stats(state).consumables,4);
+  state=inv.updateItem(state,'pending',{kind:'durable'});
+  assert.equal(inv.itemById(state,'pending').note,'留待决定');
+  assert.equal(inv.itemById(state,'pending').kind,'durable');
+});
+
+test('Inventory renders the undecided shelf and offers the same three tags without a remaining level',async()=>{
+  const vm=require('node:vm');
+  const nodes=new Map(),handlers=new Map();
+  function node(id){
+    if(nodes.has(id))return nodes.get(id);
+    const el={id,value:'',innerHTML:'',textContent:'',dataset:{},hidden:false,open:false,disabled:false,
+      classList:{toggle(){},contains(){return false;}},querySelectorAll(){return [];},
+      removeAttribute(key){delete this[key];},addEventListener(type,fn){handlers.set(id+':'+type,fn);},
+      focus(){},showModal(){this.open=true;},close(){this.open=false;handlers.get(id+':close')?.();}};
+    nodes.set(id,el);return el;
+  }
+  const store={data:new Map([[inv.KEY,JSON.stringify(fixture())]]),
+    getItem(key){return this.data.get(key)??null;},setItem(key,value){this.data.set(key,value);}};
+  const window={TechoInventoryModel:inv,localStorage:store,AppLanguage:{uiLanguage:'zh'},location:{search:''},
+    TechoTags:{render(id,choices,value){node(id).value=String(value??'');node(id+'Tags').choices=choices;}},
+    scrollTo(){},addEventListener(){},toast(){},
+    CloudinaryAssets:{async uploadImage(){const err=new Error('Cloudinary HTTP 401: Upload preset not found');err.status=401;throw err;},
+      describeError(error){return error.message;}}};
+  const source=fs.readFileSync(path.join(__dirname,'..','techo-inventory.js'),'utf8');
+  vm.runInNewContext(source,{window,document:{getElementById:node},URLSearchParams:class{get(){return null;}},console:{warn(){},info(){}}});
+  window.TechoInventoryPage.mount();
+  assert.match(node('ivContent').innerHTML,/<span>消耗<\/span>/);
+  assert.match(node('ivContent').innerHTML,/<span>持有<\/span>/);
+  assert.match(node('ivContent').innerHTML,/<span>未定<\/span>/);
+  const click=(action,extra={})=>handlers.get('viewInventory:click')({target:{closest:()=>({dataset:{action,...extra}})}});
+  const change=id=>handlers.get('viewInventory:change')({target:{id}});
+  click('add-item',{kind:'undecided'});
+  assert.equal(node('ivItemKind').value,'undecided');
+  assert.deepEqual(Array.from(node('ivItemKindTags').choices,tag=>tag.label),['消耗','持有','未定']);
+  assert.equal(node('ivItemRemainingField').hidden,true);
+  node('ivItemPhoto').files=[{type:'image/gif',size:100}];change('ivItemPhoto');
+  await Promise.resolve();await Promise.resolve();await Promise.resolve();
+  assert.match(node('ivItemMessage').textContent,/HTTP 401: Upload preset not found/);
+  assert.equal(node('ivSaveItem').disabled,false);
+  node('ivItemName').value='待决定物品';node('ivItemCategory').value='杂物';
+  handlers.get('ivItemForm:submit')({preventDefault(){}});
+  const stored=inv.read(store).items.find(item=>item.name==='待决定物品');
+  assert.equal(stored.kind,'undecided');
+  assert.match(node('ivContent').innerHTML,/待决定物品/);
+  assert.doesNotMatch(node('ivContent').innerHTML,/data-action="open-status"/);
+  click('edit-item',{id:stored.id});node('ivItemKind').value='consumable';change('ivItemKind');
+  assert.equal(node('ivItemRemainingField').hidden,false);
+  handlers.get('ivItemForm:submit')({preventDefault(){}});
+  assert.equal(inv.itemById(inv.read(store),stored.id).kind,'consumable');
 });

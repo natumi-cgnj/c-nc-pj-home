@@ -218,7 +218,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
 </style>
 <link rel="stylesheet" href="techo-tags.css?v=20261129-refinement1">
 <link rel="stylesheet" href="techo-inventory.css?v=20261129-refinement1">
-<link rel="stylesheet" href="stationery-events.css?v=20261129-event-notebook1">
+<link rel="stylesheet" href="stationery-events.css?v=20261129-event-rows2">
 </head>
 <body>
 
@@ -371,13 +371,13 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
 
 <div class="toast" id="toast"></div>
 
-<script src="cloudinary-upload.js"></script>
+<script src="cloudinary-upload.js?v=20261129-upload-diagnostics1"></script>
 <script src="cloud-sync.js?v=20261129-techo-merge1"></script>
-<script src="techo-inventory-model.js?v=20261128-inventory1"></script>
+<script src="techo-inventory-model.js?v=20261129-kind3"></script>
 <script src="techo-tags.js?v=20261129-refinement1"></script>
-<script src="techo-inventory.js?v=20261129-embedded-image1"></script>
-<script src="stationery-events-model.js?v=20261129-event-notebook1"></script>
-<script src="stationery-events.js?v=20261129-embedded-image1"></script>
+<script src="techo-inventory.js?v=20261129-kind3"></script>
+<script src="stationery-events-model.js?v=20261129-event-rows2"></script>
+<script src="stationery-events.js?v=20261129-event-rows4"></script>
 <script src="app-back.js?v=20261129-refinement1"></script>
 <script>
 'use strict';
@@ -1223,7 +1223,7 @@ function deleteRefItem(){editGridScope='list';deleteGridItemEditing();}
 /* ═══ HELPERS ═══ */
 function openModal(id){document.getElementById(id).classList.add('show');}
 function closeModal(id){document.getElementById(id).classList.remove('show');}
-function toast(msg){const el=document.getElementById('toast');el.textContent=msg;el.style.display='block';clearTimeout(el._t);el._t=setTimeout(()=>el.style.display='none',2000);}
+function toast(msg,duration=2000){const el=document.getElementById('toast');el.textContent=msg;el.style.display='block';clearTimeout(el._t);el._t=setTimeout(()=>el.style.display='none',duration);}
 function imageReady(previewId){
   const p=document.getElementById(previewId);
   if(p&&p.dataset.uploading==='1'){toast('Please wait for the image upload');return false;}
@@ -1243,7 +1243,7 @@ async function previewImg(input,previewId){
   }catch(e){
     if(p.dataset.uploadToken!==token)return;
     if(previousSrc){p.src=previousSrc;p.style.display=previousDisplay||'block';}else{p.removeAttribute('src');p.style.display='none';}
-    input.value='';toast(e&&e.message||'Image upload failed');
+    input.value='';toast(window.CloudinaryAssets?.describeError?.(e,window.AppLanguage?.uiLanguage||'zh')||e?.message||'Image upload failed',6500);
   }finally{
     if(p.dataset.uploadToken===token){delete p.dataset.uploading;p.style.opacity='';}
   }
@@ -1265,7 +1265,7 @@ async function previewRefIcon(input){
     refIconTemp=previousSrc;refIconPosTemp=previousPosition;
     if(previousSrc){preview.src=previousSrc;preview.style.objectPosition=previousPosition.x+'% '+previousPosition.y+'%';editor.style.display='block';}
     else{preview.removeAttribute('src');preview.style.objectPosition='50% 50%';editor.style.display='none';}
-    input.value='';toast(e&&e.message||'Image upload failed');
+    input.value='';toast(window.CloudinaryAssets?.describeError?.(e,window.AppLanguage?.uiLanguage||'zh')||e?.message||'Image upload failed',6500);
   }finally{
     URL.revokeObjectURL(localUrl);
     if(preview.dataset.uploadToken===token){delete preview.dataset.uploading;preview.style.opacity='';}

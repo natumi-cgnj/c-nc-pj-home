@@ -31,3 +31,21 @@ test('shared tag selections preserve exact custom text and dispatch the original
   assert.equal(buttons[1]['aria-pressed'],'false');
   assert.deepEqual(events,['change']);
 });
+
+test('all Techo physical-item editors expose Consume, Keep and Undecided consistently',()=>{
+  for(const source of [read('techo-inventory.js'),read('stationery-events.js')]){
+    assert.match(source,/consumable:\s*\['消耗',\s*'消耗',\s*'Consume'\]/);
+    assert.match(source,/durable:\s*\['持有',\s*'保有',\s*'Keep'\]/);
+    assert.match(source,/undecided:\s*\['未定',\s*'未定',\s*'Undecided'\]/);
+    assert.match(source,/uploadDetail\(error\)/);
+    assert.match(source,/dataset\.detail/);
+  }
+  assert.match(read('techo.html'),/cloudinary-upload\.js\?v=20261129-upload-diagnostics1/);
+});
+
+test('the concurrently released embedded-image renderer remains available',()=>{
+  for(const source of [read('techo-inventory.js'),read('stationery-events.js')]){
+    assert.match(source,/data:image/);
+    assert.match(source,/value\.length<=500000/);
+  }
+});
