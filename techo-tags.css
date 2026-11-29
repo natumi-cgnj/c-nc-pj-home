@@ -1,0 +1,11 @@
+/* Fine, paper-like choices: no native dropdowns or heavy form bars. */
+.techo-tags{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:5px 0 8px}
+.techo-tag{appearance:none;-webkit-appearance:none;display:inline-flex;align-items:center;justify-content:center;max-width:100%;min-height:30px;padding:6px 11px;border:1px solid #eae7e2;border-radius:5px;background:#fff;color:#88837c;font-family:inherit;font-size:12px;font-weight:400;line-height:1.35;text-align:center;overflow-wrap:anywhere;cursor:pointer}
+.techo-tag:hover{border-color:#d0bd99;color:#90743f}
+.techo-tag[aria-pressed="true"]{border-color:#d8c29b;background:#fcf8f0;color:#96773e}
+.techo-tag:disabled{opacity:.42;cursor:default}
+.techo-tag:focus-visible{outline:1px solid #aa9064;outline-offset:2px}
+.techo-tags-scroll{max-height:148px;overflow-y:auto;overscroll-behavior:contain;padding:1px}
+.techo-tags-compact{gap:4px;margin:0}
+.techo-tags-compact .techo-tag{min-height:26px;padding:3px 8px;font-size:11px}
+@media(max-width:599px){.techo-tag{min-height:34px;padding:6px 10px}.techo-tags-compact .techo-tag{min-height:29px;padding:4px 8px}}

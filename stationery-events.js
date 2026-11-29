@@ -29,8 +29,6 @@
     noBought:['暂无购入记录','購入記録がありません','No purchases'],
     noMissed:['暂无未购记录','未購入記録がありません','No missed items'],
     noSummary:['—','—','—'],
-    searchEvents:['搜索展会名、日期、地点','イベント名・日付・場所を検索','Search events, dates, locations'],
-    searchCart:['搜索物品、展会或原因','商品・イベント・理由を検索','Search items, events, reasons'],
     newEventTitle:['添加展会记录','イベント記録を追加','New event record'],
     editEventTitle:['编辑展会记录','イベント記録を編集','Edit event record'],
     newPurchase:['记录购入物品','購入品を記録','Record purchase'],
@@ -65,7 +63,9 @@
   const h=(key,values)=>e(t(key,values));
   const mark=key=>'<span data-se-text="'+key+'">'+h(key)+'</span>';
   const $=id=>document.getElementById(id);
-  const option=(value,label,selected=false)=>'<option value="'+e(value)+'"'+(selected?' selected':'')+'>'+e(label)+'</option>';
+  const tag=(value,label)=>({value,label});
+  const renderTags=(field,choices,value)=>global.TechoTags.render(field,choices,value);
+  const fieldTags=(id,scroll=false)=>'<input type="hidden" id="'+id+'"><div class="techo-tags'+(scroll?' techo-tags-scroll':'')+'" id="'+id+'Tags" role="group"></div>';
   const imageURL=value=>/^https:\/\//i.test(value||'')?value:'';
   const signature=value=>JSON.stringify(value??null);
   const today=()=>{
@@ -77,7 +77,7 @@
   let root,state=M.empty(),inventory=T.empty(),logError=false,inventoryError=false;
   let syncPending=typeof global.CloudSync?.whenReady==='function';
   const mutations=new Set(['new-event','edit-event','edit-summary','add-purchase','add-wish','edit-purchase','edit-wish','toggle-cart','open-inventory']);
-  let view='log',eventId=null,detailOrigin='log',logQuery='',cartQuery='';
+  let view='log',eventId=null,detailOrigin='log';
   let eventDraft=null,itemDraft=null,uploadSequence=0,toastTimer=null;
   function translate(scope=root){
     scope.querySelectorAll('[data-se-text]').forEach(node=>{node.textContent=t(node.dataset.seText);});
@@ -97,7 +97,6 @@
         <section class="se-view active" id="seLogView">
           <div class="se-list-toolbar">
             <div class="se-heading"><h2 data-se-text="log"></h2><span class="se-count" id="seLogCount"></span></div>
-            <input type="search" class="se-search" id="seLogSearch" data-se-placeholder="searchEvents" data-se-aria="searchEvents" autocomplete="off">
           </div>
           <div class="se-event-list" id="seLogList"></div>
         </section>
@@ -108,7 +107,6 @@
         <section class="se-view" id="seCartView">
           <div class="se-list-toolbar">
             <div class="se-heading"><h2 data-se-text="cart"></h2><span class="se-count" id="seCartCount"></span></div>
-            <input type="search" class="se-search" id="seCartSearch" data-se-placeholder="searchCart" data-se-aria="searchCart" autocomplete="off">
           </div>
           <div class="se-item-list" id="seCartList"></div>
         </section>
@@ -131,11 +129,11 @@
       <dialog class="se-dialog" id="seItemDialog" data-app-back-layer aria-labelledby="seItemTitle">
         <form class="se-form" id="seItemForm" autocomplete="off">
           <div class="se-dialog-header"><h2 id="seItemTitle"></h2><button type="button" class="se-close" data-action="close-item" data-close data-se-aria="cancel">×</button></div>
-          <div id="seExistingField" hidden><label class="se-label" for="seExisting">${mark('existing')}</label><select id="seExisting"></select></div>
+          <div id="seExistingField" hidden><div class="se-label">${mark('existing')}</div>${fieldTags('seExisting',true)}</div>
           <label class="se-label" for="seItemName">${mark('itemName')}</label>
           <input id="seItemName" type="text" maxlength="120" required autofocus>
-          <div class="se-fields"><div><label class="se-label" for="seItemCategory">${mark('category')}</label><input id="seItemCategory" type="text" maxlength="60" list="seCategories"><datalist id="seCategories"></datalist></div><div id="seKindField"><label class="se-label" for="seItemKind">${mark('kind')}</label><select id="seItemKind"></select></div></div>
-          <div class="se-fields"><div><label class="se-label" for="seItemPrice">${mark('price')}</label><input id="seItemPrice" type="text" maxlength="60"></div><div id="seReasonField" hidden><label class="se-label" for="seItemReason">${mark('reason')}</label><select id="seItemReason"></select></div></div>
+          <label class="se-label" for="seItemCategory">${mark('category')}</label><input id="seItemCategory" type="text" maxlength="60"><div class="techo-tags" id="seItemCategoryTags" role="group"></div><div id="seKindField"><div class="se-label">${mark('kind')}</div>${fieldTags('seItemKind')}</div>
+          <label class="se-label" for="seItemPrice">${mark('price')}</label><input id="seItemPrice" type="text" maxlength="60"><div id="seReasonField" hidden><div class="se-label">${mark('reason')}</div>${fieldTags('seItemReason')}</div>
           <label class="se-label" for="seItemNote">${mark('note')}</label><textarea id="seItemNote" rows="2" maxlength="600"></textarea>
           <div class="se-label">${mark('photo')}</div>${imageEditor('Item')}
           <p class="se-msg" id="seItemMessage" role="alert"></p>
@@ -180,17 +178,15 @@
   function summaryBox(key,entries){return `<div class="se-summary-card"><h4>${h(key)}</h4>${entries.length?'<ul>'+entries.map(v=>'<li>'+e(v)+'</li>').join('')+'</ul>':'<span class="se-summary-empty">'+h('noSummary')+'</span>'}</div>`;}
   function renderLog(){
     if(logError){$('seLogCount').textContent='';$('seLogList').innerHTML=empty('readError');return;}
-    const query=logQuery.trim().toLocaleLowerCase();
-    const events=M.sortedEvents(state).filter(event=>!query||[event.name,event.date,event.location].join(' ').toLocaleLowerCase().includes(query));
+    const events=M.sortedEvents(state);
     $('seLogCount').textContent=t('eventCount',{n:events.length});
-    $('seLogList').innerHTML=events.length?events.map(listCard).join(''):empty(state.events.length?'noMatch':'noEvents');
+    $('seLogList').innerHTML=events.length?events.map(listCard).join(''):empty('noEvents');
   }
   function renderCart(){
     if(logError){$('seCartCount').textContent='';$('seCartList').innerHTML=empty('readError');return;}
-    const query=cartQuery.trim().toLocaleLowerCase();
-    const rows=M.cartRows(state).filter(({event,wish})=>!query||[event.name,event.date,wish.name,wish.category,wish.price,wish.note,t(wish.reason)].join(' ').toLocaleLowerCase().includes(query));
+    const rows=M.cartRows(state);
     $('seCartCount').textContent=t('itemCount',{n:rows.length});
-    $('seCartList').innerHTML=rows.length?rows.map(({event,wish})=>wishRow(wish,event,true)).join(''):empty(state.cart.length?'noMatch':'noCart');
+    $('seCartList').innerHTML=rows.length?rows.map(({event,wish})=>wishRow(wish,event,true)).join(''):empty('noCart');
   }
   function renderDetail(){
     const event=M.eventById(state,eventId);
@@ -317,13 +313,13 @@
   function itemOptions(){
     const draft=itemDraft;if(!draft)return;
     const kind=$('seItemKind').value||draft.kind||'consumable',reason=$('seItemReason').value||draft.reason||'other',existing=$('seExisting').value||'';
-    $('seItemKind').innerHTML=T.KINDS.map(v=>option(v,t(v),v===kind)).join('');
-    $('seItemReason').innerHTML=M.REASONS.map(v=>option(v,t(v),v===reason)).join('');
-    $('seExisting').innerHTML=option('',t('newInventory'),!existing)+draft.available.map(item=>option(item.id,[item.name,item.category].filter(Boolean).join(' · '),item.id===existing)).join('');
+    renderTags('seItemKind',T.KINDS.map(v=>tag(v,t(v))),kind);
+    renderTags('seItemReason',M.REASONS.map(v=>tag(v,t(v))),reason);
+    renderTags('seExisting',[tag('',t('newInventory')),...draft.available.map(item=>tag(item.id,[item.name,item.category].filter(Boolean).join(' · ')))],existing);
     $('seExistingField').hidden=draft.type!=='purchase'||!!draft.id||!draft.available.length;
     $('seKindField').hidden=draft.type!=='purchase';$('seReasonField').hidden=draft.type!=='wish';
     const categories=[...new Set([...T.categories(inventory),...state.events.flatMap(event=>[...event.purchases,...event.missed].map(item=>item.category)).filter(Boolean)])].sort();
-    $('seCategories').innerHTML=categories.map(value=>option(value,value)).join('');
+    renderTags('seItemCategory',categories.map(value=>tag(value,value)),$('seItemCategory').value);
   }
   function openItemEditor(type,ownerId=eventId,id=null){
     if(logError||!M.eventById(state,ownerId))return;
@@ -334,7 +330,7 @@
     itemDraft={type,eventId:ownerId,id,newId:M.makeId(type),inventoryId:M.makeId('event_item'),original:signature(item),kind:item?.kind||'consumable',reason:item?.reason||'other',image:item?.image||'',uploading:false,token:++uploadSequence,available:type==='purchase'&&!id?inventory.items.filter(item=>!linked.has(item.id)).map(item=>({...item})):[]};
     $('seItemTitle').textContent=t(type==='purchase'?(id?'editPurchase':'newPurchase'):(id?'editWish':'newWish'));
     $('seItemName').value=item?.name||'';$('seItemCategory').value=item?.category||'';$('seItemPrice').value=item?.price||'';$('seItemNote').value=item?.note||'';
-    $('seItemKind').innerHTML='';$('seItemReason').innerHTML='';$('seExisting').innerHTML='';itemOptions();
+    $('seItemKind').value=itemDraft.kind;$('seItemReason').value=itemDraft.reason;$('seExisting').value='';itemOptions();
     $('seItemFile').value='';$('seDeleteItem').hidden=!id;message('Item');photoControls('Item');$('seItemDialog').showModal();
   }
   function selectExisting(){
@@ -342,7 +338,7 @@
     const existing=draft.available.find(item=>item.id===$('seExisting').value);
     if(!existing)return;
     draft.token=++uploadSequence;draft.uploading=false;draft.image=existing.image;$('seItemFile').value='';
-    $('seItemName').value=existing.name;$('seItemCategory').value=existing.category;$('seItemKind').value=existing.kind;$('seItemNote').value=existing.note;
+    $('seItemName').value=existing.name;$('seItemCategory').value=existing.category;$('seItemKind').value=existing.kind;$('seItemNote').value=existing.note;itemOptions();
     message('Item');photoControls('Item');
   }
   function closeItem(){++uploadSequence;itemDraft=null;$('seItemDialog').close();}
@@ -409,10 +405,6 @@
       try{commit(current=>M.setCartActive(current,event,id,add==='true'));toast(add==='true'?'addedCart':'removedCart');}catch(error){report(error);}
     }
   }
-  function onInput(ev){
-    if(ev.target.id==='seLogSearch'){logQuery=ev.target.value;renderLog();}
-    else if(ev.target.id==='seCartSearch'){cartQuery=ev.target.value;renderCart();}
-  }
   function onChange(ev){
     if(ev.target.id==='seEventFile')uploadPhoto('Event');
     else if(ev.target.id==='seItemFile')uploadPhoto('Item');
@@ -426,7 +418,7 @@
   function mount(){
     root=$('seRoot');if(!root)return;
     root.innerHTML=markup();translate();
-    root.addEventListener('click',onClick);root.addEventListener('input',onInput);root.addEventListener('change',onChange);
+    root.addEventListener('click',onClick);root.addEventListener('change',onChange);
     $('seEventForm').addEventListener('submit',saveEvent);$('seItemForm').addEventListener('submit',saveItem);
     $('seEventDialog').addEventListener('close',()=>{if(!$('seEventDialog').open){++uploadSequence;eventDraft=null;}});
     $('seItemDialog').addEventListener('close',()=>{if(!$('seItemDialog').open){++uploadSequence;itemDraft=null;}});

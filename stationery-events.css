@@ -23,9 +23,6 @@
 .se-heading{justify-content:flex-start;min-width:0;gap:9px}
 .se-heading h2,.se-section-head h3{font-size:13px;font-weight:500;line-height:1.5;color:var(--se-copy);letter-spacing:.35px}
 .se-count{font-size:11px;color:var(--se-faint);font-variant-numeric:tabular-nums;white-space:nowrap}
-.se-search{width:min(100%,300px);min-height:36px;padding:8px 0 8px 20px;border:0;border-bottom:1px solid #e9e6e1;border-radius:0;background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14' fill='none' stroke='%23aaa59e' stroke-width='1.1'%3E%3Ccircle cx='6' cy='6' r='3.8'/%3E%3Cpath d='m8.8 8.8 3 3'/%3E%3C/svg%3E") no-repeat left center;font-size:13px;line-height:1.4;color:var(--se-copy);appearance:none;-webkit-appearance:none}
-.se-search::placeholder{color:#aaa59e}
-.se-search:focus{border-color:var(--se-accent)}
 .se-btn,.se-mini{appearance:none;-webkit-appearance:none;border:0;border-radius:0;background:none;color:var(--se-accent);font-family:inherit;font-size:12px;font-weight:500;line-height:1.4;text-decoration:none;padding:10px 0;white-space:nowrap;cursor:pointer}
 .se-btn:hover,.se-mini:hover{color:#7c642f}
 .se-btn:active,.se-mini:active{opacity:.62}
@@ -99,8 +96,8 @@ button.se-row-main:hover .se-row-name,.se-cart-name:hover .se-row-name{color:var
 .se-dialog-header h2{font-size:15px;font-weight:600;line-height:1.4;color:#333}
 .se-close{width:28px;height:28px;padding:0;border:0;background:none;color:#aaa;font-size:21px;line-height:1;cursor:pointer}
 .se-label{display:block;font-size:12px;font-weight:400;color:#999;margin:12px 0 4px;line-height:1.4}
-.se-form input:not([type=file]),.se-form select,.se-form textarea{display:block;width:100%;min-width:0;padding:10px 12px;border:1px solid #e0e0e0;border-radius:8px;background:#fff;color:#1a1a1a;font-size:14px;line-height:1.4}
-.se-form input:focus,.se-form select:focus,.se-form textarea:focus{border-color:#c9c9c9;outline:none}
+.se-form input:not([type=file]):not([type=hidden]),.se-form textarea{display:block;width:100%;min-width:0;padding:10px 12px;border:1px solid #e0e0e0;border-radius:8px;background:#fff;color:#1a1a1a;font-size:14px;line-height:1.4}
+.se-form input:focus,.se-form textarea:focus{border-color:#c9c9c9;outline:none}
 .se-form textarea{resize:vertical;min-height:48px}
 .se-fields{display:flex;flex-wrap:wrap;gap:10px}
 .se-fields>div{flex:1 1 140px;min-width:0}
@@ -119,7 +116,7 @@ button.se-row-main:hover .se-row-name,.se-cart-name:hover .se-row-name{color:var
 .se-form-actions .se-btn.primary:hover{background:#b18a3c}
 .se-form-actions .se-btn.danger{background:#fff;color:#c07860;border:1px solid #f0d0c0}
 .se-toast{position:fixed;z-index:300;bottom:calc(65px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);background:rgba(0,0,0,.7);color:#fff;font-size:12px;padding:8px 16px;max-width:90vw;border-radius:8px;text-align:center}
-#seRoot .se-btn:focus-visible,#seRoot .se-mini:focus-visible,#seRoot button:focus-visible,#seRoot .back:focus-visible,#seRoot .se-search:focus-visible{outline:1px solid var(--se-accent);outline-offset:3px}
+#seRoot .se-btn:focus-visible,#seRoot .se-mini:focus-visible,#seRoot button:focus-visible,#seRoot .back:focus-visible{outline:1px solid var(--se-accent);outline-offset:3px}
 
 /* Two generous columns for the event list on desktop, one on phones. */
 @media(min-width:900px){
@@ -139,7 +136,6 @@ button.se-row-main:hover .se-row-name,.se-cart-name:hover .se-row-name{color:var
   .se-shell{padding-top:15px}
   .se-subnav{padding-inline:16px}
   .se-list-toolbar{gap:8px;padding-bottom:10px}
-  .se-search{width:100%;flex:1 1 100%;font-size:13px}
   .se-event-card{gap:13px;padding:14px 0}
   .se-poster{width:82px;flex-basis:82px}
   .se-detail-card .se-poster{width:106px;flex-basis:106px}
@@ -154,7 +150,7 @@ button.se-row-main:hover .se-row-name,.se-cart-name:hover .se-row-name{color:var
   .se-summary{grid-template-columns:minmax(0,1fr);row-gap:16px}
   .se-dialog{margin:auto auto 0;width:100%;max-height:91dvh;border-radius:16px 16px 0 0}
   .se-form{padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}
-  .se-form input:not([type=file]),.se-form select,.se-form textarea{font-size:16px}
+  .se-form input:not([type=file]):not([type=hidden]),.se-form textarea{font-size:16px}
 }
 @media(max-width:359px){
   .se-subnav{padding-inline:12px;gap:8px}

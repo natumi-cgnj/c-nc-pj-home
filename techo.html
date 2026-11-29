@@ -209,9 +209,16 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
 .color-swatch.active{border-color:#333}
 
 .toast{position:fixed;bottom:70px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,0.7);color:#fff;font-size:11px;padding:8px 16px;border-radius:8px;display:none;z-index:300}
+/* Series pages reuse the original Techo List and Item styling. */
+#viewRef,#viewRefDetail,#viewRefItemDetail,#viewItems{max-width:1120px;margin-inline:auto}
+#viewRef .catalog-add{color:#9b7d41}
+#viewRef .catalog-row{border-bottom-color:#f1efec}
+.ref-layout-row .techo-tags{flex:1;min-width:0}
+.ref-layout-row .techo-tag{min-width:29px}
 </style>
-<link rel="stylesheet" href="techo-inventory.css?v=20261128-inventory1">
-<link rel="stylesheet" href="stationery-events.css?v=20261129-techo-merge1">
+<link rel="stylesheet" href="techo-tags.css?v=20261129-refinement1">
+<link rel="stylesheet" href="techo-inventory.css?v=20261129-refinement1">
+<link rel="stylesheet" href="stationery-events.css?v=20261129-refinement1">
 </head>
 <body>
 
@@ -237,7 +244,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
 <!-- List View -->
 <div class="view" id="viewRef">
   <div id="refList"></div>
-  <div class="catalog-add" onclick="openAddRef()">New List</div>
+  <div class="catalog-add" onclick="openAddRef()">+ New Series</div>
 </div>
 
 <!-- List Detail View -->
@@ -245,7 +252,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
   <div class="ref-detail-header">
     <a class="back" onclick="navTo('viewRef')">← Back</a>
     <h1 id="refDetailTitle"></h1>
-    <button class="btn-s" id="refDetailHeaderBtn" aria-label="Edit list" onclick="handleRefDetailHeaderButton()">⋯</button>
+    <button class="btn-s" id="refDetailHeaderBtn" aria-label="Edit series" onclick="handleRefDetailHeaderButton()">⋯</button>
   </div>
   <div class="ref-item-grid" id="refDetailGrid"></div>
   <button class="ref-add-item-btn gold" onclick="openAddRefSection()">+ New Section</button>
@@ -262,10 +269,10 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
   <div id="refItemDetailContent"></div>
 </div>
 
-<!-- Add/Edit List Modal -->
+<!-- Add/Edit Series Modal -->
 <div class="modal-bg" id="refModal">
 <div class="modal ref-project-modal">
-  <h2 id="refModalTitle">New List</h2>
+  <h2 id="refModalTitle">New Series</h2>
   <label>Cover</label>
   <label class="file-label" id="refIconLabel">Select image</label>
   <input type="file" accept="image/*" id="refIconInput" onchange="previewRefIcon(this)" style="display:none">
@@ -279,8 +286,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
   <label>Name</label>
   <input type="text" id="inputRefName" placeholder="e.g. Rollbahn 2027">
   <label>Shelf</label>
-  <input type="text" id="inputRefShelf" list="refCategoryOptions" placeholder="e.g. Rollbahn">
-  <datalist id="refCategoryOptions"></datalist>
+  <input type="text" id="inputRefShelf" placeholder="e.g. Rollbahn">
+  <div class="techo-tags" id="inputRefShelfTags" role="group"></div>
   <label>Sections</label>
   <div class="section-list" id="refSectionList"></div>
   <button class="add-section-btn" type="button" onclick="addRefSectionRow()">+ Section</button>
@@ -320,7 +327,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
   <h2 id="refItemModalTitle">New Item</h2>
   <div id="refItemSectionField" style="display:none">
     <label>Section</label>
-    <select id="inputRefItemSection"></select>
+    <input type="hidden" id="inputRefItemSection"><div class="techo-tags" id="inputRefItemSectionTags" role="group"></div>
   </div>
   <label>Name</label>
   <input type="text" id="inputRefItemName" placeholder="Item name">
@@ -358,8 +365,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
 
 <div class="tab-bar" aria-label="Techo sections">
   <button type="button" class="active" id="tab-events" onclick="switchTechoTab('events')">EVENTS</button>
+  <button type="button" id="tab-catalog" onclick="switchTechoTab('catalog')">CATALOG</button>
   <button type="button" id="tab-inventory" onclick="switchTechoTab('inventory')">INVENTORY</button>
-  <button type="button" id="tab-items" onclick="switchTechoTab('items')">ITEM</button>
 </div>
 
 <div class="toast" id="toast"></div>
@@ -367,10 +374,11 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
 <script src="cloudinary-upload.js"></script>
 <script src="cloud-sync.js?v=20261129-techo-merge1"></script>
 <script src="techo-inventory-model.js?v=20261128-inventory1"></script>
-<script src="techo-inventory.js?v=20261129-techo-merge1"></script>
+<script src="techo-tags.js?v=20261129-refinement1"></script>
+<script src="techo-inventory.js?v=20261129-refinement1"></script>
 <script src="stationery-events-model.js?v=20261129-stationery-events1"></script>
-<script src="stationery-events.js?v=20261129-techo-merge1"></script>
-<script src="app-back.js?v=20261129-techo-merge1"></script>
+<script src="stationery-events.js?v=20261129-refinement1"></script>
+<script src="app-back.js?v=20261129-refinement1"></script>
 <script>
 'use strict';
 const DB_KEY='techo_archive_db';
@@ -585,10 +593,11 @@ function showView(id,options){
 }
 function tabKeyForView(id){return id==='viewEvents'?'events':id==='viewInventory'?'inventory':id==='viewRefItemDetail'?curGridItemScope:(id==='viewRef'||id==='viewRefDetail'?'list':'items');}
 function syncTechoTabs(viewId){
-  const key=tabKeyForView(viewId);document.querySelectorAll('.tab-bar button').forEach(btn=>{btn.classList.toggle('active',btn.id==='tab-'+key);btn.setAttribute('aria-current',btn.id==='tab-'+key?'page':'false');});
-  document.getElementById('techoLegacyEditBtn').hidden=key==='inventory'||key==='events';
+  const key=tabKeyForView(viewId),visibleKey=key==='list'||key==='items'?'catalog':key;document.querySelectorAll('.tab-bar button').forEach(btn=>{btn.classList.toggle('active',btn.id==='tab-'+visibleKey);btn.setAttribute('aria-current',btn.id==='tab-'+visibleKey?'page':'false');});
+  document.getElementById('techoLegacyEditBtn').hidden=viewId!=='viewRef'&&viewId!=='viewItems';
 }
 function switchTechoTab(key){
+  if(key==='catalog')key='list';
   rememberTechoTabState();const state=techoTabState[key]||techoTabState.events;
   if(state.view==='viewRefItemDetail'&&state.itemId&&(key==='items'||state.refId)){if(key==='list')curRefId=state.refId;openGridItemDetail(key,state.itemId,{restoreScroll:state.scroll});return;}
   if(key==='list'&&state.view==='viewRefDetail'&&state.refId){openRefDetail(state.refId,{restoreScroll:state.scroll});return;}
@@ -614,7 +623,7 @@ function getProjectCategories(){
   const values=[];[...(db.projectCategories||[]),...db.lists.map(list=>list.shelf)].forEach(value=>{const name=String(value||'').trim();if(name&&name!=='Uncategorized'&&!values.includes(name))values.push(name);});return values;
 }
 function registerProjectCategory(value){const name=String(value||'').trim();if(name&&name!=='Uncategorized'&&!getProjectCategories().includes(name))db.projectCategories.push(name);}
-function renderProjectCategoryOptions(){document.getElementById('refCategoryOptions').innerHTML=getProjectCategories().map(value=>`<option value="${esc(value)}"></option>`).join('');}
+function renderProjectCategoryOptions(){window.TechoTags?.render('inputRefShelf',getProjectCategories().map(value=>({value,label:value})),document.getElementById('inputRefShelf').value);}
 function openCategoryManager(){categoryManagerOriginals=getProjectCategories();categoryDrafts=categoryManagerOriginals.map(name=>({original:name,name}));renderCategoryDrafts();openModal('categoryManagerModal');}
 function renderCategoryDrafts(){
   const list=document.getElementById('categoryManagerList');
@@ -839,7 +848,7 @@ function setRefItemArrangeMode(active,scope){
   refItemArrangeMode=!!active;
   ['items','list'].forEach(key=>{const view=document.getElementById(gridViewId(key));if(view)view.classList.toggle('ref-item-arrange-mode',refItemArrangeMode&&refItemArrangeScope===key);});
   const btn=document.getElementById('refDetailHeaderBtn'),listArranging=refItemArrangeMode&&refItemArrangeScope==='list';
-  if(btn){btn.textContent=listArranging?'Done':'⋯';btn.setAttribute('aria-label',listArranging?'Finish arranging':'Edit list');}
+  if(btn){btn.textContent=listArranging?'Done':'⋯';btn.setAttribute('aria-label',listArranging?'Finish arranging':'Edit series');}
   if(!refItemArrangeMode)cancelRefItemArrangeGesture();
 }
 function handleGridItemClick(scope,itemId){
@@ -969,7 +978,7 @@ function renumberBlankRefItems(r){(r.items||[]).forEach((item,index)=>{if(isBlan
 /* ── List CRUD ── */
 function openAddRef(){
   editRefId=null;refIconTemp='';refIconPosTemp={x:50,y:50};refLabelColor='#C4A24C';
-  document.getElementById('refModalTitle').textContent='New List';
+  document.getElementById('refModalTitle').textContent='New Series';
   document.getElementById('inputRefName').value='';document.getElementById('inputRefShelf').value='';document.getElementById('inputRefNote').value='';document.getElementById('inputRefLabel').value='';
   document.getElementById('refIconInput').value='';
   const preview=document.getElementById('refIconPreview');preview.dataset.uploadToken='reset_'+Date.now();delete preview.dataset.uploading;preview.style.opacity='';preview.removeAttribute('src');preview.style.objectPosition='50% 50%';
@@ -981,7 +990,7 @@ function openEditRef(){
   const r=db.lists.find(x=>x.id===curRefId);if(!r)return;
   rememberRefDetailScroll();
   editRefId=r.id;refIconTemp=r.icon||'';refIconPosTemp={x:clampImagePosition(r.iconPositionX),y:clampImagePosition(r.iconPositionY)};refLabelColor=normalizeRefColor(r.label&&r.label.color);
-  document.getElementById('refModalTitle').textContent='Edit List';
+  document.getElementById('refModalTitle').textContent='Edit Series';
   document.getElementById('inputRefName').value=r.name;document.getElementById('inputRefShelf').value=r.shelf||'';document.getElementById('inputRefNote').value=r.note||'';document.getElementById('inputRefLabel').value=r.label&&r.label.name||'';
   document.getElementById('refIconInput').value='';
   const preview=document.getElementById('refIconPreview'),editor=document.getElementById('refIconEditor');
@@ -1024,11 +1033,11 @@ function moveRefSectionDraft(fromIndex,toIndex){
   if(fromIndex===toIndex||fromIndex<0||toIndex<0||fromIndex>=_refSections.length||toIndex>=_refSections.length)return false;
   const moved=_refSections.splice(fromIndex,1)[0];_refSections.splice(toIndex,0,moved);renderRefSections();return true;
 }
-function refRowOptions(cols){return[2,3,4,5,6].map(n=>`<option value="${n}"${clampCols(cols)===n?' selected':''}>${n} col</option>`).join('');}
+function refRowTags(cols,handler){return '<span class="techo-tags techo-tags-compact" role="group" aria-label="Columns">'+[2,3,4,5,6].map(n=>`<button type="button" class="techo-tag" onclick="${handler}${n})" aria-pressed="${clampCols(cols)===n}">${n}</button>`).join('')+'</span>';}
 function renderRefSections(){
   document.getElementById('refSectionList').innerHTML=_refSections.map((s,i)=>{
     syncRefSectionDraft(s);const rows=Array.isArray(s._rows)?s._rows:[];
-    return`<div class="ref-section-editor"><div class="section-row" data-ref-sec-idx="${i}"><span class="ref-section-drag-handle" aria-label="Long press to reorder">⠿</span><input type="text" value="${esc(s.name||'')}" placeholder="Section" onchange="_refSections[${i}].name=this.value"><span class="ref-section-total">${s.count} items</span><button type="button" class="del-sec" aria-label="Delete section" onclick="removeRefSectionDraft(${i})">×</button></div><div class="ref-row-editor">${rows.map((row,rowIndex)=>`<div class="ref-layout-row"><span>Row ${rowIndex+1}</span><select aria-label="Row ${rowIndex+1} columns" onchange="setRefSectionDraftRowCols(${i},${rowIndex},this.value)">${refRowOptions(row.cols)}</select><button type="button" class="del-sec" aria-label="Delete row ${rowIndex+1}" onclick="removeRefSectionDraftRow(${i},${rowIndex})">×</button></div>`).join('')}</div><button type="button" class="ref-add-row-btn" onclick="addRefSectionDraftRow(${i})">+ Row</button></div>`;
+    return`<div class="ref-section-editor"><div class="section-row" data-ref-sec-idx="${i}"><span class="ref-section-drag-handle" aria-label="Long press to reorder">⠿</span><input type="text" value="${esc(s.name||'')}" placeholder="Section" onchange="_refSections[${i}].name=this.value"><span class="ref-section-total">${s.count} items</span><button type="button" class="del-sec" aria-label="Delete section" onclick="removeRefSectionDraft(${i})">×</button></div><div class="ref-row-editor">${rows.map((row,rowIndex)=>`<div class="ref-layout-row"><span>Row ${rowIndex+1}</span>${refRowTags(row.cols,'setRefSectionDraftRowCols('+i+','+rowIndex+',')}<button type="button" class="del-sec" aria-label="Delete row ${rowIndex+1}" onclick="removeRefSectionDraftRow(${i},${rowIndex})">×</button></div>`).join('')}</div><button type="button" class="ref-add-row-btn" onclick="addRefSectionDraftRow(${i})">+ Row</button></div>`;
   }).join('');
   initRefSectionDrag();
 }
@@ -1100,7 +1109,7 @@ function saveRef(){
 }
 
 function renderQuickRefSectionRows(){
-  document.getElementById('quickRefSectionRows').innerHTML=quickRefSectionRows.map((row,index)=>`<div class="ref-layout-row"><span>Row ${index+1}</span><select aria-label="Row ${index+1} columns" onchange="setQuickRefSectionRowCols(${index},this.value)">${refRowOptions(row.cols)}</select><button type="button" class="del-sec" aria-label="Delete row ${index+1}" onclick="removeQuickRefSectionRow(${index})">×</button></div>`).join('');
+  document.getElementById('quickRefSectionRows').innerHTML=quickRefSectionRows.map((row,index)=>`<div class="ref-layout-row"><span>Row ${index+1}</span>${refRowTags(row.cols,'setQuickRefSectionRowCols('+index+',')}<button type="button" class="del-sec" aria-label="Delete row ${index+1}" onclick="removeQuickRefSectionRow(${index})">×</button></div>`).join('');
 }
 function addQuickRefSectionRow(){quickRefSectionRows.push(makeSectionRowDraft(3));renderQuickRefSectionRows();}
 function setQuickRefSectionRowCols(index,value){const row=quickRefSectionRows[index];if(!row)return;resizeSectionRowDraft(row,value);renderQuickRefSectionRows();}
@@ -1159,9 +1168,12 @@ function openEditGridItem(scope,itemId){
   document.getElementById('refItemDeleteBtn').style.display='';prepareGridItemSectionSelect(scope,getRefItemSectionIndex(project,index));openModal('refItemModal');
 }
 function prepareGridItemSectionSelect(scope,selectedIndex){
-  const project=getGridProject(scope),field=document.getElementById('refItemSectionField'),select=document.getElementById('inputRefItemSection');
-  if(project&&project.sections&&project.sections.length){select.innerHTML=`<option value="-1"${selectedIndex<0?' selected':''}>No section</option>`+project.sections.map((sec,index)=>`<option value="${index}"${index===selectedIndex?' selected':''}>${esc(sec.name||('Section '+(index+1)))}</option>`).join('');select.value=String(selectedIndex>=0?selectedIndex:-1);field.style.display='block';}
-  else{select.innerHTML='';field.style.display='none';}
+  const project=getGridProject(scope),field=document.getElementById('refItemSectionField'),input=document.getElementById('inputRefItemSection');
+  if(project&&project.sections&&project.sections.length){
+    const value=String(selectedIndex>=0?selectedIndex:-1);input.value=value;
+    window.TechoTags?.render('inputRefItemSection',[{value:'-1',label:'No section'},...project.sections.map((sec,index)=>({value:String(index),label:sec.name||('Section '+(index+1))}))],value);
+    field.style.display='block';
+  }else{input.value='-1';document.getElementById('inputRefItemSectionTags').innerHTML='';field.style.display='none';}
 }
 function saveGridItem(){
   if(!imageReady('refItemImgPreview'))return;
@@ -1301,7 +1313,7 @@ function initializeTecho(){
   load();
   const params=new URLSearchParams(window.location.search);
   const tab=params.has('inventoryItem')?'inventory':params.get('tab');
-  const first=tab==='inventory'?'viewInventory':tab==='items'?'viewItems':tab==='list'?'viewRef':'viewEvents';
+  const first=tab==='inventory'?'viewInventory':tab==='items'?'viewItems':(tab==='list'||tab==='catalog')?'viewRef':'viewEvents';
   showView(first);
   window.TechoInventoryPage?.mount();
   if(first==='viewItems')renderItems();

@@ -1,0 +1,33 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const read=name=>fs.readFileSync(path.join(__dirname,'..',name),'utf8');
+test('Techo uses the existing series catalog, then the physical library',()=>{
+  const html=read('techo.html'),inventory=read('techo-inventory.js'),event=read('stationery-events.js');
+  assert.deepEqual([...html.matchAll(/id="tab-([^"]+)"[^>]*>([^<]+)<\/button>/g)].map(match=>match[2]),['EVENTS','CATALOG','INVENTORY']);
+  assert.match(html,/if\(key==='catalog'\)key='list'/);
+  assert.match(html,/tab==='items'\?'viewItems'/,'original Item grid remains available through its explicit legacy route');
+  assert.match(html,/const DB_KEY='techo_archive_db'/,'series data keeps the existing key');
+  assert.match(inventory,/M\.KINDS\.map\(kind=>shelf\(kind,categoriesFor\(kind\)/,'the root is the stationery category directory, not an item dashboard');
+  assert.match(inventory,/shelf\('groups',state\.groups\.map\(groupRow\)/);
+  assert.doesNotMatch(inventory,/class="iv-stats"|class="iv-filters"|<select\b|<datalist\b/);
+  assert.doesNotMatch(event,/<input type="search"|seLogSearch|seCartSearch|<select\b|<datalist\b/);
+  assert.doesNotMatch(html,/<select\b|<datalist\b/);
+  assert.match(read('app-back.js'),/view\.id === 'viewInventory'.*TechoInventoryPage\?\.back/);
+});
+test('shared tag selections preserve exact custom text and dispatch the original field change',()=>{
+  const subscribers=new Map(),events=[];
+  const input={value:'',dispatchEvent(event){events.push(event.type);}};
+  const group={innerHTML:'',contains:b=>buttons.includes(b),querySelectorAll:()=>buttons};
+  const buttons=[{dataset:{techoTagFor:'category',techoTagValue:'本子 & "限定"'},setAttribute(k,v){this[k]=v;},closest(){return this;}},{dataset:{techoTagFor:'category',techoTagValue:'其他'},setAttribute(k,v){this[k]=v;},closest(){return this;}}];
+  const window={},document={getElementById:id=>id==='category'?input:id==='categoryTags'?group:null,addEventListener:(type,cb)=>subscribers.set(type,cb)};
+  vm.runInNewContext(read('techo-tags.js'),{window,document,Event});
+  window.TechoTags.render('category',[{value:buttons[0].dataset.techoTagValue,label:'本子 & "限定"'},{value:'其他',label:'其他'}],'其他');
+  assert.equal(input.value,'其他');
+  assert.match(group.innerHTML,/本子 &amp; &quot;限定&quot;/);
+  subscribers.get('click')({target:buttons[0]});
+  assert.equal(input.value,'本子 & "限定"');
+  assert.equal(buttons[0]['aria-pressed'],'true');
+  assert.equal(buttons[1]['aria-pressed'],'false');
+  assert.deepEqual(events,['change']);
+});

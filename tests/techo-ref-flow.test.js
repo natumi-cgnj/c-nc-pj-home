@@ -39,7 +39,7 @@ const document = {
   getElementById(id) { if (!elements.has(id)) elements.set(id, element(id)); return elements.get(id); },
   querySelectorAll(selector) {
     if (selector === '.view') return ['viewEvents','viewInventory','viewItems','viewRef','viewRefDetail','viewRefItemDetail'].map(id => this.getElementById(id));
-    if (selector === '.tab-bar button') return ['tab-events','tab-inventory','tab-items'].map(id => this.getElementById(id));
+    if (selector === '.tab-bar button') return ['tab-events','tab-catalog','tab-inventory'].map(id => this.getElementById(id));
     return [];
   },
   elementFromPoint() { return null; },
@@ -215,20 +215,20 @@ assert.equal(state.sections[0].count, 0, 'moving an Item out of a section repair
 document.getElementById('viewItems').classList.add('active');
 api.switchTechoTab('list');
 assert.equal(document.getElementById('viewRefDetail').classList.contains('active'), true, 'the List tab restores its open detail');
-assert.ok(!document.querySelectorAll('.tab-bar button').some(btn=>btn.classList.contains('active')), 'legacy List remains readable without a visible tab');
+assert.equal(document.getElementById('tab-catalog').classList.contains('active'),true,'the series list is now the Catalog tab');
 
-assert.match(html, /class="tab-bar"[\s\S]*?>EVENTS<\/button>[\s\S]*?>INVENTORY<\/button>[\s\S]*?>ITEM<\/button>/, 'Events is the first Techo tab');
+assert.match(html, /class="tab-bar"[\s\S]*?>EVENTS<\/button>[\s\S]*?>CATALOG<\/button>[\s\S]*?>INVENTORY<\/button>/, 'Events is the first Techo tab');
 assert.doesNotMatch(html, /id="tab-list"|>LIST<\/button>/);
-assert.match(html, /tab==='list'\?'viewRef'/, 'old Lists can still be opened explicitly');
+assert.match(html, /\(tab==='list'\|\|tab==='catalog'\)\?'viewRef'/, 'old Lists can still be opened explicitly');
 api.switchTechoTab('events');
 assert.equal(document.getElementById('viewEvents').classList.contains('active'),true);
 assert.equal(document.getElementById('tab-events').classList.contains('active'),true);
 api.switchTechoTab('inventory');
 assert.equal(document.getElementById('viewInventory').classList.contains('active'), true);
 assert.equal(document.getElementById('tab-inventory').classList.contains('active'), true);
-api.switchTechoTab('list');
-assert.equal(document.getElementById('viewRefDetail').classList.contains('active'), true, 'List restores its detail after visiting Inventory');
-assert.doesNotMatch(html, />REF<\/button>|id="tab-ref"|id="tab-catalog"/, 'the Ref and old List tabs are gone');
+api.switchTechoTab('catalog');
+assert.equal(document.getElementById('viewRefDetail').classList.contains('active'), true, 'Catalog restores its series detail after visiting Inventory');
+assert.doesNotMatch(html, />REF<\/button>|id="tab-ref"|id="tab-items"|id="tab-list"/, 'only the new series tab is visible');
 assert.doesNotMatch(html, /id="viewCatalog"|id="catalogModal"|id="catRecordModal"/, 'the old List screens and acquisition modal are gone');
 assert.doesNotMatch(html, /id="refItemModeSelect"|id="refItemListTargetField"/, 'the Ref-to-List mode and target controls are gone');
 assert.doesNotMatch(html, /id="itemModal"|id="sectionModal"|id="actionModal"/, 'the old Item assignment and disposition dialogs are gone');
