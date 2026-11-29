@@ -1,54 +1,41 @@
-/* The Inventory is a shelf of categories, in the same typographic language as
-   the existing Techo series list and the quiet Ledger/Event record pages. */
-#viewInventory{--iv-accent:#9b7d41;--iv-ink:#625e5a;--iv-muted:#aaa59e;background:#fff;color:var(--iv-ink);min-height:calc(100dvh - 110px)}
-#viewInventory [hidden]{display:none!important}
-#viewInventory button,#viewInventory input,#viewInventory textarea{font-family:inherit}
-#viewInventory button:focus-visible{outline:1px solid #b29b72;outline-offset:2px}
-.iv-shell{width:100%;max-width:1120px;margin:0 auto;padding:12px clamp(16px,4vw,32px) 26px}
-.iv-shelf+.iv-shelf{margin-top:22px}
-.iv-shelf-heading{display:flex;align-items:center;gap:13px;min-height:42px;border-bottom:1px solid rgba(176,138,90,.28)}
-.iv-shelf-toggle{display:flex;align-items:center;gap:9px;flex:1;min-width:0;padding:9px 0;border:0;background:none;cursor:pointer;color:#999;font-size:11px;font-weight:500;letter-spacing:.4px;white-space:nowrap}
-.iv-shelf-line{height:1px;background:#efede9;flex:1}
-.iv-shelf-arrow{font-size:9px;color:#bdb7af}
-.iv-text-action{border:0;border-radius:0;background:none;color:var(--iv-accent);font-size:12px;font-weight:500;padding:10px 0;white-space:nowrap;cursor:pointer}
+/* STOCK and SYSTEM use the same white, ruled, inline-expanding layout as EVENT. */
+#viewInventory,#viewSystem,#ivDialogRoot{--iv-accent:#9b7d41;--iv-ink:#625e5a;--iv-muted:#aaa59e;--se-accent:#9b7d41;--se-ink:#66625e;--se-copy:#625e5a;--se-muted:#8e8a84;--se-faint:#aaa59e;--se-line:#efede9;--se-section-rule:rgba(176,138,90,.28);--se-image:#f6f6f6;--se-action:#4e4a44}
+#viewInventory,#viewSystem{background:#fff;color:var(--iv-ink);min-height:calc(100dvh - 110px)}
+#viewInventory [hidden],#viewSystem [hidden],#ivDialogRoot [hidden]{display:none!important}
+#viewInventory button,#viewSystem button,#ivDialogRoot button,#ivDialogRoot input,#ivDialogRoot textarea{font-family:inherit}
+#viewInventory button,#viewSystem button,#ivDialogRoot button{cursor:pointer}
+#viewInventory button:focus-visible,#viewSystem button:focus-visible,#ivDialogRoot button:focus-visible{outline:1px solid #b29b72;outline-offset:2px}
+.iv-text-action{border:0;border-radius:0;background:none;color:var(--iv-accent);font-size:12px;font-weight:400;padding:10px 0;white-space:nowrap;cursor:pointer}
 .iv-text-action.muted{color:#aaa}
 .iv-text-action:hover{color:#806632}
-.iv-library-row.catalog-row{width:100%;min-width:0;gap:13px;border:0;border-bottom:1px solid #f1efec;border-radius:0;padding:12px 0;background:#fff;text-align:left;color:inherit;cursor:pointer}
-.iv-library-row:hover{background:#fdfcfb}
-.iv-library-row .catalog-body{display:flex;flex-direction:column;gap:3px}
-.iv-library-row .catalog-name{font-size:14px;font-weight:500;color:#625e5a;overflow-wrap:anywhere}
-.iv-library-row .catalog-meta{color:#aaa59e;font-size:11px;line-height:1.4;letter-spacing:.15px}
-.iv-row-arrow{flex:0 0 auto;color:#c1bbb2;font-size:18px;margin-left:8px}
-.iv-empty{font-size:11px;color:#b8b3ab;text-align:center;line-height:1.6;padding:20px 8px}
-.iv-detail-header{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;min-height:42px;border-bottom:1px solid #efede9;padding:3px 0 8px}
-.iv-back{justify-self:start;border:0;background:none;padding:8px 0;font-size:12px;color:var(--iv-accent);cursor:pointer;white-space:nowrap}
-.iv-detail-header h2{font-size:15px;font-weight:500;text-align:center;line-height:1.4;overflow-wrap:anywhere;color:#625e5a}
-.iv-detail-actions{justify-self:end;display:flex;align-items:center;justify-content:flex-end;gap:14px;min-width:0}
-.iv-category-caption{display:flex;align-items:center;justify-content:space-between;font-size:11px;letter-spacing:.15px;color:#aaa59e;padding:15px 0 6px}
-.iv-detail-filters{padding:1px 0 8px;margin-bottom:13px;border-bottom:1px solid #f0eeeb}
-.iv-section-rule{display:flex;align-items:center;gap:10px;font-size:11px;color:#999;margin:18px 0 10px}
-.iv-section-rule i{flex:1;height:1px;background:#efede9}
-/* Small square photographs and restrained gold illumination, like Techo Item. */
-.iv-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 11px;align-items:start;padding:6px 0 16px}
-.iv-slot{min-width:0;display:flex;flex-direction:column;align-items:stretch;gap:5px}
-.iv-tile{display:flex;flex-direction:column;align-items:center;gap:5px;width:100%;min-width:0;cursor:pointer;border:0;background:none;color:inherit;padding:0;text-align:center}
-.iv-tile-image{position:relative;width:100%;aspect-ratio:1;border:1.5px solid #e8e8e8;border-radius:10px;background:#f8f8f8;overflow:hidden;transition:border-color .2s,background .2s}
+.iv-subnav>.iv-text-action{flex:0 0 auto;letter-spacing:.3px}
+.iv-system-heading{font-size:10px;color:var(--se-accent);letter-spacing:.9px;line-height:1.4;padding:13px 0 12px}
+.iv-category-head{display:flex;align-items:center;gap:12px}
+.iv-category-row{display:flex;align-items:center;flex:1;min-width:0;gap:15px;padding:14px 0;background:#fff;border:0;text-align:left;color:inherit}
+.iv-category-row:hover,.iv-system-card:hover{background:#fdfcfb}
+.iv-category-row strong{min-width:0;overflow-wrap:anywhere}
+.iv-category-cover{display:block;width:60px;flex:0 0 60px;aspect-ratio:1;border:1px solid #f0f0f0;border-radius:4px;overflow:hidden}
+.iv-system-cover{display:block;width:94px;flex:0 0 94px;aspect-ratio:3/4;border:1px solid #f0f0f0;border-radius:4px;overflow:hidden}
 .iv-media{display:grid;place-items:center;width:100%;height:100%;min-width:0;overflow:hidden;background:#f6f6f6}
-.iv-media img{width:100%;height:100%;object-fit:contain;display:block;background:#fff;padding:4px;transition:filter .2s}
-.iv-media-small{width:44px;height:44px;flex:0 0 44px;border-radius:7px;aspect-ratio:1}
+.iv-media img{width:100%;height:100%;object-fit:contain;display:block;background:#fff;padding:4px}
+.iv-media-small{width:44px;height:44px;flex:0 0 44px;border-radius:4px;aspect-ratio:1}
 .iv-media-small img{padding:2px}
-.iv-monogram{font-size:26px;font-weight:400;color:#bfbab2}
+.iv-monogram{font-size:24px;font-weight:400;color:#bfbab2}
 .iv-media-small .iv-monogram{font-size:15px;color:#b8b4ae}
-.iv-slot.is-unlit .iv-tile-image img{filter:grayscale(100%) brightness(.92)}
-.iv-slot.is-using .iv-tile-image,.iv-slot.is-finished .iv-tile-image{border-color:#e8b96a;background:#fffdf7}
-.iv-slot.is-using .iv-tile-image .iv-media,.iv-slot.is-finished .iv-tile-image .iv-media{background:#fffdf7}
-.iv-slot.is-using .iv-monogram,.iv-slot.is-finished .iv-monogram{color:#ba9859}
-.iv-tile-name{font-size:12px;line-height:1.5;color:#625e5a;max-width:100%;overflow-wrap:anywhere}
-.iv-tile-subtitle{font-size:10px;line-height:1.35;color:#aaa59e;max-width:100%;overflow-wrap:anywhere}
-.iv-tile-tags{display:flex;justify-content:center;align-items:center;gap:4px;flex-wrap:wrap;min-height:22px}
-.iv-tile-tags .iv-state-tag{font-size:10px;min-height:25px;padding:3px 7px;border-radius:4px;background:#fff;border-color:#ece9e5;color:#a39d94}
-.iv-tile-tags .iv-state-tag[aria-pressed=true]{color:#a58349;border-color:#e6cb9e;background:#fffaf0}
-.iv-tile:hover .iv-tile-name{color:#9b7d41}
+.iv-expanded-list{min-width:0;padding:0 0 12px;border-top:1px solid var(--se-line)}
+.iv-system-entry .se-event-expanded{padding-bottom:16px}
+.iv-system-entry .se-expanded-tools+.se-section{margin-top:0}
+.iv-system-section{margin-top:18px}
+.se-btn.iv-plus{display:grid;place-items:center end;min-width:44px;min-height:44px;padding:0;color:#ad9a7c;font-size:15px;font-weight:400;line-height:1;touch-action:manipulation}
+.se-btn.iv-plus:hover,.se-btn.iv-plus:focus-visible{color:var(--se-accent)}
+.iv-row-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:5px;flex:0 0 auto;max-width:42%}
+.iv-row-actions .iv-state-tag{font-size:10px;min-height:28px;padding:4px 8px;border-radius:4px;background:#fff;border-color:#ece9e5;color:#a39d94;white-space:nowrap}
+.iv-row-actions .iv-state-tag[aria-pressed=true]{color:#a58349;border-color:#e6cb9e;background:#fffaf0}
+.iv-item-row.is-using .iv-media,.iv-item-row.is-finished .iv-media{outline:1px solid #e8c98f;outline-offset:-1px}
+#viewInventory [data-iv-sort-handle],#viewSystem [data-iv-sort-handle]{touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.iv-sorting [data-iv-sort-handle]{cursor:grabbing!important}
+.iv-sort-dragging{background:#fcf8ef;outline:1px solid rgba(176,138,90,.45);outline-offset:-1px}
+.iv-sort-dragging>.se-event-card,.iv-sort-dragging>.iv-category-head .iv-category-row{background:#fcf8ef}
 /* The original Techo/LEDGER modal proportions and small selectable tags. */
 .iv-dialog{border:0;border-radius:16px;margin:auto;width:min(calc(100vw - 40px),480px);max-width:none;max-height:85dvh;overflow-y:auto;overscroll-behavior:contain;background:#fff;color:#333;padding:0}
 .iv-dialog::backdrop{background:rgba(0,0,0,.3)}
@@ -86,7 +73,15 @@
 .iv-picker-check{font-size:13px;color:#c5b89f}
 .iv-picker-item.selected .iv-picker-check{color:#a58349}
 .iv-status-dialog{width:min(calc(100vw - 40px),360px)}
-@media(min-width:700px){.iv-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:22px 16px}.iv-shell{padding-top:22px}.iv-library-row.catalog-row{padding-block:14px}}
-@media(min-width:1000px){.iv-grid{grid-template-columns:repeat(6,minmax(0,1fr));gap:24px 17px}.iv-shelf+.iv-shelf{margin-top:26px}}
-@media(max-width:599px){.iv-dialog{margin:auto auto 0;width:100%;max-height:91dvh;border-radius:16px 16px 0 0}.iv-form{padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}.iv-form input:not([type=file]):not([type=hidden]),.iv-form textarea{font-size:16px}.iv-detail-header{gap:5px}.iv-detail-actions{gap:9px}.iv-detail-actions .iv-text-action{font-size:11px}.iv-tile-tags .iv-state-tag{min-height:28px}.iv-status-dialog{width:100%}}
-@media(max-width:359px){.iv-shell{padding-inline:12px}.iv-grid{gap:15px 8px}.iv-tile-name{font-size:11px}.iv-detail-header h2{font-size:13px}.iv-detail-actions{gap:6px}}
+
+@media(min-width:900px){.iv-system-cover{width:100px;flex-basis:100px}.iv-category-row{padding-block:17px}}
+@media(max-width:599px){
+  .iv-category-cover{width:50px;flex-basis:50px}.iv-category-row{gap:11px}
+  .iv-system-cover{width:82px;flex-basis:82px}.iv-media-small{width:40px;height:40px;flex-basis:40px}
+  .iv-row-actions{gap:4px;max-width:44%}.iv-row-actions .iv-state-tag{padding-inline:5px;min-height:30px}
+  .iv-dialog{margin:auto auto 0;width:100%;max-height:91dvh;border-radius:16px 16px 0 0}
+  .iv-form{padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}
+  .iv-form input:not([type=file]):not([type=hidden]),.iv-form textarea{font-size:16px}
+  .iv-status-dialog{width:100%}
+}
+@media(max-width:359px){.iv-system-cover{width:74px;flex-basis:74px}.iv-row-actions{max-width:45%}}

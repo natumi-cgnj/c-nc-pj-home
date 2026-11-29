@@ -8,7 +8,7 @@ const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].
 let source = scripts.at(-1);
 source = source.replace(/initializeTecho\(\);\s*$/, '');
 source += `\n;globalThis.__testApi={
-  getDb:()=>db,setDb:value=>{db=value;},load,save,normalizeTechoData,clampCols,
+  getDb:()=>db,setDb:value=>{db=value;},load,save,normalizeTechoData,clampCols,initializeTecho,
   renderItems,renderRefList,openRefDetail,openRefItemDetail,openGridItemDetail,handleRefItemClick,handleGridItemClick,toggleListItemCheck,toggleGridItemCheck,reorderRefProjects,
   openEditRef,saveRef,pickRefColor,openEditRefItemById,saveRefItem,openAddGridItem,openEditGridItem,saveGridItem,
   setRefSectionDraftCount,moveRefSectionDraft,moveRefItem,moveGridItem,
@@ -38,8 +38,8 @@ const document = {
   addEventListener() {}, removeEventListener() {},
   getElementById(id) { if (!elements.has(id)) elements.set(id, element(id)); return elements.get(id); },
   querySelectorAll(selector) {
-    if (selector === '.view') return ['viewEvents','viewInventory','viewItems','viewRef','viewRefDetail','viewRefItemDetail'].map(id => this.getElementById(id));
-    if (selector === '.tab-bar button') return ['tab-events','tab-catalog','tab-inventory'].map(id => this.getElementById(id));
+    if (selector === '.view') return ['viewEvents','viewInventory','viewSystem','viewItems','viewRef','viewRefDetail','viewRefItemDetail'].map(id => this.getElementById(id));
+    if (selector === '.tab-bar button') return ['tab-events','tab-stock','tab-system'].map(id => this.getElementById(id));
     return [];
   },
   elementFromPoint() { return null; },
@@ -54,6 +54,8 @@ const document = {
 const storage = new Map();
 const windowState = {
   scrollY: 0, innerHeight: 900, confirm: () => true,
+  location:{href:'https://example.test/techo.html',search:'',pathname:'/techo.html',hash:''},
+  history:{state:null,replaceState(state,title,href){const url=new URL(href,'https://example.test');windowState.location={href:'https://example.test'+url.pathname+url.search+url.hash,search:url.search,pathname:url.pathname,hash:url.hash};}},
   scrollTo(x, y) { this.scrollY = Number(y) || 0; },
   scrollBy(x, y) { this.scrollY = Math.max(0, this.scrollY + (Number(y) || 0)); }
 };
@@ -62,7 +64,7 @@ const sandbox = {
   localStorage: {getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, String(value))},
   window: windowState,
   requestAnimationFrame: callback => callback(),
-  console, setTimeout, clearTimeout, Date, Math, JSON, Number, String, Array, Object, Map, Set, URL, Blob
+  console, setTimeout, clearTimeout, Date, Math, JSON, Number, String, Array, Object, Map, Set, URL, URLSearchParams, Blob
 };
 vm.createContext(sandbox);
 vm.runInContext(source, sandbox, {filename: 'techo-inline.js'});
@@ -215,9 +217,9 @@ assert.equal(state.sections[0].count, 0, 'moving an Item out of a section repair
 document.getElementById('viewItems').classList.add('active');
 api.switchTechoTab('list');
 assert.equal(document.getElementById('viewRefDetail').classList.contains('active'), true, 'the List tab restores its open detail');
-assert.equal(document.getElementById('tab-catalog').classList.contains('active'),true,'the series list is now the Catalog tab');
+assert.equal(document.getElementById('tab-stock').classList.contains('active'),false,'the hidden legacy archive is not STOCK');
 
-assert.match(html, /class="tab-bar"[\s\S]*?>EVENTS<\/button>[\s\S]*?>CATALOG<\/button>[\s\S]*?>INVENTORY<\/button>/, 'Events is the first Techo tab');
+assert.match(html, /class="tab-bar"[\s\S]*?>EVENT<\/button>[\s\S]*?>STOCK<\/button>[\s\S]*?>SYSTEM<\/button>/, 'the three Techo working pages are in acquisition-to-use order');
 assert.doesNotMatch(html, /id="tab-list"|>LIST<\/button>/);
 assert.match(html, /\(tab==='list'\|\|tab==='catalog'\)\?'viewRef'/, 'old Lists can still be opened explicitly');
 api.switchTechoTab('events');
@@ -225,10 +227,13 @@ assert.equal(document.getElementById('viewEvents').classList.contains('active'),
 assert.equal(document.getElementById('tab-events').classList.contains('active'),true);
 api.switchTechoTab('inventory');
 assert.equal(document.getElementById('viewInventory').classList.contains('active'), true);
-assert.equal(document.getElementById('tab-inventory').classList.contains('active'), true);
+assert.equal(document.getElementById('tab-stock').classList.contains('active'), true);
+api.switchTechoTab('system');
+assert.equal(document.getElementById('viewSystem').classList.contains('active'),true);
+assert.equal(document.getElementById('tab-system').classList.contains('active'),true);
 api.switchTechoTab('catalog');
 assert.equal(document.getElementById('viewRefDetail').classList.contains('active'), true, 'Catalog restores its series detail after visiting Inventory');
-assert.doesNotMatch(html, />REF<\/button>|id="tab-ref"|id="tab-items"|id="tab-list"/, 'only the new series tab is visible');
+assert.doesNotMatch(html, />REF<\/button>|id="tab-ref"|id="tab-items"|id="tab-list"|id="tab-catalog"/, 'the old series archive is only reachable explicitly');
 assert.doesNotMatch(html, /id="viewCatalog"|id="catalogModal"|id="catRecordModal"/, 'the old List screens and acquisition modal are gone');
 assert.doesNotMatch(html, /id="refItemModeSelect"|id="refItemListTargetField"/, 'the Ref-to-List mode and target controls are gone');
 assert.doesNotMatch(html, /id="itemModal"|id="sectionModal"|id="actionModal"/, 'the old Item assignment and disposition dialogs are gone');
@@ -261,3 +266,32 @@ api.saveRef();
 assert.deepEqual(JSON.parse(JSON.stringify(state.lists.find(list => list.id === 'mixed-list').sections[0].rows)), [{cols: 5, count: 5}, {cols: 6, count: 6}, {cols: 4, count: 4}], 'the full List editor preserves mixed row layouts');
 
 console.log('techo simplified list flow: ok');
+
+windowState.location={href:'https://example.test/techo.html',pathname:'/techo.html',search:'',hash:''};
+api.initializeTecho();
+assert.equal(document.getElementById('viewSystem').classList.contains('active'),true,'a fresh entrance defaults to SYSTEM');
+api.switchTechoTab('stock');
+assert.match(windowState.location.search,/tab=stock/);
+api.initializeTecho();
+assert.equal(document.getElementById('viewInventory').classList.contains('active'),true,'refresh preserves STOCK');
+api.switchTechoTab('events');
+assert.match(windowState.location.search,/tab=events/);
+api.initializeTecho();
+assert.equal(document.getElementById('viewEvents').classList.contains('active'),true,'refresh preserves EVENT');
+api.switchTechoTab('system');
+assert.equal(windowState.location.search,'?tab=system');
+api.initializeTecho();
+assert.equal(document.getElementById('viewSystem').classList.contains('active'),true,'refresh preserves SYSTEM');
+assert.equal(document.getElementById('tab-system').classList.contains('active'),true,'the restored tab remains highlighted');
+windowState.location={href:'https://example.test/techo.html?inventoryItem=pending&source=shared#notes',pathname:'/techo.html',search:'?inventoryItem=pending&source=shared',hash:'#notes'};
+api.initializeTecho();
+assert.equal(document.getElementById('viewInventory').classList.contains('active'),true,'an incoming inventory-item link initially opens STOCK');
+api.switchTechoTab('system');
+assert.equal(new URLSearchParams(windowState.location.search).has('inventoryItem'),false,'an explicit tab change cancels the one-time inventory link');
+assert.equal(new URLSearchParams(windowState.location.search).get('source'),'shared','other query parameters are retained');
+assert.equal(windowState.location.hash,'#notes');
+api.initializeTecho();
+assert.equal(document.getElementById('viewSystem').classList.contains('active'),true,'refresh honors the selected tab instead of the expired inventory link');
+windowState.location={href:'https://example.test/techo.html?tab=catalog',pathname:'/techo.html',search:'?tab=catalog',hash:''};
+api.initializeTecho();
+assert.equal(document.getElementById('viewRef').classList.contains('active'),true,'explicit old catalog links still work');

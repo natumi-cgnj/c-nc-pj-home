@@ -137,6 +137,47 @@
   }
   const members = (state, groupId) => state.items.filter(item => item.groupId === groupId);
   const categories = state => [...new Set(state.items.map(item => item.category).filter(Boolean))].sort((a,b) => a.localeCompare(b));
+  // The two working pages are views of the same physical records, not separate archives.
+  const placement=item=>item.groupId||isUsing(item)||isFinished(item)?'system':'stock';
+  const stockItems=state=>state.items.filter(item=>placement(item)==='stock');
+  const activeItems=state=>state.items.filter(item=>!item.groupId&&isUsing(item));
+  const completedItems=state=>state.items.filter(item=>!item.groupId&&isFinished(item));
+  function stockCategories(state,kind){
+    const groups=new Map();
+    for(const item of stockItems(state)){
+      if(item.kind!==kind)continue;
+      const category=item.category||'';
+      if(!groups.has(category))groups.set(category,{key:'category:'+category,category,items:[]});
+      groups.get(category).items.push(item);
+    }
+    return [...groups.values()];
+  }
+  function sortEntries(state,spec){
+    const records=items=>items.map(item=>({key:item.id,items:[item]}));
+    if(spec.scope==='stock-categories')return stockCategories(state,spec.kind);
+    if(spec.scope==='stock-items')return records(stockItems(state).filter(item=>item.kind===spec.kind&&(item.category||'')===spec.category));
+    if(spec.scope==='systems')return state.groups.map(group=>({key:group.id,group}));
+    if(spec.scope==='members'){
+      const group=groupById(state,spec.groupId);if(!group)throw new Error('stale');
+      return records(members(state,group.id).filter(item=>item.id!==group.primaryId));
+    }
+    if(spec.scope==='using')return records(activeItems(state));
+    if(spec.scope==='finished')return records(completedItems(state));
+    throw new Error('stale');
+  }
+  const sortKeys=(state,spec)=>sortEntries(state,spec).map(entry=>entry.key);
+  function reorder(state,spec,order,expected){
+    const next=copy(state),entries=sortEntries(next,spec),keys=entries.map(entry=>entry.key);
+    if(!Array.isArray(order)||order.length!==keys.length||new Set(order).size!==keys.length||
+       order.some(key=>!keys.includes(key))||(expected&&JSON.stringify(expected)!==JSON.stringify(keys)))throw new Error('stale');
+    const lookup=new Map(entries.map(entry=>[entry.key,entry]));
+    if(spec.scope==='systems')next.groups=order.map(key=>lookup.get(key).group);
+    else{
+      const ordered=order.flatMap(key=>lookup.get(key).items),ids=new Set(ordered.map(item=>item.id));let i=0;
+      next.items=next.items.map(item=>ids.has(item.id)?ordered[i++]:item);
+    }
+    return next;
+  }
   function stats(state) {
     const result = {total: state.items.length, consumables: 0, durables: 0, undecided: 0, unfinished: 0, low: 0, finished: 0, using: 0, groups: state.groups.length};
     for (const item of state.items) {
@@ -176,5 +217,5 @@
     const term = text(query).toLocaleLowerCase();
     return state.groups.filter(group => !term || searchable([group.name, ...members(state, group.id).flatMap(item => [item.name, item.category, item.note])]).includes(term));
   }
-  return Object.freeze({KEY, KINDS, LEVELS, empty, normalize, read, makeId, itemById, groupById, isFinished, isUsing, light, levelBars, createItem, updateItem, setRemaining, setUsing, removeItem, saveGroup, removeGroup, members, categories, stats, filterItems, filterGroups});
+  return Object.freeze({KEY, KINDS, LEVELS, empty, normalize, read, makeId, itemById, groupById, isFinished, isUsing, light, levelBars, createItem, updateItem, setRemaining, setUsing, removeItem, saveGroup, removeGroup, members, categories, placement, stockItems, activeItems, completedItems, stockCategories, sortKeys, reorder, stats, filterItems, filterGroups});
 });

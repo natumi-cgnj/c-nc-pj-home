@@ -1,4 +1,4 @@
-/* Inventory UI for the first Techo tab. Uses the existing CloudSync and image uploader. */
+/* STOCK and SYSTEM are two views of one physical inventory. */
 (function (global) {
   'use strict';
   const M = global.TechoInventoryModel;
@@ -10,8 +10,8 @@
     durable: ['持有', '保有', 'Keep'],
     undecided: ['未定', '未定', 'Undecided'],
     groups: ['组合', 'セット', 'Sets'],
-    addItem: ['+ 物品', '+ アイテム', '+ Item'],
-    addGroup: ['+ 组合', '+ セット', '+ Set'],
+    addItem: ['+ Item', '+ Item', '+ Item'],
+    addGroup: ['+ System', '+ System', '+ System'],
     using: ['在用', '使用中', 'In use'],
     idle: ['闲置', '保管中', 'Stored'],
     unfinished: ['待消耗', '使い切り待ち', 'To use up'],
@@ -35,12 +35,12 @@
     removeImage: ['移除照片', '写真を削除', 'Remove photo'],
     group: ['所属组合', '所属セット', 'Current set'],
     noneGroup: ['不属于组合', 'セットなし', 'No set'],
-    edit: ['编辑', '編集', 'Edit'],
+    edit: ['Edit', 'Edit', 'Edit'],
     newItem: ['新增物品', 'アイテムを追加', 'New item'],
     editItem: ['编辑物品', 'アイテムを編集', 'Edit item'],
     deleteItem: ['删除记录', '記録を削除', 'Delete record'],
-    newGroup: ['新建组合', 'セットを作成', 'New set'],
-    editGroup: ['编辑组合', 'セットを編集', 'Edit set'],
+    newGroup: ['新建体系', 'システムを作成', 'New system'],
+    editGroup: ['编辑体系', 'システムを編集', 'Edit system'],
     deleteGroup: ['解除组合', 'セットを解除', 'Dissolve set'],
     groupName: ['组合名称', 'セット名', 'Set name'],
     primary: ['主物品', 'メインアイテム', 'Main item'],
@@ -96,7 +96,8 @@
     shortLow:['少量','残り僅か','Low'],shortFinished:['用完','使い切り','Used up'],
     setPrimary:['设为主物品','メインにする','Make primary'],
     emptyCategory:['暂无记录','記録がありません','No records yet'],
-    chooseMembers:['选择物品','アイテムを選択','Choose items']
+    chooseMembers:['选择物品','アイテムを選択','Choose items'],
+    systemHeading:['SYSTEM','SYSTEM','SYSTEM'], activeHeading:['IN USE','IN USE','IN USE'], completedHeading:['USED UP','USED UP','USED UP'], primaryHeading:['PRIMARY','PRIMARY','PRIMARY'], membersHeading:['MEMBERS','MEMBERS','MEMBERS'], syncing:['同步中…','同期中…','Syncing…']
   };
   Object.assign(labels,extraLabels);
   const levelKeys={new:'shortNew',light:'shortLight',half:'shortHalf',low:'shortLow',finished:'shortFinished'};
@@ -104,9 +105,15 @@
   const renderTags=(field,choices,value)=>global.TechoTags.render(field,choices,value);
   const shortLevel=level=>t(levelKeys[level]||level);
   const dataValue=value=>esc(value??'');
-  let root, state=M.empty(), unreadable=false, section=null, status='all', sectionScroll=0, linkedFromEvents=false;
+  const STOCK_KIND_KEY='techo_stock_kind_v1';
+  function rememberedStockKind(){try{const kind=global.sessionStorage?.getItem(STOCK_KIND_KEY);if(M.KINDS.includes(kind))return kind;}catch{}return 'consumable';}
+  let root,stockRoot,systemRoot,state=M.empty(),unreadable=false,stockKind=rememberedStockKind(),linkedFromEvents=false;
+  function setStockKind(kind){stockKind=kind;try{global.sessionStorage?.setItem(STOCK_KIND_KEY,kind);}catch{}}
   let itemDraft=null,groupDraft=null,statusDraft=null,uploadSequence=0;
-  const folded=new Set();
+  const expandedStock=new Set(),expandedSystems=new Set(),expandedSections=new Set(['using']);
+  const mode=()=>$('viewSystem')?.classList.contains('active')?'system':'stock';
+  const stockKey=(kind,category)=>JSON.stringify([kind,category||'']);
+  let sortPress=null,suppressSortClick=false;
   function applyLabels(scope=root){
     for(const node of scope.querySelectorAll('[data-iv-text]'))node.textContent=t(node.dataset.ivText);
     for(const node of scope.querySelectorAll('[data-iv-placeholder]'))node.placeholder=t(node.dataset.ivPlaceholder);
@@ -114,16 +121,13 @@
   }
   function fieldTags(id,scroll=false){return '<input type="hidden" id="'+id+'"><div class="techo-tags'+(scroll?' techo-tags-scroll':'')+'" id="'+id+'Tags" role="group"></div>';}
   function markup(){return `
-    <div class="iv-shell">
-      <div id="ivContent"></div>
-    </div>
     <dialog class="iv-dialog" id="ivItemDialog" data-app-back-layer aria-labelledby="ivItemTitle">
       <form id="ivItemForm" class="iv-form" autocomplete="off">
         <div class="iv-dialog-head"><h2 id="ivItemTitle"></h2><button type="button" class="iv-close" data-action="close-item" data-close data-iv-aria="cancel">×</button></div>
         <label class="iv-label" for="ivItemName">${mark('name')}</label>
         <input type="text" id="ivItemName" maxlength="120" required autofocus>
         <label class="iv-label" for="ivItemCategory">${mark('category')}</label>
-        <input type="text" id="ivItemCategory" maxlength="60" data-iv-placeholder="categoryHint">
+        <input type="text" id="ivItemCategory" maxlength="60">
         <div class="techo-tags" id="ivItemCategoryTags" role="group"></div>
         <div class="iv-label">${mark('kind')}</div>${fieldTags('ivItemKind')}
         <div id="ivItemRemainingField"><div class="iv-label">${mark('remaining')}</div>${fieldTags('ivItemRemaining')}</div>
@@ -154,83 +158,82 @@
     </dialog>`;}
   function media(item,small=false){
     const url=imageURL(item?.image),initial=esc(Array.from(item?.name||'')[0]||'');
-    return '<span class="iv-media'+(small?' iv-media-small':'')+'" aria-hidden="true">'+(url?'<img loading="lazy" alt="" src="'+esc(url)+'">':'<span class="iv-monogram">'+initial+'</span>')+'</span>';
+    return '<span class="iv-media'+(small?' iv-media-small':'')+'" aria-hidden="true">'+(url?'<img loading="lazy" draggable="false" alt="" src="'+esc(url)+'">':'<span class="iv-monogram">'+initial+'</span>')+'</span>';
   }
   function coverFor(items){return items.find(item=>imageURL(item.image))||items[0];}
   function categoryName(value){return value||t('uncategorized');}
   function actionButton(action,label,attrs=''){return '<button type="button" class="iv-text-action" data-action="'+action+'" '+attrs+'>'+h(label)+'</button>';}
-  function shelf(key,rows,addAction,attrs=''){
-    const closed=folded.has(key);
-    return '<section class="iv-shelf"><div class="iv-shelf-heading"><button type="button" class="iv-shelf-toggle" data-action="fold" data-id="'+key+'" aria-expanded="'+!closed+'"><span class="iv-shelf-line"></span><span>'+h(key)+'</span><span class="iv-shelf-arrow">'+(closed?'▸':'▾')+'</span><span class="iv-shelf-line"></span></button>'+actionButton(addAction,key==='groups'?'addGroup':'addItem',attrs)+'</div><div class="iv-shelf-body"'+(closed?' hidden':'')+'>'+rows+'</div></section>';
-  }
-  function categoriesFor(kind){
-    const categories=new Map();
-    state.items.filter(item=>item.kind===kind).forEach(item=>{
-      const key=item.category||'';if(!categories.has(key))categories.set(key,[]);categories.get(key).push(item);
-    });
-    return [...categories].sort(([a],[b])=>a?b?a.localeCompare(b):-1:b?1:0);
-  }
-  function categoryRow(kind,category,items){
-    return '<button type="button" class="catalog-row iv-library-row" data-action="open-category" data-kind="'+kind+'" data-category="'+dataValue(category)+'">'+media(coverFor(items),true)+'<span class="catalog-body"><span class="catalog-name">'+esc(categoryName(category))+'</span><span class="catalog-meta">'+h('itemCount',{n:items.length})+'</span></span><span class="iv-row-arrow" aria-hidden="true">›</span></button>';
-  }
-  function groupRow(group){
-    const items=M.members(state,group.id),primary=M.itemById(state,group.primaryId);
-    return '<button type="button" class="catalog-row iv-library-row" data-action="open-group" data-id="'+dataValue(group.id)+'">'+media(primary||coverFor(items),true)+'<span class="catalog-body"><span class="catalog-name">'+esc(group.name)+'</span><span class="catalog-meta">'+h('itemCount',{n:items.length})+'</span></span><span class="iv-row-arrow" aria-hidden="true">›</span></button>';
-  }
-  const emptyView=key=>'<div class="iv-empty">'+h(key)+'</div>';
-  function renderHome(){
-    return M.KINDS.map(kind=>shelf(kind,categoriesFor(kind).map(([category,items])=>categoryRow(kind,category,items)).join('')||emptyView('emptyCategory'),'add-item','data-kind="'+kind+'"')).join('')+
-      shelf('groups',state.groups.map(groupRow).join('')||emptyView('noGroups'),'add-group');
-  }
-  function detailHeader(name,actions){return '<div class="iv-detail-header"><button type="button" class="iv-back" data-action="back-library" data-app-back>'+h('back')+'</button><h2>'+esc(name)+'</h2><div class="iv-detail-actions">'+actions+'</div></div>';}
+  const emptyView=key=>'<div class="se-empty small">'+h(key)+'</div>';
+  const sortAttrs=(scope,kind='',category='',groupId='')=>' data-iv-sort-scope="'+esc(scope)+'" data-iv-sort-kind="'+esc(kind)+'" data-iv-sort-category="'+esc(category)+'" data-iv-sort-group="'+esc(groupId)+'"';
+  const sortKeyAttr=key=>' data-iv-sort-key="'+esc(key)+'"';
+  const plus=(action,attrs='',label='addItem')=>'<button type="button" class="se-btn iv-plus" data-action="'+action+'" '+attrs+' aria-label="'+h(label)+'">+</button>';
   function stateTag(action,label,id,active,extra=''){
     return '<button type="button" class="techo-tag iv-state-tag" data-action="'+action+'" data-id="'+dataValue(id)+'" aria-pressed="'+active+'" '+extra+'>'+esc(label)+'</button>';
   }
-  function card(item,inGroup=false){
-    const glow=M.light(item),used=M.isUsing(item),finished=M.isFinished(item);
-    const subtitle=inGroup?categoryName(item.category):M.groupById(state,item.groupId)?.name||'';
-    return '<article class="iv-slot is-'+glow+'" data-item="'+dataValue(item.id)+'" data-kind="'+item.kind+'"><button type="button" class="iv-tile" data-action="edit-item" data-id="'+dataValue(item.id)+'" aria-label="'+esc(t('editItem')+': '+item.name)+'"><span class="iv-tile-image">'+media(item)+'</span><span class="iv-tile-name">'+esc(item.name)+'</span>'+(subtitle?'<span class="iv-tile-subtitle">'+esc(subtitle)+'</span>':'')+'</button><div class="iv-tile-tags">'+(item.kind==='consumable'?stateTag('open-status',shortLevel(item.remaining),item.id,finished,'aria-label="'+esc(item.name+' · '+t('remaining'))+'"'):'')+(!finished?stateTag('toggle-use',t(used?'using':'idle'),item.id,used):'')+'</div></article>';
+  function itemRow(item,compact=false,sortable=true){
+    const used=M.isUsing(item),finished=M.isFinished(item);
+    const meta=(compact?[item.note]:[item.category,t(item.kind),item.note]).filter(Boolean).map(esc).join(' · ');
+    const handle=sortable?' data-iv-sort-handle':'';
+    return '<div class="se-item-row iv-item-row is-'+M.light(item)+'"'+(sortable?sortKeyAttr(item.id):'')+'><button type="button" class="se-row-main" data-action="edit-item" data-id="'+dataValue(item.id)+'"'+handle+'>'+media(item,true)+'<span class="se-row-text"><strong class="se-row-name">'+esc(item.name)+'</strong>'+(meta?'<span class="se-row-meta">'+meta+'</span>':'')+'</span></button><div class="iv-row-actions">'+
+      (item.kind==='consumable'?stateTag('open-status',shortLevel(item.remaining),item.id,finished,'aria-label="'+esc(item.name+' · '+t('remaining'))+'"'):'')+
+      (!finished?stateTag('toggle-use',t(used?'using':'idle'),item.id,used):'')+'</div></div>';
   }
-  function grid(items,inGroup=false){return items.length?'<div class="iv-grid">'+items.map(item=>card(item,inGroup)).join('')+'</div>':emptyView('noItems');}
-  function filters(kind){
-    const choices=[['all',t('all')],...(kind==='consumable'?M.LEVELS.map(level=>[level,shortLevel(level)]):[['using',t('using')],['idle',t('idle')]])];
-    return '<div class="iv-detail-filters techo-tags" role="group">'+choices.map(([key,label])=>'<button type="button" class="techo-tag" data-action="filter-status" data-status="'+key+'" aria-pressed="'+(key===status)+'">'+esc(label)+'</button>').join('')+'</div>';
+  function stockRow(block){
+    const {category,items}=block,key=stockKey(stockKind,category),open=expandedStock.has(key),cover=coverFor(items);
+    return '<article class="se-event-entry iv-category-entry"'+sortKeyAttr(block.key)+'>'+
+      '<div class="iv-category-head"><button type="button" class="iv-category-row" data-iv-sort-handle data-action="toggle-stock-category" data-kind="'+esc(stockKind)+'" data-category="'+esc(category)+'" aria-expanded="'+open+'"><span class="iv-category-cover">'+media(cover)+'</span><strong class="se-event-name">'+esc(categoryName(category))+'</strong></button>'+
+      plus('add-item','data-kind="'+esc(stockKind)+'" data-category="'+esc(category)+'"')+'</div>'+
+      '<div class="iv-expanded-list"'+sortAttrs('stock-items',stockKind,category)+(open?'':' hidden')+'>'+(open?items.map(item=>itemRow(item,true)).join(''):'')+'</div></article>';
   }
-  function renderCategory(){
-    const {kind,category}=section,all=state.items.filter(item=>item.kind===kind&&(item.category||'')===category);
-    const items=all.filter(item=>status==='all'||(kind==='consumable'?item.remaining===status:status==='using'?M.isUsing(item):!M.isUsing(item)));
-    return detailHeader(categoryName(category),actionButton('add-item','addItem','data-kind="'+kind+'" data-category="'+dataValue(category)+'"'))+
-      '<div class="iv-category-caption"><span>'+h(kind)+'</span><span>'+h('itemCount',{n:all.length})+'</span></div>'+
-      (all.length?filters(kind):'')+(items.length?grid(items):emptyView(all.length?'noMatches':'noItems'));
+  function renderStock(){
+    const tabs=M.KINDS.map(kind=>'<button type="button" class="'+(kind===stockKind?'active':'')+'" data-action="stock-kind" data-kind="'+kind+'" aria-current="'+(kind===stockKind?'page':'false')+'">'+h(kind)+'</button>').join('');
+    const blocks=M.stockCategories(state,stockKind);
+    return '<div class="se-subnav iv-subnav"><nav class="se-tabs" aria-label="Stock kinds">'+tabs+'</nav>'+actionButton('add-item','addItem','data-kind="'+stockKind+'"')+'</div>'+
+      '<main class="se-shell"><div class="se-event-list"'+sortAttrs('stock-categories',stockKind)+'>'+(unreadable?emptyView('readFailed'):blocks.length?blocks.map(stockRow).join(''):emptyView('noItems'))+'</div></main>';
   }
-  function groupHeading(key){return '<div class="iv-section-rule"><span>'+h(key)+'</span><i></i></div>';}
-  function renderGroup(group){
-    const items=M.members(state,group.id),main=items.find(item=>item.id===group.primaryId),others=items.filter(item=>item.id!==group.primaryId);
-    return detailHeader(group.name,actionButton('add-to-group','addItem','data-id="'+dataValue(group.id)+'"')+actionButton('edit-group','edit','data-id="'+dataValue(group.id)+'"'))+
-      groupHeading('primary')+(main?grid([main],true):emptyView('nonePrimary'))+
-      groupHeading('members')+(others.length?grid(others,true):emptyView('noMembers'));
+  function heading(label,action=''){
+    return '<div class="se-section-head"><h3>'+h(label)+'</h3>'+action+'</div>';
+  }
+  function systemRow(group){
+    const items=M.members(state,group.id),primary=items.find(item=>item.id===group.primaryId),others=items.filter(item=>item.id!==group.primaryId),open=expandedSystems.has(group.id),cover=primary||coverFor(items)||{name:group.name};
+    const note=primary&&primary.name!==group.name?'<span class="se-event-location">'+esc(primary.name)+'</span>':'';
+    const detail='<div class="se-expanded-tools">'+actionButton('edit-group','edit','data-id="'+dataValue(group.id)+'"')+'</div>'+
+      (primary?'<section class="se-section">'+heading('primaryHeading')+itemRow(primary,false,false)+'</section>':'')+
+      '<section class="se-section">'+heading('membersHeading')+'<div class="se-item-list"'+sortAttrs('members','','',group.id)+'>'+(others.length?others.map(item=>itemRow(item)).join(''):emptyView('noMembers'))+'</div></section>';
+    return '<article class="se-event-entry iv-system-entry"'+sortKeyAttr(group.id)+'><button type="button" class="se-event-card iv-system-card" data-iv-sort-handle data-action="toggle-system" data-id="'+dataValue(group.id)+'" aria-expanded="'+open+'"><span class="iv-system-cover">'+media(cover)+'</span><span class="se-event-info"><strong class="se-event-name">'+esc(group.name)+'</strong>'+note+'</span></button>'+
+      '<div class="se-event-expanded"'+(open?'':' hidden')+'>'+(open?detail:'')+'</div></article>';
+  }
+  function systemSection(key,title,items,add=false){
+    const open=expandedSections.has(key);
+    return '<section class="se-section se-fold-section iv-system-section"><div class="se-section-head"><h3 class="se-section-title"><button type="button" class="se-fold-toggle" data-action="toggle-system-section" data-id="'+key+'" aria-expanded="'+open+'">'+h(title)+'</button></h3>'+(add?plus('add-item','data-active="true"'):'')+'</div>'+
+      '<div class="se-section-body se-item-list"'+sortAttrs(key)+(open?'':' hidden')+'>'+(open?(items.length?items.map(item=>itemRow(item)).join(''):emptyView('noItems')):'')+'</div></section>';
+  }
+  function renderSystem(){
+    const used=M.activeItems(state),completed=M.completedItems(state);
+    return '<div class="se-subnav iv-subnav"><span class="iv-system-heading">'+h('systemHeading')+'</span>'+actionButton('add-group','addGroup')+'</div><main class="se-shell">'+
+      (unreadable?emptyView('readFailed'):
+      '<div class="se-event-list"'+sortAttrs('systems')+'>'+(state.groups.length?state.groups.map(systemRow).join(''):'')+'</div>'+
+      systemSection('using','activeHeading',used,true)+(completed.length?systemSection('finished','completedHeading',completed):''))+'</main>';
   }
   function render(){
     if(!root)return;
-    let html;
-    if(unreadable)html=emptyView('readFailed');
-    else if(section?.type==='category')html=renderCategory();
-    else if(section?.type==='group'){
-      const group=M.groupById(state,section.id);if(group)html=renderGroup(group);else{section=null;html=renderHome();}
-    }else html=renderHome();
-    $('ivContent').innerHTML=html;
+    if(sortPress)clearSortPress();
+    for(const id of expandedSystems)if(!M.groupById(state,id))expandedSystems.delete(id);
+    stockRoot.innerHTML=renderStock();systemRoot.innerHTML=renderSystem();
   }
   function refresh(){
     if(!root)return;
     try{state=M.read(global.localStorage);unreadable=false;}catch(error){unreadable=true;console.warn('Techo inventory could not be read:',error);}
     render();
   }
-  function setSection(next,resetScroll=true){
-    if(!section&&next)sectionScroll=global.scrollY||0;
-    section=next;linkedFromEvents=false;status='all';render();
-    if(resetScroll)global.scrollTo(0,next?0:sectionScroll);
+  function back(){
+    if(sortPress?.held){finishSortPress(sortPress.kind,sortPress.id,true);return true;}
+    if(linkedFromEvents&&typeof global.switchTechoTab==='function'){linkedFromEvents=false;global.switchTechoTab('events');return true;}
+    const set=mode()==='system'?expandedSystems:expandedStock;
+    const keys=[...set].filter(key=>mode()==='system'||JSON.parse(key)[0]===stockKind);
+    if(keys.length){set.delete(keys.at(-1));render();return true;}
+    return false;
   }
-  function back(){if(!section)return false;const returnToEvents=linkedFromEvents;setSection(null);if(returnToEvents&&typeof global.switchTechoTab==='function')global.switchTechoTab('events');return true;}
   function commit(change){
     const current=M.read(global.localStorage),next=change(current);
     global.localStorage.setItem(M.KEY,JSON.stringify(next));state=next;unreadable=false;render();return next;
@@ -265,11 +268,11 @@
     photo.hidden=!url;$('ivRemovePhoto').hidden=!url&&!draft.uploading;
     $('ivSaveItem').disabled=!!draft.uploading;photo.classList.toggle('uploading',!!draft.uploading);
   }
-  function openItem(id=null,groupId='',kind='',category=''){
-    if(unreadable)return;
+  function openItem(id=null,groupId='',kind='',category='',active=false){
+    if(!linkReady)return toast('syncing');if(unreadable)return;
     const item=id?M.itemById(state,id):null;if(id&&!item)return toast('stale');
-    const initialKind=item?.kind||(M.KINDS.includes(kind)?kind:section?.kind||'consumable');
-    itemDraft={id,original:signature(item),groups:state.groups.map(group=>({...group})),kind:initialKind,remaining:item?.remaining||'new',inUse:M.isUsing(item||{}),image:item?.image||'',uploading:false,token:++uploadSequence};
+    const initialKind=item?.kind||(M.KINDS.includes(kind)?kind:mode()==='stock'?stockKind:'consumable');
+    itemDraft={id,original:signature(item),groups:state.groups.map(group=>({...group})),kind:initialKind,remaining:item?.remaining||'new',inUse:item?M.isUsing(item):!!active,image:item?.image||'',uploading:false,token:++uploadSequence};
     $('ivItemTitle').textContent=t(id?'editItem':'newItem');
     $('ivItemName').value=item?.name||'';$('ivItemCategory').value=item?.category??category??'';$('ivItemNote').value=item?.note||'';
     $('ivItemKind').value=initialKind;$('ivItemRemaining').value=itemDraft.remaining;$('ivItemUse').value=itemDraft.inUse?'using':'idle';$('ivItemGroup').value=item?.groupId||groupId||'';
@@ -290,12 +293,14 @@
     const fields={name:$('ivItemName').value.trim(),category:$('ivItemCategory').value.trim(),kind:$('ivItemKind').value,remaining:$('ivItemRemaining').value,inUse:$('ivItemUse').value==='using',note:$('ivItemNote').value,image:draft.image,groupId:$('ivItemGroup').value||null};
     if(!fields.name){$('ivItemName').focus();return;}
     try{
-      commit(current=>{if(draft.id){if(signature(M.itemById(current,draft.id))!==draft.original)throw new Error('stale');return M.updateItem(current,draft.id,fields);}return M.createItem(current,fields);});
+      const id=draft.id||M.makeId('item');
+      commit(current=>{if(draft.id){if(signature(M.itemById(current,id))!==draft.original)throw new Error('stale');return M.updateItem(current,id,fields);}return M.createItem(current,fields,id);});
+      const saved=M.itemById(state,id);
       closeItem();
-      if(section?.type==='group'&&fields.groupId===section.id){render();}
-      else if(!draft.id&&fields.groupId&&section?.type==='group'){setSection({type:'group',id:fields.groupId});}
-      else if(!section||section.type==='group'||section.category!==fields.category||section.kind!==fields.kind){setSection({type:'category',kind:fields.kind,category:fields.category});}
-      else{status='all';render();}
+      if(M.placement(saved)==='stock'&&mode()==='stock'){setStockKind(saved.kind);expandedStock.add(stockKey(saved.kind,saved.category));}
+      if(saved.groupId)expandedSystems.add(saved.groupId);
+      else if(M.isUsing(saved))expandedSections.add('using');
+      render();
       toast('saved');
     }catch(error){showError(error,'ivItemMessage');}
   }
@@ -318,7 +323,7 @@
     }).join(''):emptyView(draft.items.length?'noMatches':'noItems');
   }
   function openGroup(id=null){
-    if(unreadable)return;const group=id?M.groupById(state,id):null;if(id&&!group)return toast('stale');
+    if(!linkReady)return toast('syncing');if(unreadable)return;const group=id?M.groupById(state,id):null;if(id&&!group)return toast('stale');
     groupDraft={id,original:id?groupSignature(state,id):null,primary:group?.primaryId||'',items:state.items.map(item=>({...item})),assignments:new Map(state.items.map(item=>[item.id,item.groupId])),groupNames:new Map(state.groups.map(group=>[group.id,group.name])),selected:new Set(id?M.members(state,id).map(item=>item.id):[])};
     $('ivGroupTitle').textContent=t(id?'editGroup':'newGroup');$('ivGroupName').value=group?.name||'';
     $('ivMemberQuery').value='';$('ivMemberQuery').hidden=groupDraft.items.length<=12;$('ivDeleteGroup').hidden=!id;message('ivGroupMessage');renderPicker();$('ivGroupDialog').showModal();
@@ -331,37 +336,143 @@
     try{
       const groupId=draft.id||M.makeId('group');
       commit(current=>{if(draft.id&&groupSignature(current,draft.id)!==draft.original)throw new Error('stale');for(const id of fields.memberIds){const item=M.itemById(current,id);if(!item||draft.assignments.get(id)!==item.groupId)throw new Error('stale');}return M.saveGroup(current,fields,draft.id,groupId);});
-      closeGroup();setSection({type:'group',id:groupId});toast('saved');
+      closeGroup();expandedSystems.add(groupId);render();toast('saved');
     }catch(error){showError(error,'ivGroupMessage');}
   }
   function deleteGroup(){
     const draft=groupDraft,group=M.groupById(state,draft?.id);if(!group||!global.confirm(t('dissolveConfirm',{name:group.name})))return;
-    try{commit(current=>{if(groupSignature(current,draft.id)!==draft.original)throw new Error('stale');return M.removeGroup(current,draft.id);});closeGroup();setSection(null);toast('dissolved');}catch(error){showError(error,'ivGroupMessage');}
+    try{commit(current=>{if(groupSignature(current,draft.id)!==draft.original)throw new Error('stale');return M.removeGroup(current,draft.id);});closeGroup();expandedSystems.delete(group.id);render();toast('dissolved');}catch(error){showError(error,'ivGroupMessage');}
   }
   function renderQuickStatus(){
     if(!statusDraft)return;$('ivStatusTitle').textContent=statusDraft.name;
     $('ivQuickLevels').innerHTML=M.LEVELS.map(level=>'<button type="button" class="techo-tag" data-action="set-remaining" data-status="'+level+'" aria-pressed="'+(statusDraft.remaining===level)+'">'+esc(shortLevel(level))+'</button>').join('');
   }
-  function openStatus(id){const item=M.itemById(state,id);if(!item||item.kind!=='consumable')return;statusDraft={...item};renderQuickStatus();$('ivStatusDialog').showModal();}
+  function openStatus(id){if(!linkReady)return toast('syncing');const item=M.itemById(state,id);if(!item||item.kind!=='consumable')return;statusDraft={...item};renderQuickStatus();$('ivStatusDialog').showModal();}
   function closeStatus(){statusDraft=null;$('ivStatusDialog').close();}
   function setRemaining(level){
     const shown=statusDraft;if(!shown||!M.LEVELS.includes(level))return;
     try{commit(current=>{const actual=M.itemById(current,shown.id);if(!actual||actual.kind!=='consumable'||actual.remaining!==shown.remaining)throw new Error('stale');return M.setRemaining(current,shown.id,level);});closeStatus();}catch(error){closeStatus();showError(error);}
   }
   function toggleUse(id){
-    const shown=M.itemById(state,id);if(!shown)return;
+    if(!linkReady)return toast('syncing');const shown=M.itemById(state,id);if(!shown)return;
     try{commit(current=>{const actual=M.itemById(current,id);if(!actual||M.isUsing(actual)!==M.isUsing(shown)||actual.kind!==shown.kind||M.isFinished(actual))throw new Error('stale');return M.setUsing(current,id,!M.isUsing(shown));});}catch(error){showError(error);}
   }
+  const sortChildren=list=>Array.from(list.children||[]).filter(node=>typeof node.dataset?.ivSortKey==='string');
+  const displayedSortKeys=list=>sortChildren(list).map(node=>node.dataset.ivSortKey);
+  function reorderSortAt(press,y){
+    const others=sortChildren(press.list).filter(node=>node!==press.row);
+    const before=others.find(node=>{const rect=node.getBoundingClientRect();return y<rect.top+rect.height/2;})||null;
+    const order=others.map(node=>node.dataset.ivSortKey);
+    order.splice(before?order.indexOf(before.dataset.ivSortKey):order.length,0,press.row.dataset.ivSortKey);
+    if(signature(order)!==signature(displayedSortKeys(press.list)))press.list.insertBefore(press.row,before);
+  }
+  function sortAutoScroll(press){
+    if(sortPress!==press||!press.held)return;
+    const height=global.innerHeight||0,y=press.lastY,edge=64;
+    if(press.moved&&height&&global.scrollBy){
+      const navBottom=press.surface.querySelector?.('.se-subnav')?.getBoundingClientRect?.()?.bottom||0;
+      const topEdge=Math.max(edge,Math.min(height/3,navBottom+24));
+      const delta=y<topEdge?-Math.ceil((topEdge-y)/5):y>height-edge?Math.ceil((y-height+edge)/5):0;
+      if(delta){global.scrollBy(0,Math.max(-18,Math.min(18,delta)));reorderSortAt(press,y);}
+    }
+    if(global.requestAnimationFrame)press.frame=global.requestAnimationFrame(()=>sortAutoScroll(press));
+  }
+  function beginSortPress(target,kind,id,x,y){
+    if(sortPress||!linkReady||unreadable)return;
+    const handle=target.closest?.('[data-iv-sort-handle]'),row=handle?.closest?.('[data-iv-sort-key]'),list=row?.parentElement;
+    if(!row||!list?.dataset?.ivSortScope)return;
+    const spec={scope:list.dataset.ivSortScope,kind:list.dataset.ivSortKind||'',category:list.dataset.ivSortCategory||'',groupId:list.dataset.ivSortGroup||''};
+    let expected;
+    try{expected=M.sortKeys(state,spec);}catch{return;}
+    if(expected.length<2||signature(displayedSortKeys(list))!==signature(expected))return;
+    const surface=mode()==='system'?systemRoot:stockRoot;
+    const press=sortPress={kind,id,row,list,surface,spec,expected,startX:x,startY:y,lastY:y,held:false,moved:false};
+    press.timer=setTimeout(()=>{
+      if(sortPress!==press||list.isConnected===false)return;
+      press.held=true;row.classList.toggle('iv-sort-dragging',true);press.surface.classList.toggle('iv-sorting',true);
+      if(kind==='pointer'){try{press.surface.setPointerCapture?.(id);}catch{}}
+      sortAutoScroll(press);
+    },460);
+  }
+  function clearSortPress(){
+    const press=sortPress;if(!press)return null;
+    sortPress=null;clearTimeout(press.timer);
+    if(press.frame!==undefined)global.cancelAnimationFrame?.(press.frame);
+    if(press.held){
+      suppressSortClick=true;press.row.classList.toggle('iv-sort-dragging',false);press.surface.classList.toggle('iv-sorting',false);
+      if(press.kind==='pointer'){try{if(press.surface.hasPointerCapture?.(press.id))press.surface.releasePointerCapture(press.id);}catch{}}
+    }
+    return press;
+  }
+  function moveSortPress(kind,id,x,y,ev){
+    const press=sortPress;if(!press||press.kind!==kind||press.id!==id)return;
+    const distance=Math.hypot(x-press.startX,y-press.startY);
+    if(!press.held){if(distance>8)clearSortPress();return;}
+    if(kind==='touch'&&ev.cancelable===false){finishSortPress(kind,id,true);return;}
+    ev.preventDefault();press.lastY=y;
+    if(distance>4)press.moved=true;
+    if(press.moved)reorderSortAt(press,y);
+  }
+  function finishSortPress(kind,id,cancelled=false){
+    const press=sortPress;if(!press||press.kind!==kind||press.id!==id)return;
+    const order=displayedSortKeys(press.list),changed=signature(order)!==signature(press.expected);
+    clearSortPress();
+    if(!press.held||!changed)return;
+    if(cancelled||press.list.isConnected===false){render();return;}
+    try{commit(current=>M.reorder(current,press.spec,order,press.expected));}catch(error){showError(error);}
+  }
+  function startSortPointer(ev){
+    if(!sortPress)suppressSortClick=false;
+    if(ev.pointerType==='touch'||ev.button!==0)return;
+    beginSortPress(ev.target,'pointer',ev.pointerId,ev.clientX,ev.clientY);
+  }
+  function startSortTouch(ev){
+    if(!sortPress)suppressSortClick=false;
+    if(ev.touches.length!==1){if(sortPress?.kind==='touch')finishSortPress('touch',sortPress.id,true);return;}
+    const point=ev.touches[0];
+    beginSortPress(ev.target,'touch',point.identifier,point.clientX,point.clientY);
+  }
+  function moveSortTouch(ev){
+    const press=sortPress;if(press?.kind!=='touch')return;
+    if(ev.touches.length!==1){finishSortPress('touch',press.id,true);return;}
+    const point=Array.from(ev.touches).find(t=>t.identifier===press.id);
+    if(point)moveSortPress('touch',point.identifier,point.clientX,point.clientY,ev);
+  }
+  function finishSortTouch(ev,cancelled=false){
+    const press=sortPress;if(press?.kind!=='touch')return;
+    if(!cancelled&&!Array.from(ev.changedTouches||[]).some(t=>t.identifier===press.id))return;
+    if(press.held&&ev.cancelable)ev.preventDefault();
+    finishSortPress('touch',press.id,cancelled);
+  }
+  function installSorting(){
+    for(const surface of [$('viewInventory'),$('viewSystem')]){
+      surface.addEventListener('contextmenu',event=>{if(event.target.closest?.('[data-iv-sort-handle]'))event.preventDefault();});
+      surface.addEventListener('pointerdown',startSortPointer);
+      surface.addEventListener('touchstart',startSortTouch,{passive:true});
+      surface.addEventListener('touchmove',moveSortTouch,{passive:false});
+      surface.addEventListener('touchend',event=>finishSortTouch(event),{passive:false});
+      surface.addEventListener('touchcancel',event=>finishSortTouch(event,true),{passive:false});
+    }
+    global.addEventListener('pointermove',event=>moveSortPress('pointer',event.pointerId,event.clientX,event.clientY,event),{passive:false});
+    global.addEventListener('pointerup',event=>finishSortPress('pointer',event.pointerId));
+    global.addEventListener('pointercancel',event=>finishSortPress('pointer',event.pointerId,true));
+    global.addEventListener('blur',()=>{if(sortPress)finishSortPress(sortPress.kind,sortPress.id,true);});
+  }
+  function initStickyNav(){
+    const bar=document.querySelector?.('.top-bar');if(!bar)return;
+    const update=()=>{const height=bar.getBoundingClientRect().height;if(Number.isFinite(height)&&height>0)for(const surface of [stockRoot,systemRoot])surface.style.setProperty('--se-sticky-top',height+'px');};
+    update();if(typeof global.ResizeObserver==='function')new global.ResizeObserver(update).observe(bar);
+    global.addEventListener('resize',update);
+  }
   function onClick(event){
+    if(suppressSortClick){suppressSortClick=false;event.preventDefault();return;}
     const button=event.target.closest('[data-action]');if(!button||button.disabled)return;
-    const {action,id,kind,category,status:nextStatus}=button.dataset;
-    if(action==='fold'){folded.has(id)?folded.delete(id):folded.add(id);render();}
-    else if(action==='open-category')setSection({type:'category',kind,category:category||''});
-    else if(action==='open-group')setSection({type:'group',id});
-    else if(action==='back-library')setSection(null);
-    else if(action==='filter-status'){status=nextStatus;render();}
-    else if(action==='add-item')openItem(null,'',kind,category||'');
-    else if(action==='add-to-group')openItem(null,id);
+    const {action,id,kind,category,status:nextStatus,active}=button.dataset;
+    if(action==='stock-kind'&&M.KINDS.includes(kind)){setStockKind(kind);render();}
+    else if(action==='toggle-stock-category'){const key=stockKey(kind,category);expandedStock.has(key)?expandedStock.delete(key):expandedStock.add(key);render();}
+    else if(action==='toggle-system'){expandedSystems.has(id)?expandedSystems.delete(id):expandedSystems.add(id);render();}
+    else if(action==='toggle-system-section'){expandedSections.has(id)?expandedSections.delete(id):expandedSections.add(id);render();}
+    else if(action==='add-item')openItem(null,'',kind,category||'',active==='true');
     else if(action==='edit-item')openItem(id);
     else if(action==='add-group')openGroup();
     else if(action==='edit-group')openGroup(id);
@@ -395,8 +506,11 @@
     if(!root||!linkReady||itemDraft||groupDraft||statusDraft)return false;refresh();
     const item=M.itemById(state,id);if(unreadable||!item)return false;
     const fromEvents=$('viewEvents')?.classList.contains('active');
-    if(typeof global.switchTechoTab==='function')global.switchTechoTab('inventory');
-    setSection({type:'category',kind:item.kind,category:item.category||''});linkedFromEvents=!!fromEvents;openItem(id);return true;
+    const destination=M.placement(item);
+    if(typeof global.switchTechoTab==='function')global.switchTechoTab(destination);
+    if(destination==='stock'){setStockKind(item.kind);expandedStock.add(stockKey(item.kind,item.category));}
+    else if(item.groupId)expandedSystems.add(item.groupId);else expandedSections.add(M.isFinished(item)?'finished':'using');
+    linkedFromEvents=!!fromEvents;render();openItem(id);return true;
   }
   function openLinkedInventoryItem(){
     if(!linkReady)return;
@@ -405,9 +519,11 @@
   }
   function refreshLinkedInventory(){refresh();openLinkedInventoryItem();}
   function mount(){
-    if(root)return;root=$('viewInventory');if(!root)return;
-    root.innerHTML=markup();applyLabels();
-    root.addEventListener('click',onClick);root.addEventListener('change',onChange);root.addEventListener('input',onInput);
+    if(root)return;const dialogs=$('ivDialogRoot'),stock=$('ivContent'),systems=$('ivSystemContent');if(!dialogs||!stock||!systems)return;
+    root=dialogs;stockRoot=stock;systemRoot=systems;
+    root.innerHTML=markup();applyLabels();initStickyNav();
+    for(const surface of [root,$('viewInventory'),$('viewSystem')]){surface.addEventListener('click',onClick);surface.addEventListener('change',onChange);surface.addEventListener('input',onInput);}
+    installSorting();
     $('ivItemForm').addEventListener('submit',saveItem);$('ivGroupForm').addEventListener('submit',saveGroup);
     $('ivItemDialog').addEventListener('close',()=>{if(!$('ivItemDialog').open){++uploadSequence;itemDraft=null;}});
     $('ivGroupDialog').addEventListener('close',()=>{if(!$('ivGroupDialog').open)groupDraft=null;});

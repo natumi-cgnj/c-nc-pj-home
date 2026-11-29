@@ -2,18 +2,24 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const read=name=>fs.readFileSync(path.join(__dirname,'..',name),'utf8');
-test('Techo uses the existing series catalog, then the physical library',()=>{
-  const html=read('techo.html'),inventory=read('techo-inventory.js'),event=read('stationery-events.js');
-  assert.deepEqual([...html.matchAll(/id="tab-([^"]+)"[^>]*>([^<]+)<\/button>/g)].map(match=>match[2]),['EVENTS','CATALOG','INVENTORY']);
+test('Techo flows from EVENT to STOCK to SYSTEM while preserving the hidden original archive',()=>{
+  const html=read('techo.html'),inventory=read('techo-inventory.js'),event=read('stationery-events.js'),css=read('techo-inventory.css');
+  assert.deepEqual([...html.matchAll(/id="tab-([^"]+)"[^>]*>([^<]+)<\/button>/g)].map(match=>match[2]),['EVENT','STOCK','SYSTEM']);
+  assert.match(html,/class="active" id="tab-system"/);
+  assert.match(html,/class="view active" id="viewSystem"/);
   assert.match(html,/if\(key==='catalog'\)key='list'/);
   assert.match(html,/tab==='items'\?'viewItems'/,'original Item grid remains available through its explicit legacy route');
   assert.match(html,/const DB_KEY='techo_archive_db'/,'series data keeps the existing key');
-  assert.match(inventory,/M\.KINDS\.map\(kind=>shelf\(kind,categoriesFor\(kind\)/,'the root is the stationery category directory, not an item dashboard');
-  assert.match(inventory,/shelf\('groups',state\.groups\.map\(groupRow\)/);
-  assert.doesNotMatch(inventory,/class="iv-stats"|class="iv-filters"|<select\b|<datalist\b/);
+  assert.match(inventory,/M\.stockCategories\(state,stockKind\)/);
+  assert.match(inventory,/M\.activeItems\(state\)/);
+  assert.match(inventory,/state\.groups\.map\(systemRow\)/);
+  assert.match(inventory,/se-event-list/);
+  assert.match(inventory,/se-event-expanded/);
+  assert.doesNotMatch(inventory,/class="iv-grid"|class="iv-stats"|class="iv-filters"|<select\b|<datalist\b/);
+  assert.doesNotMatch(css,/\.iv-grid\b/);
   assert.doesNotMatch(event,/<input type="search"|seLogSearch|seCartSearch|<select\b|<datalist\b/);
   assert.doesNotMatch(html,/<select\b|<datalist\b/);
-  assert.match(read('app-back.js'),/view\.id === 'viewInventory'.*TechoInventoryPage\?\.back/);
+  assert.match(read('app-back.js'),/view\.id === 'viewInventory' \|\| view\.id === 'viewSystem'.*TechoInventoryPage\?\.back/);
 });
 test('shared tag selections preserve exact custom text and dispatch the original field change',()=>{
   const subscribers=new Map(),events=[];
