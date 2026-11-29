@@ -19,11 +19,11 @@
     backCart:['← 暂存','← リスト','← Saved list'],
     eventName:['展会名','イベント名','Event name'],date:['参加日期','参加日','Attended on'],location:['地点','開催場所','Location'],
     poster:['海报','ポスター','Poster'],ticket:['チケット','チケット','チケット'],
-    record:['RECORD','RECORD','RECORD'],memory:['MEMORY','MEMORY','MEMORY'],
+    journal:['RECORD&MEMORY','RECORD&MEMORY','RECORD&MEMORY'],
     spend:['物品花销','物品購入額','Item spending'],
     bundle:['合并分组（选填）','まとめるグループ（任意）','Group (optional)'],
-    bought:['ACQUIRED','ACQUIRED','ACQUIRED'],missedShort:['WISHLIST','WISHLIST','WISHLIST'],missed:['心动但未入手','気になったもの（未入手）','Liked but not acquired'],
-    addBought:['+ Acquired','+ Acquired','+ Acquired'],addMissed:['+ Wishlist','+ Wishlist','+ Wishlist'],
+    bought:['SHOPPING','SHOPPING','SHOPPING'],missedShort:['WISHLIST','WISHLIST','WISHLIST'],missed:['心动但未入手','気になったもの（未入手）','Liked but not acquired'],
+    addBought:['Add shopping item','Add shopping item','Add shopping item'],addMissed:['Add wishlist item','Add wishlist item','Add wishlist item'],
     itemName:['物品名称','アイテム名','Item name'],category:['物品类别','カテゴリ','Category'],kind:['持有方式','保有方法','Management type'],
     consumable:['消耗','消耗','Consume'],durable:['持有','保有','Keep'],undecided:['未定','未定','Undecided'],
     existing:['关联已有 Techo 物品','既存の Techo アイテムを関連付ける','Link an existing Techo item'],
@@ -42,7 +42,6 @@
     noSummary:['—','—','—'],
     newEventTitle:['添加展会记录','イベント記録を追加','New event record'],
     editEventTitle:['Edit Event','Edit Event','Edit Event'],
-    editSummaryTitle:['RECORD / MEMORY','RECORD / MEMORY','RECORD / MEMORY'],
     newPurchase:['记录入手物品','入手品を記録','Record acquired item'],
     editPurchase:['编辑入手记录','入手記録を編集','Edit acquired item'],
     newWish:['记录心动物品','気になったものを記録','Record liked item'],
@@ -85,7 +84,6 @@
     const get=type=>p.find(part=>part.type===type).value;
     return get('year')+'-'+get('month')+'-'+get('day');
   };
-  const splitLines=v=>v.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
   let root,state=M.empty(),inventory=T.empty(),logError=false,inventoryError=false;
   let syncPending=typeof global.CloudSync?.whenReady==='function';
   const mutations=new Set(['new-category','delete-tab','new-event','edit-event','edit-summary','add-purchase','add-wish','edit-purchase','edit-wish','toggle-cart']);
@@ -100,6 +98,7 @@
   let eventDraft=null,summaryDraft=null,itemDraft=null,categoryDraft=null,uploadSequence=0,toastTimer=null;
   const basicSnapshot=record=>record&&({name:record.name,date:record.date,location:record.location,poster:record.poster,ticket:record.ticket||'',categoryId:record.categoryId||null});
   const summarySnapshot=record=>record&&({note:record.note,memory:record.memory});
+  const journalText=record=>[record.note,record.memory.join('\n')].filter(Boolean).join('\n\n');
   function translate(scope=root){
     scope.querySelectorAll('[data-se-text]').forEach(node=>{node.textContent=t(node.dataset.seText);});
     scope.querySelectorAll('[data-se-placeholder]').forEach(node=>{node.placeholder=t(node.dataset.sePlaceholder);});
@@ -154,8 +153,7 @@
       <dialog class="se-dialog" id="seSummaryDialog" data-app-back-layer aria-labelledby="seSummaryTitle">
         <form class="se-form" id="seSummaryForm" autocomplete="off">
           <div class="se-dialog-header"><h2 id="seSummaryTitle"></h2><button type="button" class="se-close" data-action="close-summary" data-close data-se-aria="cancel">×</button></div>
-          <label class="se-label" for="seEventNote">${mark('record')}</label><textarea id="seEventNote" rows="3"></textarea>
-          <label class="se-label" for="seEventMemory">${mark('memory')}</label><textarea id="seEventMemory" rows="4"></textarea>
+          <textarea id="seEventNote" rows="8" aria-labelledby="seSummaryTitle"></textarea>
           <p class="se-msg" id="seSummaryMessage" role="alert"></p>
           <div class="se-form-actions"><button type="button" class="se-btn" data-action="close-summary" data-close data-se-text="cancel"></button><button type="submit" class="se-btn primary" data-se-text="save"></button></div>
         </form>
@@ -237,9 +235,10 @@
   function acquisitions(event){
     return '<div class="se-item-list">'+(event.purchases.length?acquisitionRows(event.purchases,event):empty('noBought',true))+'</div>';
   }
-  function foldSection(event,key,action,addLabel,body){
+  function foldSection(event,key,title,action,actionLabel,body,add=true){
     const open=folds(event.id).sections.has(key),id=foldId('section',event.id,key);
-    return `<section class="se-section se-fold-section"><div class="se-section-head"><h3 class="se-section-title"><button type="button" class="se-fold-toggle" data-action="toggle-section" data-event="${e(event.id)}" data-section="${e(key)}" aria-expanded="${open}" aria-controls="${e(id)}">${h(key==='bought'?'bought':'missedShort')}</button></h3><button class="se-btn" type="button" data-action="${action}" data-event="${e(event.id)}">${h(addLabel)}</button></div><div class="se-section-body" id="${e(id)}"${open?'':' hidden'}>${open?body():''}</div></section>`;
+    const control=add?`<button class="se-btn se-section-add" type="button" data-action="${action}" data-event="${e(event.id)}" aria-label="${h(actionLabel)}">+</button>`:`<button class="se-btn se-section-edit" type="button" data-action="${action}" data-event="${e(event.id)}">${h(actionLabel)}</button>`;
+    return `<section class="se-section se-fold-section"><div class="se-section-head"><h3 class="se-section-title"><button type="button" class="se-fold-toggle" data-action="toggle-section" data-event="${e(event.id)}" data-section="${e(key)}" aria-expanded="${open}" aria-controls="${e(id)}">${h(title)}</button></h3>${control}</div><div class="se-section-body" id="${e(id)}"${open?'':' hidden'}>${open?body():''}</div></section>`;
   }
   function renderLog(){
     if(logError){$('seLogCount').textContent='';$('seLogList').innerHTML=empty('readError');return;}
@@ -253,14 +252,16 @@
     $('seCartCount').textContent=t('itemCount',{n:rows.length});
     $('seCartList').innerHTML=rows.length?rows.map(({event,wish})=>wishRow(wish,event,true)).join(''):empty('noCart');
   }
+  function renderJournal(event){
+    const text=journalText(event);
+    return text?'<p class="se-event-note">'+e(text)+'</p>':empty('noSummary',true);
+  }
   function renderExpanded(event){
-    const note=event.note?'<p class="se-event-note">'+e(event.note)+'</p>':'<span class="se-summary-empty">'+h('noSummary')+'</span>';
-    const memory=event.memory.length?'<ul>'+event.memory.map(v=>'<li>'+e(v)+'</li>').join('')+'</ul>':'<span class="se-summary-empty">'+h('noSummary')+'</span>';
     return `
       <div class="se-expanded-tools"><button type="button" class="se-btn" data-action="edit-event" data-event="${e(event.id)}">${h('editEventTitle')}</button></div>
-      ${foldSection(event,'bought','add-purchase','addBought',()=>acquisitions(event))}
-      ${foldSection(event,'missed','add-wish','addMissed',()=>'<div class="se-item-list">'+(event.missed.length?event.missed.map(item=>wishRow(item,event)).join(''):empty('noMissed',true))+'</div>')}
-      <section class="se-section se-summary-section"><div class="se-summary"><div class="se-summary-card"><div class="se-summary-title"><h4>${h('record')}</h4><button type="button" class="se-btn" data-action="edit-summary" data-event="${e(event.id)}">${h('edit')}</button></div>${note}</div><div class="se-summary-card"><div class="se-summary-title"><h4>${h('memory')}</h4></div>${memory}</div></div></section>`;
+      ${foldSection(event,'bought','bought','add-purchase','addBought',()=>acquisitions(event))}
+      ${foldSection(event,'missed','missedShort','add-wish','addMissed',()=>'<div class="se-item-list">'+(event.missed.length?event.missed.map(item=>wishRow(item,event)).join(''):empty('noMissed',true))+'</div>')}
+      ${foldSection(event,'journal','journal','edit-summary','edit',()=>renderJournal(event),false)}`;
   }
   function categoryIds(){return state.categories.map(category=>category.id);}
   function renderTabs(){
@@ -518,22 +519,22 @@
     if(logError)return;
     const record=M.eventById(state,id);if(!record)return toast('stale');
     summaryDraft={id,original:signature(summarySnapshot(record))};
-    $('seSummaryTitle').textContent=t('editSummaryTitle');
-    $('seEventNote').value=record.note||'';
-    $('seEventMemory').value=record.memory.join('\n');
+    $('seSummaryTitle').textContent=t('journal');
+    $('seEventNote').value=journalText(record);
     message('Summary');$('seSummaryDialog').showModal();
   }
   function closeSummary(){summaryDraft=null;$('seSummaryDialog').close();}
   function saveSummary(ev){
     ev.preventDefault();const draft=summaryDraft;if(!draft)return;
-    const fields={note:$('seEventNote').value,memory:splitLines($('seEventMemory').value)};
+    // Consolidate the previous RECORD and MEMORY into the same multiline note.
+    const fields={note:$('seEventNote').value,memory:[]};
     try{
       commit(current=>{
         const existing=M.eventById(current,draft.id);
         if(!existing||signature(summarySnapshot(existing))!==draft.original)throw new Error('stale');
         return M.updateEvent(current,draft.id,fields);
       });
-      closeSummary();toast('saved');
+      folds(draft.id).sections.add('journal');render();closeSummary();toast('saved');
     }catch(error){report(error,'Summary');}
   }
   function deleteEvent(){
@@ -676,7 +677,7 @@
     translate();render();
     if(eventDraft){$('seEventTitle').textContent=t(eventDraft.id?'editEventTitle':'newEventTitle');eventCategoryOptions($('seEventCategory').value);message('Event',$('seEventMessage').dataset.message,$('seEventMessage').dataset.detail);}
     if(categoryDraft){categoryEditorLabels(categoryDraft);message('Category',$('seCategoryMessage').dataset.message);}
-    if(summaryDraft){$('seSummaryTitle').textContent=t('editSummaryTitle');message('Summary',$('seSummaryMessage').dataset.message);}
+    if(summaryDraft){$('seSummaryTitle').textContent=t('journal');message('Summary',$('seSummaryMessage').dataset.message);}
     if(itemDraft){$('seItemTitle').textContent=t(itemDraft.type==='purchase'?(itemDraft.id?'editPurchase':'newPurchase'):(itemDraft.id?'editWish':'newWish'));itemOptions();message('Item',$('seItemMessage').dataset.message,$('seItemMessage').dataset.detail);}
   }
   function mount(){

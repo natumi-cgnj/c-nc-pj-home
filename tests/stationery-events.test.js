@@ -15,7 +15,7 @@ class MemoryStorage {
   setItem(key,value){if(key===this.fail)throw new Error('quota');this.data.set(key,String(value));this.writes.push(key);}
   removeItem(key){this.data.delete(key);}
 }
-test('attended events retain their objective fields and migrate legacy summaries into RECORD / MEMORY',()=>{
+test('attended events retain objective fields and legacy summary content',()=>{
   let state=base();
   assert.deepEqual(M.sortedEvents(state).map(e=>e.id),['b','a']);
   const before=M.eventById(state,'a');
@@ -144,8 +144,9 @@ test('Events has a five-field objective editor and a separate subjective editor'
   for(const id of ['seEventName','seEventDate','seEventLocation','seEventTicket'])assert.match(basic,new RegExp('id="'+id+'"'));
   assert.match(basic,/imageEditor\('Event',true\)/);
   assert.doesNotMatch(basic,/textarea|seEventNote|seEventMemory|seEventHappy|seEventInteresting/);
-  for(const id of ['seEventNote','seEventMemory'])assert.match(summary,new RegExp('id="'+id+'"'));
-  assert.doesNotMatch(summary,/seEventHappy|seEventInteresting/);
+  assert.match(summary,/id="seEventNote"/);
+  assert.equal(Array.from(summary.matchAll(/<textarea\b/g)).length,1);
+  assert.doesNotMatch(summary,/seEventMemory|seEventHappy|seEventInteresting/);
   assert.doesNotMatch(summary,/seEventName|seEventDate|seEventLocation|seEventTicket|imageEditor\(/);
   assert.match(source,/signature\(basicSnapshot\(existing\)\)!==draft.original/);
   assert.match(source,/signature\(summarySnapshot\(existing\)\)!==draft.original/);
@@ -378,8 +379,10 @@ test('Events hides nested sections and bundles until opened, shows prices and re
   const html=()=>element('seLogList').innerHTML;
   assert.match(html(),/se-event-spend[^>]*>¥1,500</);
   assert.doesNotMatch(html(),/蓝色手账|单张贴纸|特典小卡|想要的笔/);
-  click('open-event',{id:'a'});assert.match(html(),/RECORD/);assert.match(html(),/MEMORY/);
-  assert.match(html(),/遇到喜欢的系列/);
+  click('open-event',{id:'a'});assert.match(html(),/RECORD&amp;MEMORY/);
+  assert.doesNotMatch(html(),/遇到喜欢的系列/);
+  click('toggle-section',{event:'a',section:'journal'});assert.match(html(),/遇到喜欢的系列/);
+  click('toggle-section',{event:'a',section:'journal'});assert.doesNotMatch(html(),/遇到喜欢的系列/);
   assert.doesNotMatch(html(),/蓝色手账|单张贴纸|特典小卡|想要的笔/);
   click('toggle-section',{event:'a',section:'bought'});assert.doesNotMatch(html(),/自购|toggle-source|se-acquisition-source/);
   assert.match(html(),/蓝色手账/);assert.match(html(),/se-row-price">1000円</);
@@ -410,9 +413,10 @@ test('Events hides nested sections and bundles until opened, shows prices and re
   assert.equal(gift.bundle,'纸片');assert.equal(gift.price,'無料');
   assert.equal(readInventory().items.length,5);assert.match(html(),/se-event-spend[^>]*>¥1,200</);
   assert.match(html(),/另外的赠品/);
-  click('edit-summary',{event:'a'});assert.equal(element('seEventMemory').value,'遇到喜欢的系列\n聊了几句\n意外碰到旧款');
-  element('seEventNote').value='新的记录';element('seEventMemory').value='新的记忆';submit('seSummaryForm');
-  assert.equal(M.eventById(read(),'a').note,'新的记录');assert.deepEqual(M.eventById(read(),'a').memory,['新的记忆']);
+  click('edit-summary',{event:'a'});assert.equal(element('seEventNote').value,'很开心\n\n遇到喜欢的系列\n聊了几句\n意外碰到旧款');
+  element('seEventNote').value='新的记录\n\n新的记忆';submit('seSummaryForm');
+  assert.equal(M.eventById(read(),'a').note,'新的记录\n\n新的记忆');assert.deepEqual(M.eventById(read(),'a').memory,[]);
+  assert.match(html(),/新的记忆/);
   assert.equal(M.eventById(read(),'a').location,'大阪');assert.equal(M.cartRows(read()).length,1);
 });
 
@@ -424,26 +428,53 @@ test('an undecided acquisition keeps its category in both the event history and 
   assert.equal(T.stats(r.inventory).consumables,0);
 });
 
-test('RECORD and MEMORY remain distinct full-width rows on desktop and mobile; the editor is shared',()=>{
-  const css=fs.readFileSync(path.join(__dirname,'..','stationery-events.css'),'utf8');
-  assert.match(css,/\.se-summary\{display:grid;grid-template-columns:minmax\(0,1fr\)/);
-  assert.doesNotMatch(css,/\.se-summary\{[^}]*repeat\(2/);
-  const {element,click}=eventView(base());
+test('the combined journal is a peer fold, retains legacy text, and supports long multiline editing',()=>{
+  const {element,click,submit,read}=eventView(base());
+  const html=()=>element('seLogList').innerHTML;
   click('open-event',{id:'a'});
-  const html=element('seLogList').innerHTML;
-  assert.match(html,/<h4>RECORD<\/h4>[\s\S]*?data-action="edit-summary"[\s\S]*?<h4>MEMORY<\/h4>/);
-  assert.equal(Array.from(html.matchAll(/data-action="edit-summary"/g)).length,1);
+  assert.match(html(),/data-section="journal" aria-expanded="false"[^>]*>RECORD&amp;MEMORY<\/button>/);
+  assert.equal(Array.from(html().matchAll(/class="se-section se-fold-section"/g)).length,3);
+  assert.equal(Array.from(html().matchAll(/data-action="edit-summary"/g)).length,1);
+  assert.doesNotMatch(html(),/很开心|遇到喜欢的系列/);
+  click('toggle-section',{event:'a',section:'journal'});
+  assert.match(html(),/很开心\n\n遇到喜欢的系列\n聊了几句\n意外碰到旧款/);
+  click('toggle-section',{event:'a',section:'bought'});
+  click('toggle-section',{event:'a',section:'journal'});
+  assert.doesNotMatch(html(),/遇到喜欢的系列/);
+  assert.match(html(),/data-section="bought" aria-expanded="true"/);
+  click('edit-summary',{event:'a'});
+  const legacy=element('seEventNote').value;
+  assert.equal(legacy,'很开心\n\n遇到喜欢的系列\n聊了几句\n意外碰到旧款');
+  click('close-summary');
+  assert.equal(M.eventById(read(),'a').note,'很开心');
+  assert.deepEqual(M.eventById(read(),'a').memory,['遇到喜欢的系列','聊了几句','意外碰到旧款']);
+  click('edit-summary',{event:'a'});
+  const text=legacy+'\n\n'+'这次逛展的长记录。'.repeat(220)+'\n最后一行';
+  element('seEventNote').value=text;submit('seSummaryForm');
+  assert.equal(M.eventById(read(),'a').note,text);
+  assert.deepEqual(M.eventById(read(),'a').memory,[]);
+  assert.match(html(),/data-section="journal" aria-expanded="true"/);
+  assert.match(html(),/最后一行/);
+  click('toggle-section',{event:'a',section:'journal'});
+  assert.doesNotMatch(html(),/最后一行/);
+  click('edit-summary',{event:'a'});
+  assert.equal(element('seEventNote').value,text,'old memory is not appended again on subsequent edits');
 });
 
-test('event section headings and actions are English, and MEMORY has no instructional placeholder',()=>{
+test('event section headings and actions are English, and the journal has no instructional placeholder',()=>{
   const {element,click}=eventView(base());
   click('open-event',{id:'a'});
   const html=element('seLogList').innerHTML;
-  for(const label of ['ACQUIRED','WISHLIST','+ Acquired','+ Wishlist','Edit Event','Edit']){
+  for(const label of ['SHOPPING','WISHLIST','Edit Event','Edit']){
     assert.ok(html.includes('>'+label+'<'),'missing label '+label);
   }
+  assert.match(html,/class="se-btn se-section-add"[^>]*data-action="add-purchase"[^>]*aria-label="Add shopping item">\+<\/button>/);
+  assert.match(html,/class="se-btn se-section-add"[^>]*data-action="add-wish"[^>]*aria-label="Add wishlist item">\+<\/button>/);
+  assert.doesNotMatch(html,/>ACQUIRED<|>\+ Acquired<|>\+ Wishlist</);
+  const css=fs.readFileSync(path.join(__dirname,'..','stationery-events.css'),'utf8');
+  assert.match(css,/\.se-section-head \.se-section-add\{[^}]*min-width:44px;min-height:44px;[^}]*font-weight:400/);
   const markup=element('seRoot').innerHTML;
-  assert.match(markup,/<textarea id="seEventMemory" rows="4"><\/textarea>/);
+  assert.match(markup,/<textarea id="seEventNote" rows="8" aria-labelledby="seSummaryTitle"><\/textarea>/);
   assert.doesNotMatch(markup,/eachLine|每行一点/);
 });
 

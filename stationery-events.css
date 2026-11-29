@@ -85,6 +85,10 @@ button.se-event-card:active{background:#faf9f6}
 .se-bundle-items{padding-left:13px;border-left:1px solid var(--se-section-rule)}
 .se-bundle-items>.se-item-row:last-child{border-bottom:0}
 .se-section-head .se-btn{flex:0 0 auto}
+.se-section-head .se-section-add{display:grid;place-items:center end;min-width:44px;min-height:44px;padding:0;color:#ad9a7c;font-size:15px;font-weight:400;line-height:1;touch-action:manipulation}
+.se-section-head .se-section-add:hover,.se-section-head .se-section-add:focus-visible{color:var(--se-accent)}
+.se-section-head .se-section-edit{min-width:44px;min-height:44px;padding:0;color:#ad9a7c;font-size:12px;font-weight:400;line-height:1.4;text-align:right;touch-action:manipulation}
+.se-section-head .se-section-edit:hover,.se-section-head .se-section-edit:focus-visible{color:var(--se-accent)}
 .se-item-list{display:grid;grid-template-columns:minmax(0,1fr);gap:0}
 #seCartList{border-top:1px solid var(--se-section-rule)}
 .se-item-row{display:flex;align-items:center;justify-content:space-between;gap:14px;min-width:0;padding:11px 0;border:0;border-bottom:1px solid var(--se-line);border-radius:0;background:transparent}
@@ -105,14 +109,6 @@ button.se-row-main:hover .se-row-name{color:var(--se-accent)}
 .se-wish-links .se-mini{font-size:10px;padding:3px 0}
 .se-cart-source{appearance:none;-webkit-appearance:none;color:var(--se-faint);font-size:11px;font-weight:400;line-height:1.5;letter-spacing:.12px;padding:1px 0;border:0;background:none;text-align:left;overflow-wrap:anywhere}
 .se-cart-source:hover{color:var(--se-accent)}
-.se-summary{display:grid;grid-template-columns:minmax(0,1fr);row-gap:19px;padding:9px 0 10px}
-.se-summary-card{min-width:0;padding:3px 0;background:none;border:0;border-radius:0}
-.se-summary-title{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:29px;margin-bottom:8px}
-.se-summary-title .se-btn{font-size:11px;padding:7px 0}
-.se-summary-card h4{font-size:12px;font-weight:500;letter-spacing:1px;color:var(--se-muted);line-height:1.5}
-.se-summary-card ul{margin-left:15px;display:grid;gap:7px;font-size:13px;line-height:1.6;color:var(--se-copy);overflow-wrap:anywhere}
-.se-summary-card li::marker{color:#b8aa93;font-size:.8em}
-.se-summary-empty{font-size:12px;color:#bbb}
 
 /* Match the existing white Ledger/Diet modal, including its mobile bottom sheet. */
 .se-dialog{border:0;border-radius:16px;margin:auto;max-width:none;width:min(calc(100vw - 40px),480px);max-height:85dvh;overflow-y:auto;overscroll-behavior:contain;background:#fff;color:#333;padding:0}
@@ -171,7 +167,6 @@ button.se-row-main:hover .se-row-name{color:var(--se-accent)}
   .se-wish-links{padding-left:49px}
   .se-row-price{font-size:11px}
   .se-mini{font-size:11px;padding:10px 0 10px 5px}
-  .se-summary{row-gap:16px}
   .se-dialog{margin:auto auto 0;width:100%;max-height:91dvh;border-radius:16px 16px 0 0}
   .se-form{padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}
   .se-form input:not([type=file]):not([type=hidden]),.se-form textarea{font-size:16px}
