@@ -80,7 +80,7 @@
   const tag=(value,label)=>({value,label});
   const renderTags=(field,choices,value)=>global.TechoTags.render(field,choices,value);
   const fieldTags=(id,scroll=false)=>'<input type="hidden" id="'+id+'"><div class="techo-tags'+(scroll?' techo-tags-scroll':'')+'" id="'+id+'Tags" role="group"></div>';
-  const imageURL=value=>/^https:\/\//i.test(value||'')?value:'';
+  const imageURL=value=>typeof value==='string'&&(/^https:\/\//i.test(value)||(/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/i.test(value)&&value.length<=500000))?value:'';
   const signature=value=>JSON.stringify(value??null);
   const today=()=>{
     const p=new Intl.DateTimeFormat('en',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
