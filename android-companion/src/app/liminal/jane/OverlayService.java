@@ -24,7 +24,7 @@ public final class OverlayService extends Service {
     private CompanionWeb web;
     private SharedPreferences prefs;
     private Bitmap bitmap;
-    private String asset = "", frameKey = "", label = "正在同步…", sync = "connecting";
+    private String asset = "", displayedForm = "", frameKey = "", label = "正在同步…", sync = "connecting";
     private int unread, width, height, safeLeft, safeTop, artWidth, artHeight;
     private boolean screenOn = true, attached, received;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -153,12 +153,17 @@ public final class OverlayService extends Service {
         }
     }
     private void setArtwork(String id) {
-        if (id.equals(asset) || web == null || !web.images.contains(id)) return;
-        try (InputStream stream = getAssets().open("art/png/" + id + ".png")) {
-            BitmapFactory.Options options = new BitmapFactory.Options(); options.inSampleSize = 2;
+        String form = NativePolicy.form(prefs.getString("form", "human"));
+        if ((id.equals(asset) && form.equals(displayedForm)) || web == null || !web.images.contains(id)) return;
+        try (InputStream stream = getAssets().open(NativePolicy.artwork(id, form))) {
+            BitmapFactory.Options options = new BitmapFactory.Options(); options.inSampleSize = "fox".equals(form) ? 1 : 2;
             Bitmap next = BitmapFactory.decodeStream(stream, null, options); if (next == null) return;
-            bitmap = next; asset = id; art.setImageBitmap(bitmap); relayout();
+            bitmap = next; asset = id; displayedForm = form; art.setImageBitmap(bitmap); relayout();
         } catch (IOException ignored) {}
+    }
+    void updateForm() {
+        if (web != null) web.setForm(prefs.getString("form", "human"));
+        if (!asset.isEmpty()) setArtwork(asset);
     }
     private void updateLabels() {
         if (status == null) return;

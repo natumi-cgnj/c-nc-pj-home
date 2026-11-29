@@ -1,6 +1,6 @@
 import { companionFrame, hitArtwork } from './jane-companion-state.mjs?v=20261110-enter-send1';
 import { CompanionCloudReader } from './jane-companion-cloud.mjs?v=20261125-language1';
-import { CompanionDialogue, companionSpeechContext, clickActions, COMPANION_UI_VERSION } from './jane-companion-dialogue.mjs?v=20261125-language1';
+import { CompanionDialogue, companionSpeechContext, clickActions, COMPANION_UI_VERSION } from './jane-companion-dialogue.mjs?v=20261127-fox-form1';
 
 import { createMailboxUI } from './jane-companion-mail-ui.mjs?v=20261125-language1';
 import { applyCompanionLayout, createDockHover } from './jane-companion-layout.mjs?v=20261110-enter-send1';
@@ -30,7 +30,7 @@ async function start() {
     (!speech.hidden && document.elementFromPoint(x, y)?.closest('#speech')) ||
     document.elementFromPoint(x, y)?.closest('#conversation,#mailButton,#caption') ||
     hitArtwork(mask, maskWidth, maskHeight, img.naturalWidth, img.naturalHeight, img.getBoundingClientRect(), x, y);
-  const nativeFrame = frame => bridge.frame({ ...frame, bubble: !speech.hidden, conversation: !conversation.hidden, sideLayout,
+  const nativeFrame = frame => bridge.frame({ ...frame, formAware: typeof bridge.onForm === 'function', bubble: !speech.hidden, conversation: !conversation.hidden, sideLayout,
     speechHeight: !speech.hidden ? speech.offsetHeight : 176 });
   const speechSize = new ResizeObserver(() => { if (sideLayout && !speech.hidden && currentFrame) nativeFrame(currentFrame); });
   speechSize.observe(speech);
@@ -149,6 +149,14 @@ async function start() {
     event.preventDefault(); if (opaque(event.clientX, event.clientY)) bridge.menu();
   });
   bridge.onRefresh(() => { render(); cloud?.refresh(); });
+  const removeForm = bridge.onForm?.(() => {
+    // The state, speech, and mailbox are unchanged; only the illustration and
+    // its hit mask have a new revision. Ignore any pre-switch image decode.
+    assetId = ''; request++;
+    if (currentFrame) paint(currentFrame).catch(() => {
+      (globalThis.AppLanguage ? AppLanguage.setText(caption, '图片暂时无法加载，右键重试') : (caption.textContent = '图片暂时无法加载，右键重试'));
+    });
+  });
   render();
   try {
     const sdk = window.__JANE_COMPANION_CREATE_CLIENT__ ||
@@ -166,7 +174,7 @@ async function start() {
       onUpgrade: () => { closeSpeech(); speechRequest++; speech.hidden = false; root.classList.add('speech-space'); nativeFrame(currentFrame); (globalThis.AppLanguage ? AppLanguage.setText(speechState, '留言功能已准备好') : (speechState.textContent = '留言功能已准备好')); (globalThis.AppLanguage ? AppLanguage.setText(speechLine, '右键 Jane → 检查在线更新，更新并重启后即可留言。') : (speechLine.textContent = '右键 Jane → 检查在线更新，更新并重启后即可留言。')); } });
     window.addEventListener('online', () => cloud.refresh());
     window.addEventListener('pageshow', () => { render(); cloud.refresh(); });
-    window.addEventListener('pagehide', event => { if (!event.persisted) { cloud.stop(); mailbox?.stop(); actions.cancel(); hover.stop(); speechSize.disconnect(); removeLayout?.(); clearTimeout(timer); clearTimeout(speechTimer); clearInterval(versionTimer); } });
+    window.addEventListener('pagehide', event => { if (!event.persisted) { cloud.stop(); mailbox?.stop(); actions.cancel(); hover.stop(); speechSize.disconnect(); removeLayout?.(); removeForm?.(); clearTimeout(timer); clearTimeout(speechTimer); clearInterval(versionTimer); } });
   } catch { status('unavailable'); }
   async function checkUI() {
     if (dragging || !speech.hidden || !conversation.hidden || !setup.hidden) return;

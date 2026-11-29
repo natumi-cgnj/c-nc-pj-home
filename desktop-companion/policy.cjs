@@ -1,5 +1,6 @@
 'use strict';
 const path = require('node:path');
+const crypto = require('node:crypto');
 const SITE_BASE = 'https://natumi-cgnj.github.io/c-nc-pj-home/';
 function pageURL(base = SITE_BASE) { return new URL('jane-companion.html', base).href; }
 function trustedPage(value, base = SITE_BASE, fallback = '') {
@@ -13,6 +14,35 @@ function assetFile(manifest, id) {
   if (typeof id !== 'string') return null;
   const image = manifest.images.find(image => image.id === id);
   return image && /^png\/[0-9]{2}_[a-z0-9_]+\.png$/.test(image.file) ? image.file : null;
+}
+// A logical state id is shared across both appearances.
+function foxArtwork(manifest, pack) {
+  if (!pack || pack.format !== 'jane-fox-art-v1' || !Array.isArray(pack.images) ||
+      pack.images.length !== manifest.images.length) return null;
+  const images = new Map();
+  for (const entry of pack.images) {
+    if (!entry || !assetFile(manifest, entry.id) || images.has(entry.id) ||
+        !Number.isInteger(entry.width) || entry.width < 1 || entry.width > 1024 ||
+        !Number.isInteger(entry.height) || entry.height < 1 || entry.height > 1024 ||
+        typeof entry.data !== 'string' || entry.data.length > 512 * 1024 ||
+        !/^[a-f0-9]{64}$/.test(entry.sha256)) return null;
+    const bytes = Buffer.from(entry.data, 'base64');
+    if (bytes.length < 12 || bytes.toString('base64') !== entry.data ||
+        bytes.toString('ascii', 0, 4) !== 'RIFF' || bytes.toString('ascii', 8, 12) !== 'WEBP' ||
+        crypto.createHash('sha256').update(bytes).digest('hex') !== entry.sha256) return null;
+    images.set(entry.id, { ...entry, form: 'fox', mime: 'image/webp' });
+  }
+  return images;
+}
+function appearance(value) { return value === 'fox' ? 'fox' : 'human'; }
+function validFoxRelease(value) {
+  return value?.format === 'jane-fox-release-v1' && Number.isInteger(value.bytes) &&
+    value.bytes > 0 && value.bytes <= 4 * 1024 * 1024 && /^[a-f0-9]{64}$/.test(value.sha256);
+}
+function verifiedFoxArtwork(manifest, bytes, release) {
+  if (!validFoxRelease(release) || !Buffer.isBuffer(bytes) || bytes.length !== release.bytes ||
+      crypto.createHash('sha256').update(bytes).digest('hex') !== release.sha256) return null;
+  try { return foxArtwork(manifest, JSON.parse(bytes.toString('utf8'))); } catch { return null; }
 }
 function clampBounds(bounds, area) {
   return { ...bounds,
@@ -68,6 +98,7 @@ function preferences(value) {
   return { extent: [220, 320, 440].includes(value.extent) ? value.extent : 320,
     onTop: value.onTop !== false, lastAsset: typeof value.lastAsset === 'string' ? value.lastAsset : '',
     showLabels: value.showLabels !== false,
+    ...(['human', 'fox'].includes(value.form) ? { form: value.form } : {}),
     ...(Number.isFinite(value.position?.x) && Number.isFinite(value.position?.y) ? { position: value.position } : {}),
     ...(Number.isFinite(value.artworkAnchor?.x) && Number.isFinite(value.artworkAnchor?.y) ? { artworkAnchor: { x: value.artworkAnchor.x, y: value.artworkAnchor.y } } : {}),
     ...(programFile(value.programPath) ? { programPath: value.programPath } : {}),
@@ -76,4 +107,4 @@ function preferences(value) {
 function programFile(value) {
   return typeof value === 'string' && value.length <= 4096 && !/[\u0000-\u001f]/.test(value) && path.isAbsolute(value) && /\.(lnk|exe)$/i.test(value);
 }
-module.exports = { SITE_BASE, pageURL, trustedPage, assetFile, clampBounds, artworkSize, companionLayout, preferences, programFile };
+module.exports = { SITE_BASE, pageURL, trustedPage, assetFile, foxArtwork, appearance, validFoxRelease, verifiedFoxArtwork, clampBounds, artworkSize, companionLayout, preferences, programFile };

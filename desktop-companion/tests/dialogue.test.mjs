@@ -13,7 +13,7 @@ test('speech reads the existing shared pool and uses the same timed line as the 
   const model = new CompanionDialogue({ owner: () => 'owner', clock: () => NOW, client: { functions: { invoke: async (...args) => { calls.push(args); return { data }; } } } });
   assert.equal(model.line(session), stateFallback(session)); await model.read(context);
   assert.equal(model.line(session), sessionLine(session, data.state_batch.pack.states[0].lines, NOW));
-  assert.deepEqual(calls, [['claude-bridge', { body: { action: 'state_lines', context } }]]);
+  assert.deepEqual(calls, [['claude-bridge', { body: { action: 'state_lines', language: 'zh', context } }]]);
 });
 test('no batch, offline and wrong session/revision never show mismatched dialogue', async () => {
   let data = { context_revision: REV, needs_generation: true, state_batch: null };

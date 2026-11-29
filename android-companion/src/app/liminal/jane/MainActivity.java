@@ -83,6 +83,20 @@ public final class MainActivity extends Activity {
         android.content.SharedPreferences prefs = getSharedPreferences("companion", MODE_PRIVATE);
         LinearLayout body = new LinearLayout(this); body.setOrientation(LinearLayout.VERTICAL); body.setPadding(dp(24), dp(10), dp(24), 0);
         TextView hint = new TextView(this); hint.setText("轻点 Jane：查看状态与台词\n双击 Jane：打开原程序\n长按 Jane：打开留言\n拖动后会自动贴边"); hint.setTextSize(14); hint.setLineSpacing(dp(5), 1); body.addView(hint);
+        TextView formLabel = new TextView(this); formLabel.setText("\n形态"); formLabel.setTextSize(16); body.addView(formLabel);
+        RadioGroup forms = new RadioGroup(this); forms.setOrientation(RadioGroup.HORIZONTAL);
+        RadioButton human = new RadioButton(this); human.setId(View.generateViewId()); human.setText("人形");
+        RadioButton fox = new RadioButton(this); fox.setId(View.generateViewId()); fox.setText("狐狐");
+        forms.addView(human, new RadioGroup.LayoutParams(0, dp(48), 1));
+        forms.addView(fox, new RadioGroup.LayoutParams(0, dp(48), 1));
+        forms.check("fox".equals(NativePolicy.form(prefs.getString("form", "human"))) ? fox.getId() : human.getId());
+        forms.setOnCheckedChangeListener((group, id) -> {
+            String form = id == fox.getId() ? "fox" : "human";
+            prefs.edit().putString("form", form).apply();
+            if (web != null) web.setForm(form);
+            if (OverlayService.instance != null) OverlayService.instance.updateForm();
+        });
+        body.addView(forms);
         TextView size = new TextView(this); size.setText("\n人物大小"); size.setTextSize(16); body.addView(size);
         SeekBar seek = new SeekBar(this); seek.setMax(100); seek.setProgress(prefs.getInt("extent", 130) - 80); body.addView(seek);
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -96,7 +110,7 @@ public final class MainActivity extends Activity {
         Button signout = button("退出此手机的账号"); signout.setOnClickListener(v -> new AlertDialog.Builder(this).setMessage("退出后，手机需要重新登录才能同步。").setNegativeButton("取消", null).setPositiveButton("退出", (d, w) -> {
             stopService(new Intent(this, OverlayService.class)); if (web != null) web.command("signOut"); updateButton();
         }).show()); body.addView(signout);
-        TextView version = new TextView(this); version.setText("\n0.1.0 · 状态和留言与电脑共用云端\n人物位置、大小和已读标记保存在此设备。\n若悬浮在后台消失，可在手机的电池设置中允许本应用后台运行。"); version.setTextSize(12); version.setPadding(0, 0, 0, dp(16)); body.addView(version);
+        TextView version = new TextView(this); version.setText("\n0.1.5 · 状态和留言与电脑共用云端\n人物位置、大小和已读标记保存在此设备。\n若悬浮在后台消失，可在手机的电池设置中允许本应用后台运行。"); version.setTextSize(12); version.setPadding(0, 0, 0, dp(16)); body.addView(version);
         ScrollView scroll = new ScrollView(this); scroll.addView(body);
         new AlertDialog.Builder(this).setTitle("小伴侣设置").setView(scroll).setPositiveButton("完成", null).show();
     }

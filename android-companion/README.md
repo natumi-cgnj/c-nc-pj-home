@@ -1,6 +1,8 @@
 # Jane Companion for Android
 
-Android 8.0+ personal companion, package `app.liminal.jane`, initial version 0.1.0. It bundles the same approved 25 transparent PNGs and deterministic state selectors as Windows. The installed app provides a full-width correspondence screen and an optional, user-started floating companion.
+Android 8.0+ personal companion, package `app.liminal.jane`, version 0.1.5 (versionCode 6). It bundles the same approved 25 transparent human PNGs, 25 fox WebP illustrations and deterministic state selectors as Windows. The installed app provides a full-width correspondence screen and an optional, user-started floating companion.
+
+Version 0.1.5 updates in place with the original signing key and package name. In the app's **设置**, select **人形** or **狐狐** under **形态**. Both the floating figure and the mailbox portrait change immediately to the corresponding current state. The choice is local and retained on this device; shared state, dialogue, message history, drafts, and generation rules do not change. The 25 fox assets are bundled in the APK, so changing form requires no download.
 
 ## Use
 
@@ -34,7 +36,7 @@ python3 build.py \
   --artwork /absolute/path/to/Jane_Desktop_States_25 \
   --supabase /absolute/path/to/supabase-2.58.0.js \
   --signing-store /absolute/private/path/jane-android-release.p12 \
-  --output /absolute/path/to/Jane_Companion_Android_v0.1.0.apk
+    --output /absolute/path/to/Jane_Companion_Android_v0.1.5.apk
 ```
 
 Supply the signing password through `JANE_ANDROID_KEY_PASSWORD`, never a command argument or tracked file. The keystore alias is `jane-companion`. Future releases must increment `versionCode`/`versionName` and reuse this release key to install over the app while retaining login, drafts and window settings. The release identity is retained privately outside Git and is never embedded in the APK. Native changes and bundled UI updates currently use a replacement APK, not the Windows signed-core feed.

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
+import { prepareCore } from './prepare-core.mjs';
 const root = path.dirname(fileURLToPath(import.meta.url));
 const platform = process.argv[2] || 'win32';
 const art = path.resolve(process.argv[3] || path.join(root, '../../Jane_Desktop_States_25'));
@@ -20,12 +21,12 @@ for (const image of manifest.images) {
 }
 await fs.rm(stage, { recursive: true, force: true });
 await fs.mkdir(stage, { recursive: true });
-for (const name of ['bootstrap.cjs', 'update-manager.cjs', 'update-public-key.pem', 'main.cjs', 'preload.cjs', 'policy.cjs', 'program-launcher.cjs', 'offline.html', 'offline.js']) await fs.copyFile(path.join(root, name), path.join(stage, name));
-await fs.copyFile(path.join(root, '../jane-companion.css'), path.join(stage, 'offline.css'));
-await fs.copyFile(path.join(root, '../apple-touch-icon.png'), path.join(stage, 'icon.png'));
+for (const name of ['bootstrap.cjs', 'update-manager.cjs', 'update-public-key.pem']) await fs.copyFile(path.join(root, name), path.join(stage, name));
+await prepareCore(stage);
 await fs.mkdir(path.join(stage, 'assets'), { recursive: true });
 await fs.copyFile(path.join(art, 'manifest.json'), path.join(stage, 'assets/manifest.json'));
 await fs.cp(path.join(art, 'png'), path.join(stage, 'assets/png'), { recursive: true });
+await fs.copyFile(path.join(root, 'fox-artwork-v1.json'), path.join(stage, 'assets/fox-artwork-v1.json'));
 await fs.writeFile(path.join(stage, 'package.json'), JSON.stringify({ name: pkg.name, productName: pkg.productName, version: pkg.version, description: pkg.description, author: pkg.author, main: pkg.main }));
 const built = await packager({ dir: stage, out: path.join(root, 'out'), platform, arch: 'x64', name: pkg.productName,
   executableName: pkg.productName, appVersion: pkg.version, electronVersion: pkg.devDependencies.electron,

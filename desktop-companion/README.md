@@ -1,5 +1,13 @@
 # Jane Companion
 
+## Fox appearance (0.1.12)
+
+Right-click Jane or the tray icon → `形态` → `人形` / `狐狐`. The shape is a local display preference: both use the same 25 logical state IDs, live schedule, dialogue pool, mailbox and account. Changing it repaints the current art and hit mask without closing correspondence or reinitializing the cloud reader; the selected form is remembered across restarts. Existing preferences default to the human form.
+
+Install through the existing `检查在线更新` → `更新并重启` route. All shells from 0.1.2 onward still accept the same signed eight-file core. To keep the detailed fox illustrations at their full cropped resolution, the first fox selection downloads the versioned `fox-artwork-v1.json` pack from the original GitHub Pages origin (about 2.2 MB); the signed core pins both its byte length and SHA-256. The decoder validates all 25 IDs and WebP hashes and retains a local verified cache. A failed download leaves the current form usable, and subsequent switches work from the cache. New full packages include the identical pack locally.
+
+The original 25 human PNGs remain embedded and unchanged. The companion's position, window size, tag visibility, installed-app shortcut and session stay in the same existing profile. There is no new world or database key.
+
 Windows companion for the existing C-NC app. It displays the approved transparent artwork in a frameless, always-on-top Electron window. Single-click to see the current state and dialogue, drag to move, double-click to open the existing app, right-click for size/visibility and update controls. Windows forwards mouse moves while the transparent pixels let clicks pass through.
 
 ## Build
@@ -71,13 +79,13 @@ One initial replacement of the old portable package is required. Hosted HTML/CSS
 
 The immutable bootstrap verifies Ed25519 signatures against the bundled public key and verifies each SHA-256 checksum. A strict eight-file whitelist, 1 MiB limit and minimum shell version bound the update. It stages a new core in user data, changes an atomic pointer and relaunches. Every startup verifies installed bytes; a failed boot or modified core falls back to the previous healthy core or the bundled one. No renderer can supply a feed URL, signing key, program path or executable update payload. The bootstrap, updater, public key, Electron runtime and artwork are deliberately outside the small-core update format; changing these still requires a new full package.
 
-After the final build, publish the matching signed feed with the source:
+Publish the matching signed feed with the current source:
 
 ```sh
 node make-update.mjs /absolute/private/path/Jane_Companion_Update_Signing_Private_Key.pem
 ```
 
-The Ed25519 private signing key must be retained privately outside the repository. Never commit it, embed it in a download, or replace the pinned public key casually: existing installations need that exact key to verify future small-core updates. `make-update.mjs` self-verifies with the tracked public key and fails on a mismatch. The feed is versioned from `package.json`; bump the package version for a new core release. Approved images are already embedded and are not re-downloaded by the updater.
+The Ed25519 private signing key must be retained privately outside the repository. Never commit it, embed it in a download, or replace the pinned public key casually: existing installations need that exact key to verify future small-core updates. `make-update.mjs` builds the eight current core files from source, pins the fox artwork release through `prepare-core.mjs`, self-verifies with the tracked public key and fails on a mismatch. The feed is versioned from `package.json`; bump the package version for a new core release. Keep the versioned fox artwork path and bytes available for installed versions.
 
 ## Validation limits
 

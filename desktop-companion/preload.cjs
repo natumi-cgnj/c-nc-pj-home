@@ -19,5 +19,10 @@ contextBridge.exposeInMainWorld('JaneDesktop', Object.freeze({
     const listener = () => callback();
     ipcRenderer.on('jane:refresh', listener);
     return () => ipcRenderer.removeListener('jane:refresh', listener);
+  },
+  onForm: callback => {
+    const listener = (_event, value) => callback(value);
+    ipcRenderer.on('jane:form', listener);
+    return () => ipcRenderer.removeListener('jane:form', listener);
   }
 }));

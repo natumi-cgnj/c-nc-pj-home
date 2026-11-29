@@ -77,21 +77,27 @@ final class CompanionWeb {
                 if (r.isForMainFrame() && !NativePolicy.page(raw)) return blocked();
                 try {
                     String file;
-                    if (path.startsWith("art/")) {
+                    if (path.startsWith("art/fox/")) {
+                        String id = path.substring(8);
+                        if (!id.endsWith(".webp") || !images.contains(id.substring(0, id.length() - 5))) return blocked();
+                        file = NativePolicy.artwork(id.substring(0, id.length() - 5), "fox");
+                    } else if (path.startsWith("art/")) {
                         String id = path.substring(4);
                         if (!id.endsWith(".png") || !images.contains(id.substring(0, id.length() - 4))) return blocked();
-                        file = "art/png/" + id;
+                        file = NativePolicy.artwork(id.substring(0, id.length() - 4), "human");
                     } else file = "site/" + path;
                     String mime = path.endsWith(".html") ? "text/html" : path.endsWith(".css") ? "text/css" :
-                        path.endsWith(".js") || path.endsWith(".mjs") ? "text/javascript" : path.endsWith(".json") ? "application/json" : "image/png";
-                    return new WebResourceResponse(mime, path.endsWith(".png") ? null : "UTF-8", 200, "OK",
+                        path.endsWith(".js") || path.endsWith(".mjs") ? "text/javascript" : path.endsWith(".json") ? "application/json" :
+                        path.endsWith(".webp") ? "image/webp" : "image/png";
+                    return new WebResourceResponse(mime, mime.startsWith("image/") ? null : "UTF-8", 200, "OK",
                         Collections.singletonMap("X-Content-Type-Options", "nosniff"), context.getAssets().open(file));
                 } catch (IOException e) { return blocked(); }
             }
             @Override public void onPageFinished(WebView v, String url) {
                 if (!destroyed && NativePolicy.bridgePage(url)) {
                     nonce = UUID.randomUUID().toString();
-                    v.evaluateJavascript("window.__janePaused=" + paused + ";window.__janeConnect && window.__janeConnect(" + JSONObject.quote(nonce) + ")", null);
+                    String form = NativePolicy.form(context.getSharedPreferences("companion", Context.MODE_PRIVATE).getString("form", "human"));
+                    v.evaluateJavascript("window.__janeForm=" + JSONObject.quote(form) + ";window.__janePaused=" + paused + ";window.__janeConnect && window.__janeConnect(" + JSONObject.quote(nonce) + ")", null);
                 }
             }
             @Override public void onReceivedError(WebView v, WebResourceRequest request, WebResourceError error) {
@@ -115,6 +121,11 @@ final class CompanionWeb {
         if (destroyed || !NativePolicy.bridgePage(view.getUrl())) return;
         if (!Arrays.asList("speech", "refresh", "signOut").contains(name)) return;
         view.evaluateJavascript("window.JaneMobile && window.JaneMobile." + name + "()", null);
+    }
+    void setForm(String value) {
+        if (destroyed || !NativePolicy.bridgePage(view.getUrl())) return;
+        String form = JSONObject.quote(NativePolicy.form(value));
+        view.evaluateJavascript("window.__janeForm=" + form + ";window.JaneMobile && window.JaneMobile.setForm(" + form + ")", null);
     }
     void paused(boolean value) {
         if (destroyed) return;

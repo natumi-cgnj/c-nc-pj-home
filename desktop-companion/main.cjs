@@ -4,6 +4,10 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const policy = require('./policy.cjs');
 const { createProgramLauncher } = require('./program-launcher.cjs');
+// The signed core pins the size and digest of the versioned image pack.
+const FOX_ARTWORK_RELEASE = /* fox-artwork-release */ null;
+const FOX_ARTWORK_NAME = 'fox-artwork-v1.json';
+const FOX_ARTWORK_URL = new URL('desktop-companion/' + FOX_ARTWORK_NAME, policy.SITE_BASE).href;
 
 // Query Windows each time the menu opens, including changes made in Task Manager.
 // The executable stays in the portable app; signed core updates live elsewhere.
@@ -41,16 +45,66 @@ function createCompanion(electron, options = {}) {
   const { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage, screen, shell, session, powerMonitor, dialog } = electron;
   const assetRoot = options.assetRoot || path.join(__dirname, 'assets');
   const manifest = JSON.parse(fs.readFileSync(path.join(assetRoot, 'manifest.json'), 'utf8'));
+  const foxRelease = options.foxRelease || FOX_ARTWORK_RELEASE;
+  let foxPack = policy.foxArtwork(manifest, options.foxArtwork), foxPending, formSequence = 0;
+  const foxAvailable = !!foxPack || policy.validFoxRelease(foxRelease);
   const base = options.baseURL || policy.SITE_BASE;
   const targetURL = new URL(policy.pageURL(base));
-  targetURL.searchParams.set('desktop', options.coreVersion || '0.1.7');
+  targetURL.searchParams.set('desktop', options.coreVersion || '0.1.12');
   const target = targetURL.href;
   const fallbackPath = path.join(__dirname, 'offline.html'), fallback = pathToFileURL(fallbackPath).href;
   const partition = 'persist:jane-companion-v1';
   let pet, loginWindow, tray, prefs = {}, quitting = false, drag = null, ignored = null, current, bubble = 0;
-  let adaptive = false, anchor, layout, spokenHeight = 208;
+  let adaptive = false, anchor, layout, spokenHeight = 208, formAware = false;
   const imageCache = new Map();
   const prefsPath = () => path.join(app.getPath('userData'), 'companion-window.json');
+  const foxCachePath = () => path.join(app.getPath('userData'), 'companion-artwork', 'fox-' + foxRelease.sha256 + '.json');
+  function localFoxPack() {
+    if (foxPack || !policy.validFoxRelease(foxRelease)) return foxPack;
+    for (const filename of [path.join(assetRoot, FOX_ARTWORK_NAME), foxCachePath()]) {
+      try {
+        if (fs.statSync(filename).size !== foxRelease.bytes) continue;
+        const pack = policy.verifiedFoxArtwork(manifest, fs.readFileSync(filename), foxRelease);
+        if (pack) { foxPack = pack; return pack; }
+      } catch {}
+    }
+    return null;
+  }
+  async function fetchFoxPack() {
+    if (localFoxPack()) return foxPack;
+    if (foxPending) return foxPending;
+    if (!policy.validFoxRelease(foxRelease)) throw Error('Fox artwork unavailable');
+    foxPending = (async () => {
+      const fetcher = options.foxFetcher || ((url, init) => electron.net.fetch(url, init));
+      const response = await fetcher(FOX_ARTWORK_URL, { cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(25000) });
+      if (!response.ok || Number(response.headers?.get('content-length')) > foxRelease.bytes || !response.body) throw Error('Fox artwork unavailable');
+      const reader = response.body.getReader(), chunks = []; let length = 0;
+      try {
+        while (true) {
+          const part = await reader.read(); if (part.done) break;
+          length += part.value.length; if (length > foxRelease.bytes) throw Error('Fox artwork too large');
+          chunks.push(Buffer.from(part.value));
+        }
+      } finally { await reader.cancel().catch(() => {}); }
+      const bytes = Buffer.concat(chunks), pack = policy.verifiedFoxArtwork(manifest, bytes, foxRelease);
+      if (!pack) throw Error('Fox artwork checksum mismatch');
+      try {
+        const file = foxCachePath(), temporary = file + '.new';
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(temporary, bytes); fs.renameSync(temporary, file);
+      } catch { /* verified in-memory art remains usable until restart */ }
+      foxPack = pack;
+      return pack;
+    })().finally(() => { foxPending = null; });
+    return foxPending;
+  }
+  function form() { return foxPack ? policy.appearance(prefs.form) : 'human'; }
+  function imageFor(id) {
+    const image = manifest.images.find(entry => entry.id === id);
+    if (!image) return null;
+    const fox = form() === 'fox' && foxPack.get(id);
+    return fox ? { ...image, width: fox.width, height: fox.height, form: 'fox' } : { ...image, form: 'human' };
+  }
   function save() { try { fs.mkdirSync(path.dirname(prefsPath()), { recursive: true }); fs.writeFileSync(prefsPath(), JSON.stringify(prefs)); } catch {} }
   const launcher = createProgramLauncher({ app, shell, dialog, Menu, preferences: () => prefs, save, getWindow: () => pet });
   function authorize(event) {
@@ -87,6 +141,30 @@ function createCompanion(electron, options = {}) {
     pet.setBounds(policy.clampBounds(desired, screen.getDisplayMatching(desired).workArea));
     rememberPosition();
   }
+  async function switchForm(next, reportFailure = true) {
+    if (!foxAvailable || !['human', 'fox'].includes(next)) return;
+    const sequence = ++formSequence;
+    if (next === 'fox' && !foxPack) {
+      try { await fetchFoxPack(); }
+      catch {
+        if (reportFailure && sequence === formSequence && !quitting) await dialog.showMessageBox({ type: 'info', title: 'Jane Companion',
+          message: '狐狐素材暂时无法下载', detail: '保持当前形态，稍后可以再次切换。', buttons: ['知道了'] });
+        return;
+      }
+    }
+    if (sequence !== formSequence || quitting || (prefs.form === next && current?.form === next)) return;
+    prefs.form = next;
+    drag = null;
+    if (current) { current = imageFor(current.id); resize(current); }
+    save();
+    // New hosted and offline UIs repaint their current logical frame without
+    // reinitializing the mailbox. Older cached pages can reload once.
+    if (formAware) pet.webContents.send('jane:form', next);
+    else {
+      if (pet.webContents.getURL() === fallback) pet.loadFile(fallbackPath);
+      else { const url = new URL(target); url.searchParams.set('formView', next); pet.loadURL(url.href); }
+    }
+  }
   function openProgram() { return launcher.open(); }
   function login() {
     if (loginWindow && !loginWindow.isDestroyed()) { loginWindow.focus(); return; }
@@ -112,6 +190,8 @@ function createCompanion(electron, options = {}) {
       ...(options.updates ? [{ label: '检查在线更新', click: () => options.updates.check(true) }] : []),
       ...startupMenuItems(app, dialog),
       { type: 'separator' },
+      ...(foxAvailable ? [{ label: '形态', submenu: [['人形', 'human'], ['狐狐', 'fox']].map(([label, value]) => ({
+        label, type: 'radio', checked: form() === value, click: () => switchForm(value) })) }] : []),
       { label: '大小', submenu: [['小', 220], ['中', 320], ['大', 440]].map(([label, extent]) => ({ label, type: 'radio', checked: (prefs.extent || 320) === extent,
         click: () => { prefs.extent = extent; if (current) resize(current); save(); } })) },
       { label: '显示状态／留言', type: 'checkbox', checked: prefs.showLabels !== false,
@@ -125,13 +205,15 @@ function createCompanion(electron, options = {}) {
   async function showMenu(withWindow = true) { (await menu()).popup(withWindow ? { window: pet } : {}); }
   ipcMain.handle('jane:manifest', event => {
     if (!authorize(event)) throw new Error('Untrusted companion frame');
-    return { version: manifest.version, nativeVersion: options.coreVersion || '0.1.7', dialogueInset: 128, messageInset: 360, sideLayout: 2, manualVisibility: true, layout: adaptive ? layout.view : null, onlineUpdates: !!options.updates, states: manifest.states, default_image: manifest.default_image,
-      images: manifest.images.map(({ id, file, width, height }) => ({ id, file, width, height })) };
+    return { version: manifest.version, nativeVersion: options.coreVersion || '0.1.12', dialogueInset: 128, messageInset: 360, sideLayout: 2, manualVisibility: true, layout: adaptive ? layout.view : null, onlineUpdates: !!options.updates, states: manifest.states, default_image: manifest.default_image,
+      form: form(), forms: foxAvailable ? ['human', 'fox'] : ['human'],
+      images: manifest.images.map(entry => { const { id, file, width, height } = imageFor(entry.id); return { id, file, width, height }; }) };
   });
   ipcMain.handle('jane:artwork', (event, id) => {
     if (!authorize(event)) throw new Error('Untrusted companion frame');
     const relative = policy.assetFile(manifest, id);
     if (!relative) throw new Error('Unknown artwork');
+    if (form() === 'fox') return 'data:image/webp;base64,' + foxPack.get(id).data;
     if (!imageCache.has(id)) {
       const bytes = fs.readFileSync(path.join(assetRoot, relative));
       if (bytes.length > 12 * 1024 * 1024) throw new Error('Oversized artwork');
@@ -147,11 +229,12 @@ function createCompanion(electron, options = {}) {
   ipcMain.on('jane:hit', (event, opaque) => { if (authorize(event) && !drag) hit(opaque === true); });
   ipcMain.on('jane:frame', (event, value) => {
     if (!authorize(event) || !value || !policy.assetFile(manifest, value.assetId)) return;
-    const image = manifest.images.find(image => image.id === value.assetId);
+    const image = imageFor(value.assetId);
+    formAware = value.formAware === true;
     const nextBubble = value.conversation === true ? 360 : value.bubble === true ? 128 : 0;
     const nextAdaptive = value.sideLayout === true;
     const nextHeight = Number.isFinite(value.speechHeight) ? Math.max(208, Math.min(512, Math.ceil(value.speechHeight))) : 208;
-    if (current?.id !== image.id || nextBubble !== bubble || nextAdaptive !== adaptive || nextHeight !== spokenHeight) {
+    if (current?.id !== image.id || current?.form !== image.form || nextBubble !== bubble || nextAdaptive !== adaptive || nextHeight !== spokenHeight) {
       if (adaptive && !nextAdaptive) {
         // Offline/older hosted UI retains the original inset layout.
         const size = policy.artworkSize(current, prefs.extent || 320);
@@ -180,12 +263,13 @@ function createCompanion(electron, options = {}) {
   });
   const ready = app.whenReady().then(() => {
     try { prefs = policy.preferences(JSON.parse(fs.readFileSync(prefsPath(), 'utf8'))); } catch {}
+    localFoxPack();
     const nativeSession = session.fromPartition(partition);
     nativeSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
     nativeSession.setPermissionCheckHandler(() => false);
     nativeSession.on('will-download', event => event.preventDefault());
     const area = screen.getPrimaryDisplay().workArea;
-    current = manifest.images.find(image => image.id === prefs.lastAsset) || manifest.images[0];
+    current = imageFor(prefs.lastAsset) || imageFor(manifest.images[0].id);
     const size = policy.artworkSize(current, prefs.extent || 320);
     const desired = { ...size, x: prefs.position?.x ?? area.x + area.width - size.width - 32,
       y: prefs.position?.y ?? area.y + area.height - size.height - 24 };
@@ -197,6 +281,7 @@ function createCompanion(electron, options = {}) {
       webPreferences: { partition, preload: path.join(__dirname, 'preload.cjs'), sandbox: true, contextIsolation: true,
         nodeIntegration: false, webviewTag: false, backgroundThrottling: false } });
     pet.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    pet.webContents.on('did-start-navigation', (_event, _url, _inPlace, mainFrame) => { if (mainFrame) formAware = false; });
     pet.webContents.on('will-navigate', (event, url) => { if (!policy.trustedPage(url, base, fallback)) event.preventDefault(); });
     pet.webContents.on('did-fail-load', (_event, code, _description, _url, mainFrame) => {
       if (mainFrame && code !== -3 && pet.webContents.getURL() !== fallback) pet.loadFile(fallbackPath);
@@ -209,7 +294,9 @@ function createCompanion(electron, options = {}) {
     powerMonitor.on('resume', () => pet.webContents.send('jane:refresh'));
     const displayChanged = () => { resize(current); if (adaptive) { anchor = { ...layout.anchor }; rememberPosition(); } save(); };
     screen.on('display-removed', displayChanged); screen.on('display-metrics-changed', displayChanged);
-    return pet.loadURL(target).catch(() => {});
+    return pet.loadURL(target).catch(() => {}).then(() => {
+      if (prefs.form === 'fox' && foxAvailable && !foxPack) switchForm('fox', false);
+    });
   });
   app.on('before-quit', () => { quitting = true; });
   app.on('second-instance', show);

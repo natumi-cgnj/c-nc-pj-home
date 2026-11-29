@@ -5,7 +5,7 @@ No Gradle/plugins, native libraries, runtime permissions beyond the manifest,
 or credentials from the main app are added to the package.
 """
 from pathlib import Path
-import argparse, hashlib, json, os, re, shutil, subprocess, zipfile
+import argparse, base64, hashlib, json, os, re, shutil, subprocess, zipfile
 
 root = Path(__file__).resolve().parent
 repo = root.parent
@@ -36,6 +36,20 @@ build = root / 'build'
 if build.exists(): shutil.rmtree(build)
 site = build / 'assets/site'; site.mkdir(parents=True)
 shutil.copytree(args.artwork / 'png', build / 'assets/art/png')
+fox = json.loads((repo / 'desktop-companion/fox-artwork-v1.json').read_text())
+assert fox['format'] == 'jane-fox-art-v1'
+assert len(fox['images']) == len(approved['images']) == 25
+assert {entry['id'] for entry in fox['images']} == {entry['id'] for entry in approved['images']}
+fox_dir = build / 'assets/art/fox'
+fox_dir.mkdir(parents=True)
+for entry in fox['images']:
+    assert re.fullmatch(r'[0-9]{2}_[a-z0-9_]+', entry['id'])
+    assert all(isinstance(entry[k], int) and 1 <= entry[k] <= 1024 for k in ('width', 'height'))
+    data = base64.b64decode(entry['data'], validate=True)
+    assert base64.b64encode(data).decode() == entry['data']
+    assert data[:4] == b'RIFF' and data[8:12] == b'WEBP'
+    assert hashlib.sha256(data).hexdigest() == entry['sha256']
+    (fox_dir / (entry['id'] + '.webp')).write_bytes(data)
 for file in (root / 'web').iterdir():
     if file.is_file(): shutil.copy2(file, site / file.name)
 shutil.copy2(args.supabase, site / 'supabase.js')
@@ -78,6 +92,9 @@ run(args.tools / 'zipalign', '-c', '-p', '4', args.output)
 with zipfile.ZipFile(args.output) as archive:
     assert archive.testzip() is None
     assert len([n for n in archive.namelist() if n.startswith('assets/art/png/')]) == 25
+    assert len([n for n in archive.namelist() if n.startswith('assets/art/fox/')]) == 25
+    for entry in fox['images']:
+        assert hashlib.sha256(archive.read('assets/art/fox/' + entry['id'] + '.webp')).hexdigest() == entry['sha256']
     assert 'classes.dex' in archive.namelist()
     assert not any('.p12' in n or 'password' in n or '.pem' in n for n in archive.namelist())
 print(json.dumps({'apk': str(args.output), 'bytes': args.output.stat().st_size, 'sha256': hashlib.sha256(args.output.read_bytes()).hexdigest(),

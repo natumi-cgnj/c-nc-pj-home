@@ -22,6 +22,11 @@ public final class NativePolicy {
         return "mobile.html".equals(path) || "login.html".equals(path);
     }
     public static boolean bridgePage(String raw) { return "mobile.html".equals(asset(raw)); }
+    public static String form(String value) { return "fox".equals(value) ? "fox" : "human"; }
+    public static String artwork(String id, String form) {
+        if (id == null || !id.matches("[0-9]{2}_[a-z0-9_]+")) return null;
+        return "fox".equals(form(form)) ? "art/fox/" + id + ".webp" : "art/png/" + id + ".png";
+    }
     public static boolean network(String raw) {
         try {
             URI uri = new URI(raw);

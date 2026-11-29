@@ -1,6 +1,14 @@
 'use strict';
 const bridge = window.JaneDesktop, root = document.getElementById('companion'), img = document.getElementById('artwork');
-bridge.artwork('00_tea').then(data => { img.src = data; bridge.frame({ assetId: '00_tea', label: '离线 · 点击重试连接' }); });
+let paintSequence = 0;
+function paint() {
+  const sequence = ++paintSequence;
+  bridge.artwork('00_tea').then(data => { if (sequence === paintSequence) {
+    img.src = data; bridge.frame({ assetId: '00_tea', label: '离线 · 点击重试连接', formAware: true });
+  } });
+}
+bridge.onForm?.(paint);
+paint();
 document.getElementById('connect').onclick = () => bridge.reconnect();
 img.ondblclick = () => bridge.openProgram();
 root.oncontextmenu = event => { event.preventDefault(); bridge.menu(); };

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
+import crypto from 'node:crypto';
 import policy from '../policy.cjs';
 import main from '../main.cjs';
 
@@ -13,6 +14,8 @@ test('native policy limits artwork and navigation, validates saved settings and 
   assert.equal(policy.assetFile({ images: [{ id: 'bad', file: '../../secrets.png' }] }, 'bad'), null);
   assert.equal(policy.assetFile({ images: [{ id: 'ok', file: 'png/00_tea.png' }] }, 'ok'), 'png/00_tea.png');
   assert.deepEqual(policy.preferences({ extent: 999999, position: { x: 'bad', y: 1 } }), { extent: 320, onTop: true, lastAsset: '', showLabels: true });
+  assert.equal(policy.preferences({ form: 'fox' }).form, 'fox');
+  assert.equal(policy.appearance(policy.preferences({ form: '../private' }).form), 'human');
   assert.deepEqual(policy.clampBounds({ x: -9999, y: -1, width: 300, height: 400 }, { x: -1920, y: 0, width: 1920, height: 1080 }), { x: -2180, y: 0, width: 300, height: 400 });
   assert.deepEqual(policy.artworkSize({ width: 1000, height: 500 }, 320), { width: 344, height: 202 });
   assert.deepEqual(policy.artworkSize({ width: 1000, height: 500 }, 320, true), { width: 344, height: 330 });
@@ -25,10 +28,11 @@ function nativeFixture(directory) {
     constructor(options) {
       super(); this.options = options; this.bounds = { x: options.x, y: options.y, width: options.width, height: options.height }; this.visible = false;
       this.webContents = new EventEmitter(); this.webContents.mainFrame = { url: '' }; this.webContents.send = (...args) => { this.lastMessage = args; };
+      this.loads = [];
       this.webContents.setWindowOpenHandler = cb => { this.popupHandler = cb; }; this.webContents.getURL = () => this.webContents.mainFrame.url;
       windows.push(this);
     }
-    loadURL(url) { this.webContents.mainFrame.url = url; return Promise.resolve(); }
+    loadURL(url) { this.loads.push(url); this.webContents.mainFrame.url = url; return Promise.resolve(); }
     loadFile(file) { return this.loadURL('file://' + file); }
     isDestroyed() { return false; } isVisible() { return this.visible; } showInactive() { this.visible = true; } hide() { this.visible = false; } focus() {}
     setBounds(value) { this.bounds = value; } getBounds() { return { ...this.bounds }; }
@@ -48,6 +52,105 @@ function nativeFixture(directory) {
     session: { fromPartition: () => nativeSession }, powerMonitor: new EventEmitter() };
   return { electron, windows, handles, listeners, opened, launched, menus, nativeSession, cursor(value) { cursor = value; } };
 }
+
+test('shape selection preserves current logical state, open panels and local preferences', async t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'jane-forms-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const assets = path.join(directory, 'assets'); fs.mkdirSync(path.join(assets, 'png'), { recursive: true });
+  const manifest = { version: 1, states: { home: { tea: 'png/00_tea.png' } }, images: [
+    { id: '00_tea', file: 'png/00_tea.png', width: 1000, height: 1400 }
+  ] };
+  fs.writeFileSync(path.join(assets, 'manifest.json'), JSON.stringify(manifest));
+  fs.writeFileSync(path.join(assets, 'png/00_tea.png'), 'fixture-png');
+  const bytes = Buffer.from('RIFF0000WEBPfixture');
+  const fox = { format: 'jane-fox-art-v1', images: [{ id: '00_tea', width: 500, height: 350,
+    data: bytes.toString('base64'), sha256: crypto.createHash('sha256').update(bytes).digest('hex') }] };
+  assert.ok(policy.foxArtwork(manifest, fox));
+  for (const bad of [
+    { ...fox, images: [] },
+    { ...fox, images: [{ ...fox.images[0], id: '../private' }] },
+    { ...fox, images: [{ ...fox.images[0], sha256: 'a'.repeat(64) }] }
+  ]) assert.equal(policy.foxArtwork(manifest, bad), null);
+  fs.writeFileSync(path.join(directory, 'companion-window.json'), JSON.stringify({ extent: 220, showLabels: false }));
+  const f = nativeFixture(directory), companion = main.createCompanion(f.electron, { assetRoot: assets, foxArtwork: fox });
+  await companion.ready;
+  const pet = companion.getWindow(), valid = { sender: pet.webContents, senderFrame: pet.webContents.mainFrame };
+  const invoke = name => f.handles.get(name);
+  const select = async form => {
+    await f.listeners.get('jane:menu')(valid);
+    const menu = f.menus.at(-1).find(x => x.label === '形态');
+    const choice = menu.submenu.find(x => x.label === (form === 'fox' ? '狐狐' : '人形'));
+    await choice.click();
+  };
+  assert.equal(invoke('jane:manifest')(valid).form, 'human');
+  assert.deepEqual(invoke('jane:manifest')(valid).states, manifest.states);
+  f.listeners.get('jane:frame')(valid, { assetId: '00_tea', label: '喝茶', conversation: true, sideLayout: true, formAware: true });
+  const before = pet.loads.length;
+  await select('fox');
+  assert.equal(pet.loads.length, before, 'switching must not reload an open mailbox');
+  assert.deepEqual(pet.lastMessage, ['jane:form', 'fox']);
+  assert.equal(invoke('jane:artwork')(valid, '00_tea'), 'data:image/webp;base64,' + fox.images[0].data);
+  assert.deepEqual(invoke('jane:manifest')(valid).images[0], { id: '00_tea', file: 'png/00_tea.png', width: 500, height: 350 });
+  assert.deepEqual(invoke('jane:manifest')(valid).states, manifest.states);
+  let saved = JSON.parse(fs.readFileSync(path.join(directory, 'companion-window.json')));
+  assert.equal(saved.form, 'fox'); assert.equal(saved.extent, 220); assert.equal(saved.lastAsset, '00_tea');
+  assert.equal(saved.showLabels, false); assert.ok(saved.artworkAnchor);
+  await select('human');
+  assert.match(invoke('jane:artwork')(valid, '00_tea'), /^data:image\/png;base64,/);
+  assert.equal(pet.loads.length, before);
+  assert.equal(pet.getTitle(), 'Jane · 喝茶');
+  // An older cached renderer has no appearance event listener.
+  f.listeners.get('jane:frame')(valid, { assetId: '00_tea', label: '喝茶', conversation: false, sideLayout: true });
+  await select('fox');
+  assert.match(pet.loads.at(-1), /formView=fox/);
+  const restarted = nativeFixture(directory), fresh = main.createCompanion(restarted.electron, { assetRoot: assets, foxArtwork: fox });
+  await fresh.ready;
+  const w = fresh.getWindow();
+  assert.equal(restarted.handles.get('jane:manifest')({ sender: w.webContents, senderFrame: w.webContents.mainFrame }).form, 'fox');
+});
+
+test('signed fox release is downloaded once, rejects changed bytes and opens from its verified offline cache', async t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'jane-art-cache-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const assets = path.join(directory, 'assets'); fs.mkdirSync(path.join(assets, 'png'), { recursive: true });
+  const manifest = { version: 1, states: {}, images: [{ id: '00_tea', file: 'png/00_tea.png', width: 100, height: 150 }] };
+  fs.writeFileSync(path.join(assets, 'manifest.json'), JSON.stringify(manifest));
+  fs.writeFileSync(path.join(assets, 'png/00_tea.png'), 'fixture-png');
+  const data = Buffer.from('RIFF0000WEBPfixture');
+  const bytes = Buffer.from(JSON.stringify({ format: 'jane-fox-art-v1', images: [{ id: '00_tea', width: 180, height: 140,
+    data: data.toString('base64'), sha256: crypto.createHash('sha256').update(data).digest('hex') }] }));
+  const release = { format: 'jane-fox-release-v1', bytes: bytes.length, sha256: crypto.createHash('sha256').update(bytes).digest('hex') };
+  let requests = 0, altered = true, finish;
+  const f = nativeFixture(directory), companion = main.createCompanion(f.electron, { assetRoot: assets, foxRelease: release,
+    foxFetcher: async (url, init) => {
+      requests++;
+      assert.equal(url, policy.SITE_BASE + 'desktop-companion/fox-artwork-v1.json'); assert.equal(init.redirect, 'error');
+      if (altered) return new Response(Buffer.alloc(bytes.length, 65));
+      if (finish) await finish.promise;
+      return new Response(bytes);
+    } });
+  await companion.ready;
+  const pet = companion.getWindow(), valid = { sender: pet.webContents, senderFrame: pet.webContents.mainFrame };
+  const api = f.handles.get('jane:manifest');
+  await f.listeners.get('jane:menu')(valid);
+  const items = f.menus.at(-1).find(x => x.label === '形态').submenu, human = items[0], fox = items[1];
+  await fox.click();
+  assert.equal(api(valid).form, 'human', 'invalid bytes do not change appearance');
+  altered = false;
+  let releaseDownload; finish = { promise: new Promise(resolve => { releaseDownload = resolve; }) };
+  const first = fox.click(), second = fox.click(); await human.click(); releaseDownload();
+  await Promise.all([first, second]);
+  assert.equal(api(valid).form, 'human', 'later user choice wins over the completed download');
+  assert.equal(requests, 2, 'simultaneous choices share one download');
+  await fox.click();
+  assert.equal(api(valid).form, 'fox'); assert.equal(requests, 2);
+  assert.equal(f.handles.get('jane:artwork')(valid, '00_tea'), 'data:image/webp;base64,' + data.toString('base64'));
+  const r = nativeFixture(directory), reboot = main.createCompanion(r.electron, { assetRoot: assets, foxRelease: release,
+    foxFetcher: async () => { throw Error('No network needed'); } });
+  await reboot.ready;
+  const window = reboot.getWindow();
+  assert.equal(r.handles.get('jane:manifest')({ sender: window.webContents, senderFrame: window.webContents.mainFrame }).form, 'fox');
+});
 
 function startupFixture() {
   const executable = 'C:\\Users\\Milo\\Desktop\\Jane Companion\\Jane Companion.exe';

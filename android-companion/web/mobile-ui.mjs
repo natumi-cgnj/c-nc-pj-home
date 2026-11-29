@@ -4,7 +4,14 @@ import { createMobileClient } from './mobile-config.mjs';
 const background = new URLSearchParams(location.search).get('background') === '1';
 const client = createMobileClient();
 let nativeToken = '', model, sending = false, composing = false, initialized = false, lastHistory = '', owner = '';
+let form = 'human';
 const history = document.getElementById('history'), textarea = document.getElementById('text');
+function paintPortrait(assetId = model?.frame()?.assetId || '00_tea') {
+  const src = form === 'fox' ? 'art/fox/' + assetId + '.webp' : 'art/' + assetId + '.png';
+  const portrait = document.getElementById('portrait');
+  if (portrait.getAttribute('src') !== src) portrait.setAttribute('src', src);
+}
+function setForm(value) { form = value === 'fox' ? 'fox' : 'human'; if (!background) paintPortrait(); }
 function post(value) { if (nativeToken && window.JaneAndroid) window.JaneAndroid.postMessage(nativeToken, JSON.stringify(value)); }
 function entry(name, text, stamp, mine = false) {
   const row = document.createElement('article'); row.className = mine ? 'entry mine' : 'entry his';
@@ -18,7 +25,7 @@ function render(value) {
   const frame = value.frame();
   document.getElementById('state').textContent = value.status === 'connected' ? frame.label : value.status === 'connecting' ? '正在同步…' :
     value.hasSnapshot ? frame.label + ' · 离线缓存' : '暂时无法连接，稍后可以重试。';
-  document.getElementById('portrait').src = 'art/' + frame.assetId + '.png';
+  paintPortrait(frame.assetId);
   if (owner !== value.owner) {
     owner = value.owner; lastHistory = ''; textarea.value = owner ? value.mail.read('text', value.mail.draft?.text || '') : '';
   }
@@ -60,10 +67,11 @@ async function initialize() {
   const manifest = await (await fetch('manifest.json')).json();
   model = new MobileCompanion({ client, storage: localStorage, runtime: window.CharacterRuntime, manifest, onChange: render, post });
   window.JaneMobile = {
-    speech: () => model.speech(), refresh: () => model.refresh(),
+    speech: () => model.speech(), refresh: () => model.refresh(), setForm,
     setPaused: paused => paused ? model.pause() : model.resume(),
     signOut: async () => { await client.auth.signOut(); if (!background) location.replace('login.html'); }
   };
+  setForm(window.__janeForm);
   if (!window.__janePaused) await model.resume();
   window.addEventListener('online', () => model.refresh());
   window.addEventListener('storage', event => {
