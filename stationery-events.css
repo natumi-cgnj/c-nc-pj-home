@@ -8,7 +8,11 @@
 
 /* Events uses the shared Techo header and bottom navigation. LOG and CART stay inside it. */
 .se-subnav{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;max-width:1120px;margin:0 auto;padding:0 clamp(16px,4vw,32px);border-bottom:1px solid #f0f0f0}
-.se-tabs{display:flex;align-items:stretch;gap:24px;min-width:0}
+.se-tabs{display:flex;align-items:stretch;gap:24px;flex:1;min-width:0;max-width:100%;overflow-x:auto;scrollbar-width:none}
+.se-tabs::-webkit-scrollbar{display:none}
+.se-custom-tabs{display:contents}
+.se-tabs .se-custom-tab{flex:0 0 auto;max-width:min(44vw,190px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.se-add-category{flex:0 0 auto}
 .se-tabs button{position:relative;padding:13px 0 12px;border:0;background:none;font-size:10px;line-height:1.4;color:#aaa;letter-spacing:.7px;white-space:nowrap}
 .se-tabs button.active{color:var(--se-accent)}
 .se-tabs button.active::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:#C69A42}
@@ -19,8 +23,11 @@
 .se-shell{width:100%;max-width:1120px;margin:0 auto;padding:18px clamp(16px,4vw,32px) 26px}
 .se-view{display:none}.se-view.active{display:block}
 .se-list-toolbar,.se-heading,.se-section-head{display:flex;align-items:center;gap:12px}
-.se-list-toolbar{justify-content:space-between;flex-wrap:wrap;gap:8px 24px;padding:0 0 12px}
-.se-heading{justify-content:flex-start;min-width:0;gap:9px}
+.se-list-toolbar{justify-content:space-between;flex-wrap:nowrap;gap:10px 24px;padding:0 0 12px}
+.se-list-actions{display:flex;align-items:center;gap:15px;flex:0 0 auto;margin-left:auto}
+.se-category-edit{font-size:16px;line-height:1;padding:8px 4px}
+.se-heading{justify-content:flex-start;flex:1;min-width:0;gap:9px}
+.se-heading h2{min-width:0;overflow-wrap:anywhere}
 .se-heading h2,.se-section-head h3{font-size:13px;font-weight:500;line-height:1.5;color:var(--se-copy);letter-spacing:.35px}
 .se-count{font-size:11px;color:var(--se-faint);font-variant-numeric:tabular-nums;white-space:nowrap}
 .se-btn,.se-mini{appearance:none;-webkit-appearance:none;border:0;border-radius:0;background:none;color:var(--se-accent);font-family:inherit;font-size:12px;font-weight:500;line-height:1.4;text-decoration:none;padding:10px 0;white-space:nowrap;cursor:pointer}
@@ -49,7 +56,11 @@ button.se-event-card[aria-expanded="true"]::after{transform:rotate(-45deg)}
 .se-event-date{font-size:11px;color:var(--se-faint);font-variant-numeric:tabular-nums;letter-spacing:.3px}
 .se-event-name{font-size:15px;line-height:1.45;font-weight:500;letter-spacing:.18px;color:var(--se-copy);overflow-wrap:anywhere}
 .se-event-location{font-size:12px;line-height:1.5;color:var(--se-muted);overflow-wrap:anywhere}
-.se-event-meta{font-size:11px;line-height:1.5;letter-spacing:.15px;color:var(--se-faint);margin-top:3px}
+.se-event-ticket{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px;font-size:11px;line-height:1.5;letter-spacing:.15px;color:var(--se-faint);margin-top:3px}
+.se-ticket-amount{color:var(--se-muted);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.se-event-tallies{display:grid;flex:0 0 auto;grid-template-columns:auto;gap:10px;min-width:86px;align-content:center;justify-items:stretch;padding-right:5px}
+.se-event-tally{display:grid;grid-template-columns:auto minmax(1.5em,auto);gap:13px;align-items:baseline;justify-content:end;font-size:12px;line-height:1.35;color:var(--se-faint);white-space:nowrap}
+.se-event-tally strong{font-size:14px;font-weight:500;color:var(--se-copy);font-variant-numeric:tabular-nums;text-align:right}
 .se-event-note{font-size:13px;line-height:1.65;color:var(--se-copy);overflow-wrap:anywhere;white-space:pre-wrap;margin-top:5px}
 
 /* One expandable row per attended event, with its original detail sections below. */
@@ -133,8 +144,13 @@ button.se-row-main:hover .se-row-name,.se-cart-name:hover .se-row-name{color:var
 @media(max-width:599px){
   .se-shell{padding-top:15px}
   .se-subnav{padding-inline:16px}
+  .se-tabs{gap:17px}
+  .se-list-actions{gap:9px}
   .se-list-toolbar{gap:8px;padding-bottom:10px}
-  .se-event-card{gap:13px;padding:14px 0}
+  .se-event-card{gap:11px;padding:14px 0}
+  .se-event-tallies{min-width:0;gap:7px;padding-right:0}
+  .se-event-tally{gap:6px;font-size:10px}
+  .se-event-tally strong{font-size:12px}
   .se-poster{width:82px;flex-basis:82px}
   .se-section{margin-top:15px}
   .se-item-media{width:40px;height:40px;flex-basis:40px}

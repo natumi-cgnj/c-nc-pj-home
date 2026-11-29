@@ -130,15 +130,15 @@ test('event log retains its synchronized key and backup inside the first Techo t
   assert.match(read('techo-inventory.js'),/get\('inventoryItem'\)/);
 });
 
-test('Events has a four-field objective editor and a separate subjective editor',()=>{
+test('Events has a five-field objective editor and a separate subjective editor',()=>{
   const source=fs.readFileSync(path.join(__dirname,'..','stationery-events.js'),'utf8');
   const basic=source.match(/<form class="se-form" id="seEventForm"[\s\S]*?<\/form>/)[0];
   const summary=source.match(/<form class="se-form" id="seSummaryForm"[\s\S]*?<\/form>/)[0];
-  for(const id of ['seEventName','seEventDate','seEventLocation'])assert.match(basic,new RegExp('id="'+id+'"'));
+  for(const id of ['seEventName','seEventDate','seEventLocation','seEventTicket'])assert.match(basic,new RegExp('id="'+id+'"'));
   assert.match(basic,/imageEditor\('Event',true\)/);
   assert.doesNotMatch(basic,/textarea|seEventNote|seEventHappy|seEventInteresting/);
   for(const id of ['seEventNote','seEventHappy','seEventInteresting'])assert.match(summary,new RegExp('id="'+id+'"'));
-  assert.doesNotMatch(summary,/seEventName|seEventDate|seEventLocation|imageEditor\(/);
+  assert.doesNotMatch(summary,/seEventName|seEventDate|seEventLocation|seEventTicket|imageEditor\(/);
   assert.match(source,/signature\(basicSnapshot\(existing\)\)!==draft.original/);
   assert.match(source,/signature\(summarySnapshot\(existing\)\)!==draft.original/);
 });
@@ -151,4 +151,109 @@ test('event rows expand independently in the log and retain a one-column desktop
   assert.doesNotMatch(source,/id="seDetailView"|navigate\('detail'\)/);
   assert.match(css,/\.se-event-list\{display:grid;grid-template-columns:minmax\(0,1fr\)/);
   assert.doesNotMatch(css,/\.se-event-list\{[^}]*repeat\(2/);
+});
+
+test('ticket information is optional, accepts yen and free admission, and survives later record changes',()=>{
+  let state=base();
+  assert.equal(M.eventById(state,'a').ticket,'');
+  state=M.updateEvent(state,'a',{ticket:'800円'});
+  assert.equal(M.eventById(state,'a').ticket,'800円');
+  assert.equal(M.eventById(state,'a').note,'很开心');
+  state=M.updateEvent(state,'a',{happy:['新的感想']});
+  state=M.addWish(state,'a',{name:'胶带',reason:'sold-out'},'ticket-wish');
+  assert.equal(M.eventById(M.normalize(state),'a').ticket,'800円');
+  state=M.newEvent(state,{name:'免费展会',date:'2026-11-28',ticket:0},'free');
+  assert.equal(M.eventById(state,'free').ticket,'0');
+  state=M.updateEvent(state,'free',{ticket:'無料'});
+  assert.equal(M.eventById(state,'free').ticket,'無料');
+});
+test('the event row displays the ticket in its information block and acquisition/liked counts on the right',()=>{
+  const source=fs.readFileSync(path.join(__dirname,'..','stationery-events.js'),'utf8');
+  const css=fs.readFileSync(path.join(__dirname,'..','stationery-events.css'),'utf8');
+  assert.match(source,/ticket:\['チケット','チケット','チケット'\]/);
+  assert.match(source,/bought:\['入手','入手','Acquired'\],missedShort:\['心动'/);
+  assert.match(source,/class="se-event-ticket"[\s\S]*?ticketAmount\(event.ticket\)/);
+  assert.match(source,/class="se-event-tallies"[\s\S]*?event.purchases.length[\s\S]*?event.missed.length/);
+  assert.match(css,/\.se-event-tallies\{display:grid;[^}]*grid-template-columns:auto/);
+});
+
+test('custom event categories survive normalization, movement, renaming and safe removal without losing records',()=>{
+  const old={version:1,events:[{id:'legacy',name:'旧展会',date:'2026-11-10',poster:'https://example.test/p.jpg',ticket:'無料',note:'记忆',happy:[],interesting:[],purchases:[],missed:[]}],cart:[]};
+  let state=M.normalize(old);
+  assert.deepEqual(state.categories,[]);
+  assert.equal(M.eventsInCategory(state)[0].categoryId,null);
+  state=M.addCategory(state,'朋友去的展会','friends');
+  state=M.addCategory(state,'线下活动','offline');
+  assert.throws(()=>M.addCategory(state,'LOG','bad'),/duplicate-category/);
+  assert.throws(()=>M.addCategory(state,'朋友去的展会','bad'),/duplicate-category/);
+  state=M.addWish(state,'legacy',{name:'胶带',reason:'sold-out'},'wish');
+  state=M.updateEvent(state,'legacy',{categoryId:'friends'});
+  assert.equal(M.eventsInCategory(state).length,0);
+  assert.equal(M.eventsInCategory(state,'friends')[0].ticket,'無料');
+  assert.equal(M.cartRows(state)[0].event.id,'legacy');
+  state=M.renameCategory(state,'friends','代购展会');
+  assert.equal(M.eventById(state,'legacy').categoryId,'friends');
+  assert.equal(M.categoryById(state,'friends').name,'代购展会');
+  assert.throws(()=>M.updateEvent(state,'legacy',{categoryId:'missing'}),/missing-category/);
+  state=M.removeCategory(state,'friends');
+  const record=M.eventById(M.normalize(state),'legacy');
+  assert.equal(record.categoryId,null);
+  assert.equal(record.note,'记忆');
+  assert.equal(record.poster,'https://example.test/p.jpg');
+  assert.equal(record.ticket,'無料');
+  assert.equal(record.missed.length,1);
+  assert.equal(M.cartRows(state).length,1);
+});
+
+test('the Events view adds custom pages, creates records on the active page and moves them from the basic editor',()=>{
+  const vm=require('node:vm');
+  const src=fs.readFileSync(path.join(__dirname,'..','stationery-events.js'),'utf8');
+  const nodes=new Map();
+  function element(id){
+    if(nodes.has(id))return nodes.get(id);
+    const classes=new Set(),handlers=new Map();
+    const node={id,value:'',innerHTML:'',textContent:'',hidden:false,open:false,disabled:false,dataset:{},style:{},handlers,
+      classList:{toggle(k,v){v?classes.add(k):classes.delete(k);},contains(k){return classes.has(k);}},
+      setAttribute(k,v){this[k]=v;},removeAttribute(k){delete this[k];},
+      querySelectorAll(){return [];},querySelector(){return {focus(){},scrollIntoView(){}};},
+      addEventListener(k,fn){handlers.set(k,fn);},focus(){},showModal(){this.open=true;},close(){this.open=false;handlers.get('close')?.();}};
+    nodes.set(id,node);return node;
+  }
+  const seed=M.addWish(M.newEvent(M.empty(),{name:'之前的展会',date:'2026-11-13',ticket:'500円'},'old'),'old',{name:'待买贴纸',reason:'sold-out'},'wish');
+  const storage=new MemoryStorage({[M.KEY]:JSON.stringify(seed)});
+  const w={StationeryEventsModel:M,TechoInventoryModel:T,localStorage:storage,AppLanguage:{uiLanguage:'zh'},
+    TechoTags:{render(id,choices,value){element(id).value=String(value??'');element(id+'Tags').choices=choices;}},
+    scrollTo(){},confirm(){return true;},addEventListener(){}};
+  vm.runInNewContext(src,{window:w,document:{getElementById:element},console,setTimeout:()=>0,clearTimeout(){}});
+  const click=(action,extra={})=>element('seRoot').handlers.get('click')({target:{closest:()=>({dataset:{action,...extra}})}});
+  const submit=id=>element(id).handlers.get('submit')({preventDefault(){}});
+  const read=()=>M.read(storage);
+  assert.match(element('seLogList').innerHTML,/之前的展会/);
+  click('new-category');element('seCategoryName').value='朋友去的展会';submit('seCategoryForm');
+  const cat=read().categories[0].id;
+  assert.equal(element('seLogHeading').textContent,'朋友去的展会');
+  assert.doesNotMatch(element('seLogList').innerHTML,/之前的展会/);
+  click('new-event');assert.equal(element('seEventCategoryField').hidden,true);
+  element('seEventName').value='帮我代购的展会';element('seEventDate').value='2026-11-28';element('seEventTicket').value='無料';
+  submit('seEventForm');assert.equal(M.eventsInCategory(read(),cat)[0].name,'帮我代购的展会');
+  click('log');assert.match(element('seLogList').innerHTML,/之前的展会/);assert.doesNotMatch(element('seLogList').innerHTML,/帮我代购的展会/);
+  click('open-event',{id:'old'});click('edit-event',{event:'old'});
+  assert.equal(element('seEventCategoryField').hidden,false);
+  assert.equal(element('seEventCategory').value,'');
+  element('seEventCategory').value=cat;submit('seEventForm');
+  assert.equal(element('seLogHeading').textContent,'朋友去的展会');
+  assert.equal(M.eventById(read(),'old').categoryId,cat);
+  assert.equal(M.eventById(read(),'old').ticket,'500円');
+  assert.match(element('seLogList').innerHTML,/之前的展会/);assert.match(element('seLogList').innerHTML,/帮我代购的展会/);
+  click('cart');assert.match(element('seCartList').innerHTML,/待买贴纸/);
+  click('open-source',{id:'old'});assert.equal(element('seLogHeading').textContent,'朋友去的展会');
+  assert.equal(w.StationeryEventsPage.back(),true);assert.equal(element('seCartTab').classList.contains('active'),true);
+  click('category-tab',{id:cat});click('edit-category');element('seCategoryName').value='朋友代购';submit('seCategoryForm');
+  assert.equal(element('seLogHeading').textContent,'朋友代购');
+  click('edit-category');click('delete-category');
+  assert.equal(read().categories.length,0);assert.equal(read().events.length,2);assert.equal(M.eventsInCategory(read()).length,2);
+  assert.equal(M.cartRows(read()).length,1);
+  const markup=element('seRoot').innerHTML;
+  assert.match(markup,/<div class="se-subnav">[\s\S]*?id="seNewCategory"/);
+  assert.match(markup,/<div class="se-list-actions">[\s\S]*?id="seNewEvent"/);
 });

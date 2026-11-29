@@ -7,11 +7,12 @@
   'use strict';
   const KEY = 'stationery_event_log_v1';
   const REASONS = Object.freeze(['expensive','sold-out','hesitated','other']);
-  const empty = () => ({version:1,events:[],cart:[]});
+  const empty = () => ({version:1,categories:[],events:[],cart:[]});
   const text = value => typeof value === 'string' ? value.trim() : '';
   const lines = values => (Array.isArray(values) ? values : []).map(text).filter(Boolean);
   const makeId = prefix => Techo.makeId(prefix);
   const eventById = (state,id) => state.events.find(event=>event.id===id);
+  const categoryById = (state,id) => (state.categories||[]).find(category=>category.id===id);
   const purchaseById = (state,eventId,id) => eventById(state,eventId)?.purchases.find(item=>item.id===id);
   const wishById = (state,eventId,id) => eventById(state,eventId)?.missed.find(item=>item.id===id);
   function dateValue(input) {
@@ -21,7 +22,7 @@
     return date;
   }
   function metadata(input) {
-    const result = {name:text(input.name),date:dateValue(input.date),location:text(input.location),poster:text(input.poster),note:text(input.note),happy:lines(input.happy),interesting:lines(input.interesting)};
+    const result = {name:text(input.name),date:dateValue(input.date),location:text(input.location),poster:text(input.poster),categoryId:text(input.categoryId)||null,ticket:typeof input.ticket==='number'&&Number.isFinite(input.ticket)&&input.ticket>=0?String(input.ticket):text(input.ticket),note:text(input.note),happy:lines(input.happy),interesting:lines(input.interesting)};
     if (!result.name) throw new Error('invalid-event');
     return result;
   }
@@ -44,10 +45,26 @@
       purchases:(Array.isArray(input.purchases)?input.purchases:[]).map(p=>purchaseRecord(p,text(p.id),text(p.inventoryId))),
       missed:(Array.isArray(input.missed)?input.missed:[]).map(w=>wishRecord(w,text(w.id)))};
   }
+  function categoryRecord(input) {
+    const category={id:text(input?.id),name:text(input?.name)};
+    if(!category.id||!category.name)throw new Error('invalid-category');
+    return category;
+  }
+  function checkedCategoryName(state,input,excludeId=null){
+    const name=text(input),key=name.toLocaleLowerCase();
+    if(!name||name.length>40)throw new Error('invalid-category');
+    if(['log','cart'].includes(key)||(state.categories||[]).some(c=>c.id!==excludeId&&c.name.toLocaleLowerCase()===key))throw new Error('duplicate-category');
+    return name;
+  }
+  function checkCategory(state,id){if(id&&!categoryById(state,id))throw new Error('missing-category');}
   const cartKey = (eventId,wishId) => JSON.stringify([eventId,wishId]);
   function normalize(value) {
     if (!value || value.version!==1 || !Array.isArray(value.events) || !Array.isArray(value.cart)) throw new Error('invalid-event-log');
+    const categories=(Array.isArray(value.categories)?value.categories:[]).map(categoryRecord);
+    const categoryIds=new Set(categories.map(c=>c.id));
+    if(categoryIds.size!==categories.length)throw new Error('duplicate-id');
     const events=value.events.map(e=>eventRecord(e,text(e.id)));
+    for(const event of events)if(event.categoryId&&!categoryIds.has(event.categoryId))event.categoryId=null;
     if(new Set(events.map(e=>e.id)).size!==events.length)throw new Error('duplicate-id');
     const inventoryIds = new Set(), wishKeys = new Set();
     for(const e of events) {
@@ -64,29 +81,51 @@
       const eventId=text(ref?.eventId),wishId=text(ref?.wishId),key=cartKey(eventId,wishId);
       if(wishKeys.has(key)&&!seen.has(key)){seen.add(key);cart.push({eventId,wishId});}
     }
-    return {version:1,events,cart};
+    return {version:1,categories,events,cart};
   }
   function read(storage) {
     const raw=storage.getItem(KEY);
     return raw===null?empty():normalize(JSON.parse(raw));
   }
   function copy(state) {
-    return {version:1,events:state.events.map(e=>({...e,happy:[...e.happy],interesting:[...e.interesting],purchases:e.purchases.map(p=>({...p})),missed:e.missed.map(w=>({...w}))})),cart:state.cart.map(ref=>({...ref}))};
+    return {version:1,categories:(state.categories||[]).map(c=>({...c})),events:state.events.map(e=>({...e,happy:[...e.happy],interesting:[...e.interesting],purchases:e.purchases.map(p=>({...p})),missed:e.missed.map(w=>({...w}))})),cart:state.cart.map(ref=>({...ref}))};
   }
   function requireEvent(state,id) {
     const event=eventById(state,id);
     if(!event)throw new Error('missing-event');
     return event;
   }
+  function addCategory(state,name,id=makeId('category')){
+    const next=copy(state);
+    id=text(id);
+    if(!id||categoryById(next,id))throw new Error('duplicate-id');
+    next.categories.push({id,name:checkedCategoryName(next,name)});
+    return next;
+  }
+  function renameCategory(state,id,name){
+    const next=copy(state),category=categoryById(next,id);
+    if(!category)throw new Error('missing-category');
+    category.name=checkedCategoryName(next,name,id);
+    return next;
+  }
+  function removeCategory(state,id){
+    const next=copy(state);
+    if(!categoryById(next,id))throw new Error('missing-category');
+    next.categories=next.categories.filter(c=>c.id!==id);
+    for(const event of next.events)if(event.categoryId===id)event.categoryId=null;
+    return next;
+  }
   function newEvent(state,fields,id=makeId('event')) {
     const next=copy(state);
     if(eventById(next,id))throw new Error('duplicate-id');
-    next.events.unshift(eventRecord({...metadata(fields),purchases:[],missed:[]},id));
+    const record=eventRecord({...fields,purchases:[],missed:[]},id);checkCategory(next,record.categoryId);
+    next.events.unshift(record);
     return next;
   }
   function updateEvent(state,id,fields) {
     const next=copy(state),event=requireEvent(next,id);
-    Object.assign(event,metadata({...event,...fields}));
+    const nextMeta=metadata({...event,...fields});checkCategory(next,nextMeta.categoryId);
+    Object.assign(event,nextMeta);
     return next;
   }
   function removeEvent(state,id) {
@@ -194,5 +233,6 @@
     writeAtomically(storage,changes);
     return result;
   }
-  return Object.freeze({KEY,REASONS,empty,normalize,read,makeId,metadata,eventById,purchaseById,wishById,newEvent,updateEvent,removeEvent,linkedInventoryIds,addPurchase,updatePurchase,removePurchase,addWish,updateWish,removeWish,isInCart,setCartActive,cartRows,sortedEvents,saveNewPurchase});
+  const eventsInCategory=(state,id=null)=>sortedEvents(state).filter(event=>(event.categoryId||null)===(id||null));
+  return Object.freeze({KEY,REASONS,empty,normalize,read,makeId,metadata,eventById,categoryById,addCategory,renameCategory,removeCategory,eventsInCategory,purchaseById,wishById,newEvent,updateEvent,removeEvent,linkedInventoryIds,addPurchase,updatePurchase,removePurchase,addWish,updateWish,removeWish,isInCart,setCartActive,cartRows,sortedEvents,saveNewPurchase});
 });

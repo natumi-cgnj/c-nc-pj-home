@@ -5,19 +5,27 @@
   const L={
     home:['← Home','← Home','← Home'],title:['手账活动','手帳・文具イベント','Stationery events'],
     log:['参加过的活动','参加したイベント','Attended events'],cart:['暂存购物车','気になるものリスト','Saved for later'],
-    newEvent:['+ 活动','+ イベント','+ Event'],edit:['编辑','編集','Edit'],back:['← 列表','← 一覧','← List'],
+    newEvent:['+ 活动','+ イベント','+ Event'],
+    newCategory:['+ 分类','+ カテゴリ','+ Category'],categoryName:['分类名','カテゴリ名','Category name'],
+    newCategoryTitle:['添加分类','カテゴリを追加','Add category'],editCategoryTitle:['编辑分类','カテゴリを編集','Edit category'],
+    belongsTo:['归属分类','所属カテゴリ','Category'],
+    duplicateCategory:['这个分类名已存在','同じカテゴリ名があります','This category name already exists'],
+    invalidCategory:['请填写分类名','カテゴリ名を入力してください','Enter a category name'],
+    removeCategory:['删除分类','カテゴリを削除','Remove category'],
+    deleteCategory:['删除这个分类？其中的活动记录会移回 LOG。','このカテゴリを削除しますか？記録は LOG に戻ります。','Remove this category? Its event records will be moved back to LOG.'],
+    edit:['编辑','編集','Edit'],back:['← 列表','← 一覧','← List'],
     backCart:['← 暂存','← リスト','← Saved list'],
     eventName:['展会名','イベント名','Event name'],date:['参加日期','参加日','Attended on'],location:['地点','開催場所','Location'],
-    poster:['海报','ポスター','Poster'],shortNote:['一句记录','ひとこと','A short note'],
+    poster:['海报','ポスター','Poster'],ticket:['チケット','チケット','チケット'],shortNote:['一句记录','ひとこと','A short note'],
     happy:['开心点','嬉しかったこと','Happy moments'],interesting:['巧合／有意思','偶然・面白かったこと','Coincidences / interesting things'],
     summary:['小总结','ひとことまとめ','Highlights'],eachLine:['每行一点','1行に1つ','One per line'],
-    bought:['购入','購入品','Purchased'],missedShort:['未购','未購入','Missed'],missed:['中意但未购入','気になった未購入品','Liked but not bought'],
-    addBought:['+ 购入','+ 購入品','+ Purchase'],addMissed:['+ 未购','+ 未購入品','+ Missed'],
+    bought:['入手','入手','Acquired'],missedShort:['心动','気になる','Liked'],missed:['心动但未入手','気になったもの（未入手）','Liked but not acquired'],
+    addBought:['+ 入手','+ 入手品','+ Acquired'],addMissed:['+ 心动','+ 気になるもの','+ Liked'],
     itemName:['物品名称','アイテム名','Item name'],category:['物品类别','カテゴリ','Category'],kind:['持有方式','保有方法','Management type'],
     consumable:['消耗品','消耗品','Consumable'],durable:['长期持有品','長期保有品','Long-term item'],
     existing:['关联已有 Techo 物品','既存の Techo アイテムを関連付ける','Link an existing Techo item'],
     newInventory:['新建 Techo 物品','Techo に新規追加','Create a new Techo item'],
-    price:['价格（选填）','価格（任意）','Price (optional)'],reason:['未购原因','購入しなかった理由','Reason not bought'],
+    price:['价格（选填）','価格（任意）','Price (optional)'],reason:['未入手原因','入手しなかった理由','Reason not acquired'],
     expensive:['太贵了','高かった','Too expensive'],'sold-out':['没货了','売り切れ','Sold out'],
     hesitated:['犹豫没买','迷って買わなかった','Hesitated'],other:['其他','その他','Other'],
     note:['备注','メモ','Notes'],photo:['物品照片（选填）','商品写真（任意）','Item photo (optional)'],
@@ -26,16 +34,16 @@
     noEvents:['暂无活动记录','イベント記録がありません','No attended events yet'],
     noCart:['暂存购物车是空的','気になるものはありません','Nothing saved for later'],
     noMatch:['没有符合条件的记录','該当する記録がありません','No matching records'],
-    noBought:['暂无购入记录','購入記録がありません','No purchases'],
-    noMissed:['暂无未购记录','未購入記録がありません','No missed items'],
+    noBought:['暂无入手记录','入手記録がありません','No acquired items'],
+    noMissed:['暂无心动记录','気になったものはありません','No liked items'],
     noSummary:['—','—','—'],
     newEventTitle:['添加展会记录','イベント記録を追加','New event record'],
     editEventTitle:['编辑展会信息','イベント情報を編集','Edit event information'],
     editSummaryTitle:['编辑小总结','ひとことまとめを編集','Edit highlights'],
-    newPurchase:['记录购入物品','購入品を記録','Record purchase'],
-    editPurchase:['编辑购入记录','購入記録を編集','Edit purchase record'],
-    newWish:['记录未购物品','未購入品を記録','Record missed item'],
-    editWish:['编辑未购记录','未購入記録を編集','Edit missed item'],
+    newPurchase:['记录入手物品','入手品を記録','Record acquired item'],
+    editPurchase:['编辑入手记录','入手記録を編集','Edit acquired item'],
+    newWish:['记录心动物品','気になったものを記録','Record liked item'],
+    editWish:['编辑心动记录','気になったものを編集','Edit liked item'],
     save:['保存','保存','Save'],cancel:['取消','キャンセル','Cancel'],delete:['删除记录','記録を削除','Delete record'],
     saved:['已保存','保存しました','Saved'],purchased:['已记录并加入 Techo','記録して Techo に追加しました','Recorded and added to Techo'],
     linked:['已关联 Techo 物品','Techo アイテムと関連付けました','Linked to Techo'],addedCart:['已加入暂存','リストに追加しました','Saved for later'],
@@ -48,11 +56,11 @@
     inventoryError:['无法读取 Techo，请刷新后重试','Techo の記録を読み込めません','Could not read Techo. Refresh and try again.'],
     saveError:['未能保存，请重试','保存できませんでした','Could not save. Try again.'],
     stale:['记录已在另一处更新，请重新打开编辑','記録が別の場所で更新されました。開き直してください','This record changed elsewhere. Reopen to edit.'],
-    duplicateLink:['这个 Techo 物品已关联其他购入记录','この Techo アイテムは既に関連付けられています','This Techo item is already linked'],
+    duplicateLink:['这个 Techo 物品已关联其他入手记录','この Techo アイテムは既に関連付けられています','This Techo item is already linked'],
     invalidDate:['请填写有效的参加日期','有効な参加日を入力してください','Enter a valid attended date'],
     deleteEvent:['删除这个展会记录和对应的暂存条目？Techo 物品会保留。','イベント記録と対応するリスト項目を削除しますか？Techo のアイテムは残ります。','Delete this event and its saved-list entries? Techo items will be kept.'],
-    deletePurchase:['删除这条展会购入记录？Techo 物品会保留。','購入記録を削除しますか？Techo のアイテムは残ります。','Delete the purchase history? Its Techo item will be kept.'],
-    deleteWish:['删除这条展会未购记录及其暂存条目？','未購入記録とリスト項目を削除しますか？','Delete this missed-item history and its saved-list entry?'],
+    deletePurchase:['删除这条展会入手记录？Techo 物品会保留。','購入記録を削除しますか？Techo のアイテムは残ります。','Delete the purchase history? Its Techo item will be kept.'],
+    deleteWish:['删除这条心动记录及其暂存条目？','未購入記録とリスト項目を削除しますか？','Delete this missed-item history and its saved-list entry?'],
     eventCount:['{n} 场','{n} 件','{n} events'],itemCount:['{n} 件','{n} 件','{n} items']
   };
   const lang=()=>global.AppLanguage?.uiLanguage||'zh';
@@ -77,11 +85,11 @@
   const splitLines=v=>v.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
   let root,state=M.empty(),inventory=T.empty(),logError=false,inventoryError=false;
   let syncPending=typeof global.CloudSync?.whenReady==='function';
-  const mutations=new Set(['new-event','edit-event','edit-summary','add-purchase','add-wish','edit-purchase','edit-wish','toggle-cart','open-inventory']);
-  let view='log',cartOrigin=null;
+  const mutations=new Set(['new-category','edit-category','delete-category','new-event','edit-event','edit-summary','add-purchase','add-wish','edit-purchase','edit-wish','toggle-cart','open-inventory']);
+  let view='log',activeCategoryId=null,cartOrigin=null;
   const expandedIds=new Set();
-  let eventDraft=null,summaryDraft=null,itemDraft=null,uploadSequence=0,toastTimer=null;
-  const basicSnapshot=record=>record&&({name:record.name,date:record.date,location:record.location,poster:record.poster});
+  let eventDraft=null,summaryDraft=null,itemDraft=null,categoryDraft=null,uploadSequence=0,toastTimer=null;
+  const basicSnapshot=record=>record&&({name:record.name,date:record.date,location:record.location,poster:record.poster,ticket:record.ticket||'',categoryId:record.categoryId||null});
   const summarySnapshot=record=>record&&({note:record.note,happy:record.happy,interesting:record.interesting});
   function translate(scope=root){
     scope.querySelectorAll('[data-se-text]').forEach(node=>{node.textContent=t(node.dataset.seText);});
@@ -94,13 +102,14 @@
   function markup(){
     return `
       <div class="se-subnav">
-        <nav class="se-tabs" aria-label="Stationery event sections"><button type="button" id="seLogTab" data-action="log" class="active">LOG</button><button type="button" id="seCartTab" data-action="cart">CART <span class="se-tab-count" id="seCartBadge"></span></button></nav>
-        <button class="se-btn primary" type="button" id="seNewEvent" data-action="new-event" data-se-text="newEvent"></button>
+        <nav class="se-tabs" aria-label="Stationery event sections"><button type="button" id="seLogTab" data-action="log" class="active">LOG</button><span id="seCustomTabs" class="se-custom-tabs"></span><button type="button" id="seCartTab" data-action="cart">CART <span class="se-tab-count" id="seCartBadge"></span></button></nav>
+        <button class="se-btn primary se-add-category" type="button" id="seNewCategory" data-action="new-category" data-se-text="newCategory"></button>
       </div>
       <main class="se-shell">
         <section class="se-view active" id="seLogView">
           <div class="se-list-toolbar">
-            <div class="se-heading"><h2 data-se-text="log"></h2><span class="se-count" id="seLogCount"></span></div>
+            <div class="se-heading"><h2 id="seLogHeading"></h2><span class="se-count" id="seLogCount"></span></div>
+            <div class="se-list-actions"><button type="button" class="se-btn se-category-edit" id="seEditCategory" data-action="edit-category" data-se-aria="editCategoryTitle" hidden>⋯</button><button class="se-btn primary" type="button" id="seNewEvent" data-action="new-event" data-se-text="newEvent"></button></div>
           </div>
           <div class="se-event-list" id="seLogList"></div>
         </section>
@@ -118,9 +127,19 @@
           <label class="se-label" for="seEventName">${mark('eventName')}</label>
           <input id="seEventName" type="text" maxlength="150" required autofocus>
           <div class="se-fields"><div><label class="se-label" for="seEventDate">${mark('date')}</label><input type="date" id="seEventDate" required></div><div><label class="se-label" for="seEventLocation">${mark('location')}</label><input type="text" id="seEventLocation" maxlength="120"></div></div>
+          <label class="se-label" for="seEventTicket">${mark('ticket')}</label><input id="seEventTicket" type="text" maxlength="60">
           <div class="se-label">${mark('poster')}</div>${imageEditor('Event',true)}
+          <div id="seEventCategoryField" hidden><div class="se-label">${mark('belongsTo')}</div>${fieldTags('seEventCategory')}</div>
           <p class="se-msg" id="seEventMessage" role="alert"></p>
           <div class="se-form-actions"><button type="button" id="seDeleteEvent" class="se-btn danger" data-action="delete-event" data-se-text="delete"></button><button type="button" class="se-btn" data-action="close-event" data-close data-se-text="cancel"></button><button type="submit" class="se-btn primary" id="seSaveEvent" data-se-text="save"></button></div>
+        </form>
+      </dialog>
+      <dialog class="se-dialog" id="seCategoryDialog" data-app-back-layer aria-labelledby="seCategoryTitle">
+        <form class="se-form" id="seCategoryForm" autocomplete="off">
+          <div class="se-dialog-header"><h2 id="seCategoryTitle"></h2><button type="button" class="se-close" data-action="close-category" data-close data-se-aria="cancel">×</button></div>
+          <label class="se-label" for="seCategoryName">${mark('categoryName')}</label><input id="seCategoryName" type="text" maxlength="40" required autofocus>
+          <p class="se-msg" id="seCategoryMessage" role="alert"></p>
+          <div class="se-form-actions"><button type="button" id="seDeleteCategory" class="se-btn danger" data-action="delete-category" data-se-text="removeCategory" hidden></button><button type="button" class="se-btn" data-action="close-category" data-close data-se-text="cancel"></button><button type="submit" class="se-btn primary" data-se-text="save"></button></div>
         </form>
       </dialog>
       <dialog class="se-dialog" id="seSummaryDialog" data-app-back-layer aria-labelledby="seSummaryTitle">
@@ -154,14 +173,21 @@
     return '<span class="se-poster" aria-hidden="true">'+(url?'<img loading="lazy" alt="" src="'+e(url)+'">':'<span class="se-poster-empty">POSTER</span>')+'</span>';
   }
   const formatDate=date=>e(date.replace(/-/g,'.'));
+  function ticketAmount(value){
+    const amount=String(value??'').trim();
+    return amount?(/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(amount)?amount+'円':amount):'—';
+  }
   function eventInfo(event){
-    return `<span class="se-event-info"><span class="se-event-date">${formatDate(event.date)}</span><strong class="se-event-name">${e(event.name)}</strong>${event.location?'<span class="se-event-location">'+e(event.location)+'</span>':''}<span class="se-event-meta">${h('bought')} ${event.purchases.length} · ${h('missedShort')} ${event.missed.length}</span></span>`;
+    return `<span class="se-event-info"><span class="se-event-date">${formatDate(event.date)}</span><strong class="se-event-name">${e(event.name)}</strong>${event.location?'<span class="se-event-location">'+e(event.location)+'</span>':''}<span class="se-event-ticket"><span>${h('ticket')}</span><span class="se-ticket-amount">${e(ticketAmount(event.ticket))}</span></span></span>`;
+  }
+  function eventTallies(event){
+    return `<span class="se-event-tallies"><span class="se-event-tally"><span>${h('bought')}</span><strong>${event.purchases.length}</strong></span><span class="se-event-tally"><span>${h('missedShort')}</span><strong>${event.missed.length}</strong></span></span>`;
   }
   const rowId=id=>'seEventRow-'+encodeURIComponent(id);
   const panelId=id=>'seExpanded-'+encodeURIComponent(id);
   function listCard(event){
     const open=expandedIds.has(event.id);
-    return `<article class="se-event-entry" id="${e(rowId(event.id))}"><button type="button" class="se-event-card" data-action="open-event" data-id="${e(event.id)}" aria-expanded="${open}" aria-controls="${e(panelId(event.id))}">${poster(event)}${eventInfo(event)}</button><div class="se-event-expanded" id="${e(panelId(event.id))}"${open?'':' hidden'}>${open?renderExpanded(event):''}</div></article>`;
+    return `<article class="se-event-entry" id="${e(rowId(event.id))}"><button type="button" class="se-event-card" data-action="open-event" data-id="${e(event.id)}" aria-expanded="${open}" aria-controls="${e(panelId(event.id))}">${poster(event)}${eventInfo(event)}${eventTallies(event)}</button><div class="se-event-expanded" id="${e(panelId(event.id))}"${open?'':' hidden'}>${open?renderExpanded(event):''}</div></article>`;
   }
   function media(item){
     const url=imageURL(item.image);
@@ -189,7 +215,7 @@
   function summaryBox(key,entries){return `<div class="se-summary-card"><h4>${h(key)}</h4>${entries.length?'<ul>'+entries.map(v=>'<li>'+e(v)+'</li>').join('')+'</ul>':'<span class="se-summary-empty">'+h('noSummary')+'</span>'}</div>`;}
   function renderLog(){
     if(logError){$('seLogCount').textContent='';$('seLogList').innerHTML=empty('readError');return;}
-    const events=M.sortedEvents(state);
+    const events=M.eventsInCategory(state,activeCategoryId);
     $('seLogCount').textContent=t('eventCount',{n:events.length});
     $('seLogList').innerHTML=events.length?events.map(listCard).join(''):empty('noEvents');
   }
@@ -208,15 +234,25 @@
       <section class="se-section">${sectionHead(event,'summary',null,'edit-summary','edit')}<div class="se-summary"><div class="se-summary-card se-summary-note"><h4>${h('shortNote')}</h4>${note}</div>${summaryBox('happy',event.happy)}${summaryBox('interesting',event.interesting)}</div></section>`;
   }
   function render(){
+    if(activeCategoryId&&!M.categoryById(state,activeCategoryId))activeCategoryId=null;
+    const activeCategory=M.categoryById(state,activeCategoryId);
     for(const id of expandedIds)if(!M.eventById(state,id))expandedIds.delete(id);
     if(cartOrigin&&!M.eventById(state,cartOrigin.id))cartOrigin=null;
     const ids={log:'seLogView',cart:'seCartView'};
     Object.entries(ids).forEach(([key,id])=>$(id).classList.toggle('active',key===view));
+    $('seLogHeading').textContent=activeCategory?.name||t('log');
+    $('seEditCategory').hidden=!activeCategory;
     $('seNewEvent').hidden=view!=='log';
     $('seNewEvent').disabled=logError||syncPending;
-    $('seLogTab').classList.toggle('active',view==='log');
+    $('seNewCategory').disabled=logError||syncPending;
+    const logActive=view==='log'&&!activeCategoryId;
+    $('seLogTab').classList.toggle('active',logActive);
+    $('seLogTab').setAttribute('aria-current',logActive?'page':'false');
+    $('seCustomTabs').innerHTML=(state.categories||[]).map(category=>{
+      const selected=view==='log'&&category.id===activeCategoryId;
+      return '<button type="button" class="se-custom-tab'+(selected?' active':'')+'" data-action="category-tab" data-id="'+e(category.id)+'" aria-current="'+(selected?'page':'false')+'" title="'+e(category.name)+'">'+e(category.name)+'</button>';
+    }).join('');
     $('seCartTab').classList.toggle('active',view==='cart');
-    $('seLogTab').setAttribute('aria-current',view==='log'?'page':'false');
     $('seCartTab').setAttribute('aria-current',view==='cart'?'page':'false');
     $('seCartBadge').textContent=state.cart.length?String(state.cart.length):'';
     renderLog();renderCart();
@@ -225,7 +261,7 @@
       if(syncPending){$('seLogCount').textContent=t('syncing');$('seCartCount').textContent=t('syncing');}
     }
   }
-  function navigate(next){view=next;cartOrigin=null;render();global.scrollTo(0,0);}
+  function navigate(next,categoryId=activeCategoryId){view=next;activeCategoryId=categoryId||null;cartOrigin=null;render();global.scrollTo(0,0);}
   function revealRow(id){
     const button=$(rowId(id))?.querySelector('.se-event-card');
     button?.scrollIntoView?.({block:'nearest'});
@@ -240,8 +276,8 @@
   }
   function openSource(id){
     if(logError||!M.eventById(state,id))return toast('stale');
-    cartOrigin={id,wasOpen:expandedIds.has(id)};
-    expandedIds.add(id);view='log';render();revealRow(id);
+    const record=M.eventById(state,id);cartOrigin={id,wasOpen:expandedIds.has(id),previousCategoryId:activeCategoryId};
+    activeCategoryId=record.categoryId||null;expandedIds.add(id);view='log';render();revealRow(id);
   }
   function refresh(){
     try{state=M.read(global.localStorage);logError=false;}catch(error){logError=true;console.warn('Stationery event log read failed',error);}
@@ -259,7 +295,9 @@
   function errorKey(error){
     if(error?.message==='duplicate-inventory-link')return 'duplicateLink';
     if(error?.message==='invalid-date')return 'invalidDate';
-    if(['stale','missing-event','missing-wish','missing-purchase','missing-inventory-item'].includes(error?.message))return 'stale';
+    if(error?.message==='duplicate-category')return 'duplicateCategory';
+    if(error?.message==='invalid-category')return 'invalidCategory';
+    if(['stale','missing-event','missing-wish','missing-purchase','missing-inventory-item','missing-category'].includes(error?.message))return 'stale';
     return 'saveError';
   }
   function report(error,prefix){if(prefix)message(prefix,errorKey(error));else{toast(errorKey(error));refresh();}}
@@ -295,14 +333,44 @@
     draft.token=++uploadSequence;draft.image='';draft.uploading=false;
     $('se'+prefix+'File').value='';message(prefix);photoControls(prefix);
   }
+  function openCategoryEditor(id=null){
+    if(logError)return;
+    const record=id?M.categoryById(state,id):null;if(id&&!record)return toast('stale');
+    categoryDraft={id,newId:M.makeId('category'),original:signature(record)};
+    $('seCategoryTitle').textContent=t(id?'editCategoryTitle':'newCategoryTitle');
+    $('seCategoryName').value=record?.name||'';$('seDeleteCategory').hidden=!id;message('Category');$('seCategoryDialog').showModal();
+  }
+  function closeCategory(){categoryDraft=null;$('seCategoryDialog').close();}
+  function saveCategory(ev){
+    ev.preventDefault();const draft=categoryDraft;if(!draft)return;
+    const name=$('seCategoryName').value.trim();if(!name)return $('seCategoryName').focus();
+    try{
+      commit(current=>{
+        if(draft.id){if(signature(M.categoryById(current,draft.id))!==draft.original)throw new Error('stale');return M.renameCategory(current,draft.id,name);}
+        return M.addCategory(current,name,draft.newId);
+      });
+      const id=draft.id||draft.newId;closeCategory();navigate('log',id);toast('saved');
+    }catch(error){report(error,'Category');}
+  }
+  function deleteCategory(){
+    const draft=categoryDraft;if(!draft?.id||!global.confirm(t('deleteCategory')))return;
+    try{
+      commit(current=>{if(signature(M.categoryById(current,draft.id))!==draft.original)throw new Error('stale');return M.removeCategory(current,draft.id);});
+      closeCategory();navigate('log',null);toast('deleted');
+    }catch(error){report(error,'Category');}
+  }
+  function eventCategoryOptions(value){
+    renderTags('seEventCategory',[tag('','LOG'),...(state.categories||[]).map(c=>tag(c.id,c.name))],value||'');
+  }
   function openEventEditor(id=null){
     if(logError)return;
     const record=id?M.eventById(state,id):null;
     if(id&&!record)return toast('stale');
-    eventDraft={id,newId:M.makeId('event'),original:signature(basicSnapshot(record)),full:signature(record),image:record?.poster||'',uploading:false,token:++uploadSequence};
+    eventDraft={id,newId:M.makeId('event'),original:signature(basicSnapshot(record)),full:signature(record),categoryId:id?(record.categoryId||null):activeCategoryId,image:record?.poster||'',uploading:false,token:++uploadSequence};
     $('seEventTitle').textContent=t(id?'editEventTitle':'newEventTitle');
     $('seEventName').value=record?.name||'';$('seEventDate').max=today();$('seEventDate').value=record?.date||today();
-    $('seEventLocation').value=record?.location||'';
+    $('seEventLocation').value=record?.location||'';$('seEventTicket').value=record?.ticket||'';
+    $('seEventCategoryField').hidden=!id;eventCategoryOptions(eventDraft.categoryId);
     $('seEventFile').value='';$('seDeleteEvent').hidden=!id;message('Event');photoControls('Event');
     $('seEventDialog').showModal();
   }
@@ -310,7 +378,7 @@
   function saveEvent(ev){
     ev.preventDefault();const draft=eventDraft;if(!draft)return;
     if(draft.uploading)return message('Event','waitUpload');
-    const fields={name:$('seEventName').value,date:$('seEventDate').value,location:$('seEventLocation').value,poster:draft.image};
+    const fields={name:$('seEventName').value,date:$('seEventDate').value,location:$('seEventLocation').value,poster:draft.image,ticket:$('seEventTicket').value,categoryId:draft.id?($('seEventCategory').value||null):draft.categoryId};
     if(!fields.name.trim())return $('seEventName').focus();
     try{
       commit(current=>{
@@ -321,7 +389,9 @@
         }
         return M.newEvent(current,fields,draft.newId);
       });
-      closeEvent();toast('saved');
+      closeEvent();
+      if(draft.id&&fields.categoryId!==draft.categoryId){navigate('log',fields.categoryId);revealRow(draft.id);}
+      toast('saved');
     }catch(error){report(error,'Event');}
   }
   function openSummaryEditor(id){
@@ -426,10 +496,15 @@
     const button=ev.target.closest('[data-action]');if(!button||button.disabled)return;
     const {action,id,event,form,add}=button.dataset;
     if(syncPending&&mutations.has(action))return toast('syncing');
-    if(action==='new-event')openEventEditor();
+    if(action==='new-category')openCategoryEditor();
+    else if(action==='edit-category')openCategoryEditor(activeCategoryId);
+    else if(action==='close-category')closeCategory();
+    else if(action==='delete-category')deleteCategory();
+    else if(action==='category-tab')navigate('log',id);
+    else if(action==='new-event')openEventEditor();
     else if(action==='open-event')toggleEvent(id);
     else if(action==='open-source')openSource(id);
-    else if(action==='log')navigate('log');
+    else if(action==='log')navigate('log',null);
     else if(action==='cart')navigate('cart');
     else if(action==='open-inventory'){if(!global.TechoInventoryPage?.openStoredItem(id)){refresh();toast('stale');}}
     else if(action==='edit-event')openEventEditor(event);
@@ -456,7 +531,8 @@
   }
   function languageChange(){
     translate();render();
-    if(eventDraft){$('seEventTitle').textContent=t(eventDraft.id?'editEventTitle':'newEventTitle');message('Event',$('seEventMessage').dataset.message);}
+    if(eventDraft){$('seEventTitle').textContent=t(eventDraft.id?'editEventTitle':'newEventTitle');eventCategoryOptions($('seEventCategory').value);message('Event',$('seEventMessage').dataset.message);}
+    if(categoryDraft){$('seCategoryTitle').textContent=t(categoryDraft.id?'editCategoryTitle':'newCategoryTitle');message('Category',$('seCategoryMessage').dataset.message);}
     if(summaryDraft){$('seSummaryTitle').textContent=t('editSummaryTitle');message('Summary',$('seSummaryMessage').dataset.message);}
     if(itemDraft){$('seItemTitle').textContent=t(itemDraft.type==='purchase'?(itemDraft.id?'editPurchase':'newPurchase'):(itemDraft.id?'editWish':'newWish'));itemOptions();message('Item',$('seItemMessage').dataset.message);}
   }
@@ -464,9 +540,11 @@
     root=$('seRoot');if(!root)return;
     root.innerHTML=markup();translate();
     root.addEventListener('click',onClick);root.addEventListener('change',onChange);
+    $('seCategoryForm').addEventListener('submit',saveCategory);
     $('seEventForm').addEventListener('submit',saveEvent);$('seSummaryForm').addEventListener('submit',saveSummary);$('seItemForm').addEventListener('submit',saveItem);
     $('seEventDialog').addEventListener('close',()=>{if(!$('seEventDialog').open){++uploadSequence;eventDraft=null;}});
     $('seSummaryDialog').addEventListener('close',()=>{if(!$('seSummaryDialog').open)summaryDraft=null;});
+    $('seCategoryDialog').addEventListener('close',()=>{if(!$('seCategoryDialog').open)categoryDraft=null;});
     $('seItemDialog').addEventListener('close',()=>{if(!$('seItemDialog').open){++uploadSequence;itemDraft=null;}});
     global.addEventListener('storage',event=>{if([M.KEY,T.KEY,null].includes(event.key))refresh();});
     const releaseStartup=()=>{syncPending=false;refresh();};
@@ -476,9 +554,11 @@
     refresh();
   }
   function back(){
-    if(view==='cart'){navigate('log');return true;}
-    if(cartOrigin){if(!cartOrigin.wasOpen)expandedIds.delete(cartOrigin.id);navigate('cart');return true;}
-    if(expandedIds.size){const id=[...expandedIds].at(-1);expandedIds.delete(id);render();revealRow(id);return true;}
+    if(view==='cart'){navigate('log',activeCategoryId);return true;}
+    if(cartOrigin){if(!cartOrigin.wasOpen)expandedIds.delete(cartOrigin.id);navigate('cart',cartOrigin.previousCategoryId);return true;}
+    const visible=[...expandedIds].filter(id=>(M.eventById(state,id)?.categoryId||null)===(activeCategoryId||null));
+    if(visible.length){const id=visible.at(-1);expandedIds.delete(id);render();revealRow(id);return true;}
+    if(activeCategoryId){navigate('log',null);return true;}
     return false;
   }
   global.StationeryEventsPage=Object.freeze({refresh,back});
