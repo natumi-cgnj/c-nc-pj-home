@@ -18,7 +18,7 @@
 /* The records use the same open layout as the Diet log / Ledger detail views. */
 .se-shell{width:100%;max-width:1120px;margin:0 auto;padding:18px clamp(16px,4vw,32px) 26px}
 .se-view{display:none}.se-view.active{display:block}
-.se-list-toolbar,.se-heading,.se-detail-tools,.se-section-head{display:flex;align-items:center;gap:12px}
+.se-list-toolbar,.se-heading,.se-section-head{display:flex;align-items:center;gap:12px}
 .se-list-toolbar{justify-content:space-between;flex-wrap:wrap;gap:8px 24px;padding:0 0 12px}
 .se-heading{justify-content:flex-start;min-width:0;gap:9px}
 .se-heading h2,.se-section-head h3{font-size:13px;font-weight:500;line-height:1.5;color:var(--se-copy);letter-spacing:.35px}
@@ -33,13 +33,15 @@
 .se-mini.open-techo{letter-spacing:.25px}
 .se-empty{padding:34px 0 38px;text-align:center;color:var(--se-faint);font-size:12px;line-height:1.6}
 .se-empty.small{padding:17px 0 20px;font-size:11px}
-.se-event-list{display:grid;grid-template-columns:minmax(0,1fr);column-gap:40px;border-top:1px solid var(--se-section-rule)}
+.se-event-list{display:grid;grid-template-columns:minmax(0,1fr);border-top:1px solid var(--se-section-rule)}
 .se-event-list>.se-empty{grid-column:1/-1}
-.se-event-card{appearance:none;-webkit-appearance:none;display:flex;align-items:center;gap:16px;width:100%;min-width:0;padding:16px 0 17px;border:0;border-bottom:1px solid var(--se-line);border-radius:0;background:#fff;color:inherit;text-align:left}
+.se-event-entry{min-width:0;border-bottom:1px solid var(--se-line)}
+.se-event-card{appearance:none;-webkit-appearance:none;display:flex;align-items:center;gap:16px;width:100%;min-width:0;padding:16px 0 17px;border:0;border-radius:0;background:#fff;color:inherit;text-align:left}
 button.se-event-card{touch-action:manipulation}
 button.se-event-card:hover{background:#fdfcfb}
 button.se-event-card:active{background:#faf9f6}
-button.se-event-card::after{content:"";display:block;flex:0 0 6px;width:6px;height:6px;border-top:1px solid #c1bbb2;border-right:1px solid #c1bbb2;transform:rotate(45deg);margin:0 4px 0 1px}
+button.se-event-card::after{content:"";display:block;flex:0 0 6px;width:6px;height:6px;border-top:1px solid #c1bbb2;border-right:1px solid #c1bbb2;transform:rotate(135deg);margin:0 4px 0 1px;transition:transform .16s}
+button.se-event-card[aria-expanded="true"]::after{transform:rotate(-45deg)}
 .se-poster{display:grid;place-items:center;flex:0 0 94px;width:94px;aspect-ratio:3/4;background:var(--se-image);border:1px solid #f0f0f0;border-radius:4px;overflow:hidden}
 .se-poster img{width:100%;height:100%;object-fit:contain;background:#fff;display:block}
 .se-poster-empty{font-size:9px;font-weight:400;letter-spacing:1.35px;color:#b8b8b8}
@@ -50,13 +52,11 @@ button.se-event-card::after{content:"";display:block;flex:0 0 6px;width:6px;heig
 .se-event-meta{font-size:11px;line-height:1.5;letter-spacing:.15px;color:var(--se-faint);margin-top:3px}
 .se-event-note{font-size:13px;line-height:1.65;color:var(--se-copy);overflow-wrap:anywhere;white-space:pre-wrap;margin-top:5px}
 
-/* Event detail: poster and event data remain left/right; the sections are ledger-like. */
-.se-detail-tools{justify-content:space-between;min-height:35px;padding:0 0 8px;border-bottom:1px solid var(--se-line)}
-.se-detail-tools .back,.se-detail-tools .se-btn{background:none;border:0;padding:6px 0;color:var(--se-accent);font-size:12px;font-weight:500;line-height:1.5}
-.se-detail-card{align-items:center;padding:20px 0 12px;border:0}
-.se-detail-card .se-poster{flex-basis:132px;width:132px}
-.se-detail-card .se-event-name{font-size:17px;letter-spacing:.3px}
-.se-detail-card .se-event-info{gap:8px}
+/* One expandable row per attended event, with its original detail sections below. */
+.se-event-expanded{min-width:0;padding:0 0 15px}
+.se-expanded-tools{display:flex;justify-content:flex-end;border-top:1px solid var(--se-line);padding:2px 0 0}
+.se-event-expanded .se-section:first-of-type{margin-top:0}
+.se-event-expanded .se-empty.small{padding:10px 0 14px}
 .se-section{border-top:1px solid var(--se-section-rule);margin-top:17px}
 .se-section-head{justify-content:space-between;min-height:44px;padding:1px 0}
 .se-section-title{display:flex;align-items:baseline;gap:8px;min-width:0}
@@ -83,6 +83,7 @@ button.se-row-main:hover .se-row-name,.se-cart-name:hover .se-row-name{color:var
 .se-cart-source:hover{color:var(--se-accent)}
 .se-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:32px;row-gap:19px;padding:4px 0 10px}
 .se-summary-card{min-width:0;padding:3px 0;background:none;border:0;border-radius:0}
+.se-summary-note{grid-column:1/-1}
 .se-summary-card h4{font-size:12px;font-weight:500;letter-spacing:.2px;color:var(--se-muted);margin-bottom:10px;line-height:1.5}
 .se-summary-card ul{margin-left:15px;display:grid;gap:7px;font-size:13px;line-height:1.6;color:var(--se-copy);overflow-wrap:anywhere}
 .se-summary-card li::marker{color:#b8aa93;font-size:.8em}
@@ -118,15 +119,12 @@ button.se-row-main:hover .se-row-name,.se-cart-name:hover .se-row-name{color:var
 .se-toast{position:fixed;z-index:300;bottom:calc(65px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);background:rgba(0,0,0,.7);color:#fff;font-size:12px;padding:8px 16px;max-width:90vw;border-radius:8px;text-align:center}
 #seRoot .se-btn:focus-visible,#seRoot .se-mini:focus-visible,#seRoot button:focus-visible,#seRoot .back:focus-visible{outline:1px solid var(--se-accent);outline-offset:3px}
 
-/* Two generous columns for the event list on desktop, one on phones. */
+/* Full-width event rows on every viewport. */
 @media(min-width:900px){
   .se-shell{padding-top:28px;padding-bottom:32px}
   .se-list-toolbar{padding-bottom:17px}
-  .se-event-list{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:52px}
   .se-event-card{gap:20px;padding-top:20px;padding-bottom:20px}
   .se-event-card .se-poster{width:100px;flex-basis:100px}
-  .se-detail-card .se-poster{width:146px;flex-basis:146px}
-  .se-detail-card{gap:24px;padding-top:24px;padding-bottom:19px}
   .se-section{margin-top:22px}
   .se-section-head{min-height:48px}
   .se-item-row{padding:14px 0;gap:20px}
@@ -138,9 +136,6 @@ button.se-row-main:hover .se-row-name,.se-cart-name:hover .se-row-name{color:var
   .se-list-toolbar{gap:8px;padding-bottom:10px}
   .se-event-card{gap:13px;padding:14px 0}
   .se-poster{width:82px;flex-basis:82px}
-  .se-detail-card .se-poster{width:106px;flex-basis:106px}
-  .se-detail-card .se-event-name{font-size:16px}
-  .se-detail-card{padding:16px 0 11px}
   .se-section{margin-top:15px}
   .se-item-media{width:40px;height:40px;flex-basis:40px}
   .se-item-row{gap:10px;padding:10px 0}
@@ -156,6 +151,5 @@ button.se-row-main:hover .se-row-name,.se-cart-name:hover .se-row-name{color:var
   .se-subnav{padding-inline:12px;gap:8px}
   .se-subnav .se-btn{font-size:11px}
   .se-poster{width:74px;flex-basis:74px}
-  .se-detail-card .se-poster{width:90px;flex-basis:90px}
   .se-mini{white-space:normal;max-width:85px;text-align:right}
 }

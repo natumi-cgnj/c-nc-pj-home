@@ -129,3 +129,26 @@ test('event log retains its synchronized key and backup inside the first Techo t
   assert.match(read('stationery-events.js'),/TechoInventoryPage\?\.openStoredItem/);
   assert.match(read('techo-inventory.js'),/get\('inventoryItem'\)/);
 });
+
+test('Events has a four-field objective editor and a separate subjective editor',()=>{
+  const source=fs.readFileSync(path.join(__dirname,'..','stationery-events.js'),'utf8');
+  const basic=source.match(/<form class="se-form" id="seEventForm"[\s\S]*?<\/form>/)[0];
+  const summary=source.match(/<form class="se-form" id="seSummaryForm"[\s\S]*?<\/form>/)[0];
+  for(const id of ['seEventName','seEventDate','seEventLocation'])assert.match(basic,new RegExp('id="'+id+'"'));
+  assert.match(basic,/imageEditor\('Event',true\)/);
+  assert.doesNotMatch(basic,/textarea|seEventNote|seEventHappy|seEventInteresting/);
+  for(const id of ['seEventNote','seEventHappy','seEventInteresting'])assert.match(summary,new RegExp('id="'+id+'"'));
+  assert.doesNotMatch(summary,/seEventName|seEventDate|seEventLocation|imageEditor\(/);
+  assert.match(source,/signature\(basicSnapshot\(existing\)\)!==draft.original/);
+  assert.match(source,/signature\(summarySnapshot\(existing\)\)!==draft.original/);
+});
+test('event rows expand independently in the log and retain a one-column desktop layout',()=>{
+  const source=fs.readFileSync(path.join(__dirname,'..','stationery-events.js'),'utf8');
+  const css=fs.readFileSync(path.join(__dirname,'..','stationery-events.css'),'utf8');
+  assert.match(source,/const expandedIds=new Set\(\)/);
+  assert.match(source,/class="se-event-entry"[\s\S]*?aria-expanded="[\s\S]*?class="se-event-expanded"/);
+  assert.match(source,/expandedIds\.has\(id\)\)expandedIds\.delete\(id\);else expandedIds\.add\(id\)/);
+  assert.doesNotMatch(source,/id="seDetailView"|navigate\('detail'\)/);
+  assert.match(css,/\.se-event-list\{display:grid;grid-template-columns:minmax\(0,1fr\)/);
+  assert.doesNotMatch(css,/\.se-event-list\{[^}]*repeat\(2/);
+});

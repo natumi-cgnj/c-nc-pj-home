@@ -30,7 +30,8 @@
     noMissed:['暂无未购记录','未購入記録がありません','No missed items'],
     noSummary:['—','—','—'],
     newEventTitle:['添加展会记录','イベント記録を追加','New event record'],
-    editEventTitle:['编辑展会记录','イベント記録を編集','Edit event record'],
+    editEventTitle:['编辑展会信息','イベント情報を編集','Edit event information'],
+    editSummaryTitle:['编辑小总结','ひとことまとめを編集','Edit highlights'],
     newPurchase:['记录购入物品','購入品を記録','Record purchase'],
     editPurchase:['编辑购入记录','購入記録を編集','Edit purchase record'],
     newWish:['记录未购物品','未購入品を記録','Record missed item'],
@@ -77,8 +78,11 @@
   let root,state=M.empty(),inventory=T.empty(),logError=false,inventoryError=false;
   let syncPending=typeof global.CloudSync?.whenReady==='function';
   const mutations=new Set(['new-event','edit-event','edit-summary','add-purchase','add-wish','edit-purchase','edit-wish','toggle-cart','open-inventory']);
-  let view='log',eventId=null,detailOrigin='log';
-  let eventDraft=null,itemDraft=null,uploadSequence=0,toastTimer=null;
+  let view='log',cartOrigin=null;
+  const expandedIds=new Set();
+  let eventDraft=null,summaryDraft=null,itemDraft=null,uploadSequence=0,toastTimer=null;
+  const basicSnapshot=record=>record&&({name:record.name,date:record.date,location:record.location,poster:record.poster});
+  const summarySnapshot=record=>record&&({note:record.note,happy:record.happy,interesting:record.interesting});
   function translate(scope=root){
     scope.querySelectorAll('[data-se-text]').forEach(node=>{node.textContent=t(node.dataset.seText);});
     scope.querySelectorAll('[data-se-placeholder]').forEach(node=>{node.placeholder=t(node.dataset.sePlaceholder);});
@@ -100,10 +104,6 @@
           </div>
           <div class="se-event-list" id="seLogList"></div>
         </section>
-        <section class="se-view" id="seDetailView">
-          <div class="se-detail-tools"><button type="button" class="back" data-app-back data-action="back-detail" id="seDetailBack"></button><button type="button" class="se-btn" data-action="edit-event" data-se-text="edit"></button></div>
-          <div id="seDetailContent"></div>
-        </section>
         <section class="se-view" id="seCartView">
           <div class="se-list-toolbar">
             <div class="se-heading"><h2 data-se-text="cart"></h2><span class="se-count" id="seCartCount"></span></div>
@@ -119,11 +119,18 @@
           <input id="seEventName" type="text" maxlength="150" required autofocus>
           <div class="se-fields"><div><label class="se-label" for="seEventDate">${mark('date')}</label><input type="date" id="seEventDate" required></div><div><label class="se-label" for="seEventLocation">${mark('location')}</label><input type="text" id="seEventLocation" maxlength="120"></div></div>
           <div class="se-label">${mark('poster')}</div>${imageEditor('Event',true)}
+          <p class="se-msg" id="seEventMessage" role="alert"></p>
+          <div class="se-form-actions"><button type="button" id="seDeleteEvent" class="se-btn danger" data-action="delete-event" data-se-text="delete"></button><button type="button" class="se-btn" data-action="close-event" data-close data-se-text="cancel"></button><button type="submit" class="se-btn primary" id="seSaveEvent" data-se-text="save"></button></div>
+        </form>
+      </dialog>
+      <dialog class="se-dialog" id="seSummaryDialog" data-app-back-layer aria-labelledby="seSummaryTitle">
+        <form class="se-form" id="seSummaryForm" autocomplete="off">
+          <div class="se-dialog-header"><h2 id="seSummaryTitle"></h2><button type="button" class="se-close" data-action="close-summary" data-close data-se-aria="cancel">×</button></div>
           <label class="se-label" for="seEventNote">${mark('shortNote')}</label><textarea id="seEventNote" rows="2" maxlength="200"></textarea>
           <label class="se-label" for="seEventHappy">${mark('happy')}</label><textarea id="seEventHappy" rows="3" maxlength="1800" data-se-placeholder="eachLine"></textarea>
           <label class="se-label" for="seEventInteresting">${mark('interesting')}</label><textarea id="seEventInteresting" rows="3" maxlength="1800" data-se-placeholder="eachLine"></textarea>
-          <p class="se-msg" id="seEventMessage" role="alert"></p>
-          <div class="se-form-actions"><button type="button" id="seDeleteEvent" class="se-btn danger" data-action="delete-event" data-se-text="delete"></button><button type="button" class="se-btn" data-action="close-event" data-close data-se-text="cancel"></button><button type="submit" class="se-btn primary" id="seSaveEvent" data-se-text="save"></button></div>
+          <p class="se-msg" id="seSummaryMessage" role="alert"></p>
+          <div class="se-form-actions"><button type="button" class="se-btn" data-action="close-summary" data-close data-se-text="cancel"></button><button type="submit" class="se-btn primary" data-se-text="save"></button></div>
         </form>
       </dialog>
       <dialog class="se-dialog" id="seItemDialog" data-app-back-layer aria-labelledby="seItemTitle">
@@ -147,11 +154,15 @@
     return '<span class="se-poster" aria-hidden="true">'+(url?'<img loading="lazy" alt="" src="'+e(url)+'">':'<span class="se-poster-empty">POSTER</span>')+'</span>';
   }
   const formatDate=date=>e(date.replace(/-/g,'.'));
-  function eventInfo(event,detail=false){
-    return `<span class="se-event-info"><span class="se-event-date">${formatDate(event.date)}</span><strong class="se-event-name">${e(event.name)}</strong>${event.location?'<span class="se-event-location">'+e(event.location)+'</span>':''}
-      ${detail?(event.note?'<span class="se-event-note">'+e(event.note)+'</span>':''):'<span class="se-event-meta">'+h('bought')+' '+event.purchases.length+' · '+h('missedShort')+' '+event.missed.length+'</span>'}</span>`;
+  function eventInfo(event){
+    return `<span class="se-event-info"><span class="se-event-date">${formatDate(event.date)}</span><strong class="se-event-name">${e(event.name)}</strong>${event.location?'<span class="se-event-location">'+e(event.location)+'</span>':''}<span class="se-event-meta">${h('bought')} ${event.purchases.length} · ${h('missedShort')} ${event.missed.length}</span></span>`;
   }
-  function listCard(event){return `<button type="button" class="se-event-card" data-action="open-event" data-id="${e(event.id)}">${poster(event)}${eventInfo(event)}</button>`;}
+  const rowId=id=>'seEventRow-'+encodeURIComponent(id);
+  const panelId=id=>'seExpanded-'+encodeURIComponent(id);
+  function listCard(event){
+    const open=expandedIds.has(event.id);
+    return `<article class="se-event-entry" id="${e(rowId(event.id))}"><button type="button" class="se-event-card" data-action="open-event" data-id="${e(event.id)}" aria-expanded="${open}" aria-controls="${e(panelId(event.id))}">${poster(event)}${eventInfo(event)}</button><div class="se-event-expanded" id="${e(panelId(event.id))}"${open?'':' hidden'}>${open?renderExpanded(event):''}</div></article>`;
+  }
   function media(item){
     const url=imageURL(item.image);
     return '<span class="se-item-media" aria-hidden="true">'+(url?'<img loading="lazy" alt="" src="'+e(url)+'">':e(Array.from(item.name)[0]))+'</span>';
@@ -172,8 +183,8 @@
     const source=inCart?`<button class="se-cart-source" type="button" data-action="open-source" data-id="${e(event.id)}">${formatDate(event.date)} · ${e(event.name)}</button>`:'';
     return `<div class="se-item-row${inCart?' se-cart-row':''}">${inCart?`<div class="se-row-main">${media(item)}<div class="se-row-text"><button type="button" class="se-cart-name" data-action="edit-wish" data-event="${e(event.id)}" data-id="${e(item.id)}"><strong class="se-row-name">${e(item.name)}</strong></button><span class="se-row-meta"><span class="se-reason">${h(item.reason)}</span>${meta?' · '+meta:''}</span>${source}</div></div>`:`<button type="button" class="se-row-main" data-action="edit-wish" data-event="${e(event.id)}" data-id="${e(item.id)}">${contents}</button>`}<div class="se-row-actions">${cartButton(item,event,inCart)}</div></div>`;
   }
-  function sectionHead(title,count,action,addLabel){
-    return `<div class="se-section-head"><div class="se-section-title"><h3>${h(title)}</h3>${count!==null?'<span class="se-count">'+count+'</span>':''}</div><button class="se-btn" type="button" data-action="${action}">${h(addLabel)}</button></div>`;
+  function sectionHead(event,title,count,action,addLabel){
+    return `<div class="se-section-head"><div class="se-section-title"><h3>${h(title)}</h3>${count!==null?'<span class="se-count">'+count+'</span>':''}</div><button class="se-btn" type="button" data-action="${action}" data-event="${e(event.id)}">${h(addLabel)}</button></div>`;
   }
   function summaryBox(key,entries){return `<div class="se-summary-card"><h4>${h(key)}</h4>${entries.length?'<ul>'+entries.map(v=>'<li>'+e(v)+'</li>').join('')+'</ul>':'<span class="se-summary-empty">'+h('noSummary')+'</span>'}</div>`;}
   function renderLog(){
@@ -188,38 +199,49 @@
     $('seCartCount').textContent=t('itemCount',{n:rows.length});
     $('seCartList').innerHTML=rows.length?rows.map(({event,wish})=>wishRow(wish,event,true)).join(''):empty('noCart');
   }
-  function renderDetail(){
-    const event=M.eventById(state,eventId);
-    if(!event)return;
-    $('seDetailBack').textContent=t(detailOrigin==='cart'?'backCart':'back');
-    $('seDetailContent').innerHTML=`
-      <article class="se-event-card se-detail-card">${poster(event)}${eventInfo(event,true)}</article>
-      <section class="se-section">${sectionHead('bought',event.purchases.length,'add-purchase','addBought')}<div class="se-item-list">${event.purchases.length?event.purchases.map(item=>purchasedRow(item,event)).join(''):empty('noBought',true)}</div></section>
-      <section class="se-section">${sectionHead('missed',event.missed.length,'add-wish','addMissed')}<div class="se-item-list">${event.missed.length?event.missed.map(item=>wishRow(item,event)).join(''):empty('noMissed',true)}</div></section>
-      <section class="se-section">${sectionHead('summary',null,'edit-summary','edit')}<div class="se-summary">${summaryBox('happy',event.happy)}${summaryBox('interesting',event.interesting)}</div></section>`;
+  function renderExpanded(event){
+    const note=event.note?'<p class="se-event-note">'+e(event.note)+'</p>':'<span class="se-summary-empty">'+h('noSummary')+'</span>';
+    return `
+      <div class="se-expanded-tools"><button type="button" class="se-btn" data-action="edit-event" data-event="${e(event.id)}">${h('editEventTitle')}</button></div>
+      <section class="se-section">${sectionHead(event,'bought',event.purchases.length,'add-purchase','addBought')}<div class="se-item-list">${event.purchases.length?event.purchases.map(item=>purchasedRow(item,event)).join(''):empty('noBought',true)}</div></section>
+      <section class="se-section">${sectionHead(event,'missed',event.missed.length,'add-wish','addMissed')}<div class="se-item-list">${event.missed.length?event.missed.map(item=>wishRow(item,event)).join(''):empty('noMissed',true)}</div></section>
+      <section class="se-section">${sectionHead(event,'summary',null,'edit-summary','edit')}<div class="se-summary"><div class="se-summary-card se-summary-note"><h4>${h('shortNote')}</h4>${note}</div>${summaryBox('happy',event.happy)}${summaryBox('interesting',event.interesting)}</div></section>`;
   }
   function render(){
-    if(view==='detail'&&(logError||!M.eventById(state,eventId))){view='log';eventId=null;}
-    const ids={log:'seLogView',detail:'seDetailView',cart:'seCartView'};
+    for(const id of expandedIds)if(!M.eventById(state,id))expandedIds.delete(id);
+    if(cartOrigin&&!M.eventById(state,cartOrigin.id))cartOrigin=null;
+    const ids={log:'seLogView',cart:'seCartView'};
     Object.entries(ids).forEach(([key,id])=>$(id).classList.toggle('active',key===view));
     $('seNewEvent').hidden=view!=='log';
-    $('seNewEvent').disabled=logError;
-    root.querySelector('[data-action="edit-event"]').disabled=logError;
-    $('seLogTab').classList.toggle('active',view!=='cart');
+    $('seNewEvent').disabled=logError||syncPending;
+    $('seLogTab').classList.toggle('active',view==='log');
     $('seCartTab').classList.toggle('active',view==='cart');
-    $('seLogTab').setAttribute('aria-current',view!=='cart'?'page':'false');
+    $('seLogTab').setAttribute('aria-current',view==='log'?'page':'false');
     $('seCartTab').setAttribute('aria-current',view==='cart'?'page':'false');
     $('seCartBadge').textContent=state.cart.length?String(state.cart.length):'';
-    renderLog();renderCart();if(view==='detail')renderDetail();
-    if(syncPending){
+    renderLog();renderCart();
+    if(syncPending||logError){
       root.querySelectorAll('[data-action]').forEach(node=>{if(mutations.has(node.dataset.action))node.disabled=true;});
-      $('seLogCount').textContent=t('syncing');$('seCartCount').textContent=t('syncing');
-    }else $('seNewEvent').disabled=logError;
+      if(syncPending){$('seLogCount').textContent=t('syncing');$('seCartCount').textContent=t('syncing');}
+    }
   }
-  function navigate(next){view=next;render();global.scrollTo(0,0);}
-  function openEvent(id,origin='log'){
+  function navigate(next){view=next;cartOrigin=null;render();global.scrollTo(0,0);}
+  function revealRow(id){
+    const button=$(rowId(id))?.querySelector('.se-event-card');
+    button?.scrollIntoView?.({block:'nearest'});
+    button?.focus({preventScroll:true});
+  }
+  function toggleEvent(id){
     if(logError||!M.eventById(state,id))return toast('stale');
-    eventId=id;detailOrigin=origin;navigate('detail');
+    cartOrigin=null;
+    if(expandedIds.has(id))expandedIds.delete(id);else expandedIds.add(id);
+    render();
+    $(rowId(id))?.querySelector('.se-event-card')?.focus({preventScroll:true});
+  }
+  function openSource(id){
+    if(logError||!M.eventById(state,id))return toast('stale');
+    cartOrigin={id,wasOpen:expandedIds.has(id)};
+    expandedIds.add(id);view='log';render();revealRow(id);
   }
   function refresh(){
     try{state=M.read(global.localStorage);logError=false;}catch(error){logError=true;console.warn('Stationery event log read failed',error);}
@@ -273,41 +295,62 @@
     draft.token=++uploadSequence;draft.image='';draft.uploading=false;
     $('se'+prefix+'File').value='';message(prefix);photoControls(prefix);
   }
-  function openEventEditor(id=null,focusSummary=false){
+  function openEventEditor(id=null){
     if(logError)return;
     const record=id?M.eventById(state,id):null;
     if(id&&!record)return toast('stale');
-    eventDraft={id,newId:M.makeId('event'),original:record?signature(M.metadata(record)):null,full:signature(record),image:record?.poster||'',uploading:false,token:++uploadSequence};
+    eventDraft={id,newId:M.makeId('event'),original:signature(basicSnapshot(record)),full:signature(record),image:record?.poster||'',uploading:false,token:++uploadSequence};
     $('seEventTitle').textContent=t(id?'editEventTitle':'newEventTitle');
     $('seEventName').value=record?.name||'';$('seEventDate').max=today();$('seEventDate').value=record?.date||today();
-    $('seEventLocation').value=record?.location||'';$('seEventNote').value=record?.note||'';
-    $('seEventHappy').value=record?.happy.join('\n')||'';$('seEventInteresting').value=record?.interesting.join('\n')||'';
+    $('seEventLocation').value=record?.location||'';
     $('seEventFile').value='';$('seDeleteEvent').hidden=!id;message('Event');photoControls('Event');
-    $('seEventDialog').showModal();if(focusSummary)$('seEventHappy').focus();
+    $('seEventDialog').showModal();
   }
   function closeEvent(){++uploadSequence;eventDraft=null;$('seEventDialog').close();}
   function saveEvent(ev){
     ev.preventDefault();const draft=eventDraft;if(!draft)return;
     if(draft.uploading)return message('Event','waitUpload');
-    const fields={name:$('seEventName').value,date:$('seEventDate').value,location:$('seEventLocation').value,poster:draft.image,note:$('seEventNote').value,happy:splitLines($('seEventHappy').value),interesting:splitLines($('seEventInteresting').value)};
+    const fields={name:$('seEventName').value,date:$('seEventDate').value,location:$('seEventLocation').value,poster:draft.image};
     if(!fields.name.trim())return $('seEventName').focus();
     try{
       commit(current=>{
         if(draft.id){
           const existing=M.eventById(current,draft.id);
-          if(!existing||signature(M.metadata(existing))!==draft.original)throw new Error('stale');
+          if(!existing||signature(basicSnapshot(existing))!==draft.original)throw new Error('stale');
           return M.updateEvent(current,draft.id,fields);
         }
         return M.newEvent(current,fields,draft.newId);
       });
-      closeEvent();openEvent(draft.id||draft.newId,draft.id?detailOrigin:'log');toast('saved');
+      closeEvent();toast('saved');
     }catch(error){report(error,'Event');}
+  }
+  function openSummaryEditor(id){
+    if(logError)return;
+    const record=M.eventById(state,id);if(!record)return toast('stale');
+    summaryDraft={id,original:signature(summarySnapshot(record))};
+    $('seSummaryTitle').textContent=t('editSummaryTitle');
+    $('seEventNote').value=record.note||'';
+    $('seEventHappy').value=record.happy.join('\n');$('seEventInteresting').value=record.interesting.join('\n');
+    message('Summary');$('seSummaryDialog').showModal();
+  }
+  function closeSummary(){summaryDraft=null;$('seSummaryDialog').close();}
+  function saveSummary(ev){
+    ev.preventDefault();const draft=summaryDraft;if(!draft)return;
+    const fields={note:$('seEventNote').value,happy:splitLines($('seEventHappy').value),interesting:splitLines($('seEventInteresting').value)};
+    try{
+      commit(current=>{
+        const existing=M.eventById(current,draft.id);
+        if(!existing||signature(summarySnapshot(existing))!==draft.original)throw new Error('stale');
+        return M.updateEvent(current,draft.id,fields);
+      });
+      closeSummary();toast('saved');
+    }catch(error){report(error,'Summary');}
   }
   function deleteEvent(){
     const draft=eventDraft;if(!draft?.id||!global.confirm(t('deleteEvent')))return;
     try{
       commit(current=>{if(signature(M.eventById(current,draft.id))!==draft.full)throw new Error('stale');return M.removeEvent(current,draft.id);});
-      closeEvent();eventId=null;navigate('log');toast('deleted');
+      closeEvent();toast('deleted');
     }catch(error){report(error,'Event');}
   }
   function itemOptions(){
@@ -321,7 +364,7 @@
     const categories=[...new Set([...T.categories(inventory),...state.events.flatMap(event=>[...event.purchases,...event.missed].map(item=>item.category)).filter(Boolean)])].sort();
     renderTags('seItemCategory',categories.map(value=>tag(value,value)),$('seItemCategory').value);
   }
-  function openItemEditor(type,ownerId=eventId,id=null){
+  function openItemEditor(type,ownerId,id=null){
     if(logError||!M.eventById(state,ownerId))return;
     if(type==='purchase'&&!id&&inventoryError)return toast('inventoryError');
     const item=id?(type==='purchase'?M.purchaseById(state,ownerId,id):M.wishById(state,ownerId,id)):null;
@@ -384,18 +427,19 @@
     const {action,id,event,form,add}=button.dataset;
     if(syncPending&&mutations.has(action))return toast('syncing');
     if(action==='new-event')openEventEditor();
-    else if(action==='open-event')openEvent(id);
-    else if(action==='open-source')openEvent(id,'cart');
+    else if(action==='open-event')toggleEvent(id);
+    else if(action==='open-source')openSource(id);
     else if(action==='log')navigate('log');
     else if(action==='cart')navigate('cart');
-    else if(action==='back-detail')navigate(detailOrigin);
     else if(action==='open-inventory'){if(!global.TechoInventoryPage?.openStoredItem(id)){refresh();toast('stale');}}
-    else if(action==='edit-event'||action==='edit-summary')openEventEditor(eventId,action==='edit-summary');
-    else if(action==='add-purchase')openItemEditor('purchase');
-    else if(action==='add-wish')openItemEditor('wish');
+    else if(action==='edit-event')openEventEditor(event);
+    else if(action==='edit-summary')openSummaryEditor(event);
+    else if(action==='add-purchase')openItemEditor('purchase',event);
+    else if(action==='add-wish')openItemEditor('wish',event);
     else if(action==='edit-purchase')openItemEditor('purchase',event,id);
     else if(action==='edit-wish')openItemEditor('wish',event,id);
     else if(action==='close-event')closeEvent();
+    else if(action==='close-summary')closeSummary();
     else if(action==='close-item')closeItem();
     else if(action==='delete-event')deleteEvent();
     else if(action==='delete-item')deleteItem();
@@ -413,14 +457,16 @@
   function languageChange(){
     translate();render();
     if(eventDraft){$('seEventTitle').textContent=t(eventDraft.id?'editEventTitle':'newEventTitle');message('Event',$('seEventMessage').dataset.message);}
+    if(summaryDraft){$('seSummaryTitle').textContent=t('editSummaryTitle');message('Summary',$('seSummaryMessage').dataset.message);}
     if(itemDraft){$('seItemTitle').textContent=t(itemDraft.type==='purchase'?(itemDraft.id?'editPurchase':'newPurchase'):(itemDraft.id?'editWish':'newWish'));itemOptions();message('Item',$('seItemMessage').dataset.message);}
   }
   function mount(){
     root=$('seRoot');if(!root)return;
     root.innerHTML=markup();translate();
     root.addEventListener('click',onClick);root.addEventListener('change',onChange);
-    $('seEventForm').addEventListener('submit',saveEvent);$('seItemForm').addEventListener('submit',saveItem);
+    $('seEventForm').addEventListener('submit',saveEvent);$('seSummaryForm').addEventListener('submit',saveSummary);$('seItemForm').addEventListener('submit',saveItem);
     $('seEventDialog').addEventListener('close',()=>{if(!$('seEventDialog').open){++uploadSequence;eventDraft=null;}});
+    $('seSummaryDialog').addEventListener('close',()=>{if(!$('seSummaryDialog').open)summaryDraft=null;});
     $('seItemDialog').addEventListener('close',()=>{if(!$('seItemDialog').open){++uploadSequence;itemDraft=null;}});
     global.addEventListener('storage',event=>{if([M.KEY,T.KEY,null].includes(event.key))refresh();});
     const releaseStartup=()=>{syncPending=false;refresh();};
@@ -430,8 +476,9 @@
     refresh();
   }
   function back(){
-    if(view==='detail'){navigate(detailOrigin);return true;}
     if(view==='cart'){navigate('log');return true;}
+    if(cartOrigin){if(!cartOrigin.wasOpen)expandedIds.delete(cartOrigin.id);navigate('cart');return true;}
+    if(expandedIds.size){const id=[...expandedIds].at(-1);expandedIds.delete(id);render();revealRow(id);return true;}
     return false;
   }
   global.StationeryEventsPage=Object.freeze({refresh,back});
