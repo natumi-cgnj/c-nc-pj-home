@@ -138,7 +138,7 @@ test('undecided items remain distinct, can move between kinds, and do not affect
   assert.equal(inv.itemById(state,'pending').kind,'durable');
 });
 
-test('STOCK renders the three kinds and keeps the undecided editor free of remaining levels',async()=>{
+test('STOCK uses custom collection pages and keeps management kinds in the item editor',async()=>{
   const vm=require('node:vm');
   const nodes=new Map(),handlers=new Map();
   function node(id){
@@ -159,13 +159,12 @@ test('STOCK renders the three kinds and keeps the undecided editor free of remai
   const source=fs.readFileSync(path.join(__dirname,'..','techo-inventory.js'),'utf8');
   vm.runInNewContext(source,{window,document:{getElementById:node},URLSearchParams:class{get(){return null;}},console:{warn(){},info(){}}});
   window.TechoInventoryPage.mount();
-  assert.match(node('ivContent').innerHTML,/>消耗<\/button>/);
-  assert.match(node('ivContent').innerHTML,/>持有<\/button>/);
-  assert.match(node('ivContent').innerHTML,/>未定<\/button>/);
+  assert.match(node('ivStockCustomTabs').innerHTML,/>STOCK<\/button>/);
+  assert.doesNotMatch(node('ivStockCustomTabs').innerHTML,/>消耗<\/button>|>持有<\/button>|>未定<\/button>/);
   const click=(action,extra={})=>handlers.get('viewInventory:click')({target:{closest:()=>({dataset:{action,...extra}})}});
   const change=id=>handlers.get('viewInventory:change')({target:{id}});
-  click('add-item',{kind:'undecided'});
-  assert.equal(node('ivItemKind').value,'undecided');
+  click('add-item');
+  node('ivItemKind').value='undecided';change('ivItemKind');
   assert.deepEqual(Array.from(node('ivItemKindTags').choices,tag=>tag.label),['消耗','持有','未定']);
   assert.equal(node('ivItemRemainingField').hidden,true);
   node('ivItemPhoto').files=[{type:'image/gif',size:100}];change('ivItemPhoto');
@@ -176,12 +175,16 @@ test('STOCK renders the three kinds and keeps the undecided editor free of remai
   handlers.get('ivItemForm:submit')({preventDefault(){}});
   const stored=inv.read(store).items.find(item=>item.name==='待决定物品');
   assert.equal(stored.kind,'undecided');
-  assert.match(node('ivContent').innerHTML,/待决定物品/);
-  assert.doesNotMatch(node('ivContent').innerHTML,/data-action="open-status"/);
+  assert.match(node('ivStockList').innerHTML,/待决定物品/);
+  assert.doesNotMatch(node('ivStockList').innerHTML,/data-action="cycle-progress"/);
   click('edit-item',{id:stored.id});node('ivItemKind').value='consumable';change('ivItemKind');
   assert.equal(node('ivItemRemainingField').hidden,false);
+  assert.match(node('ivDraftProgress').innerHTML,/iv-progress-dot s0/);
+  click('cycle-draft-progress');assert.equal(node('ivItemRemaining').value,'light');
+  assert.equal(inv.itemById(inv.read(store),stored.id).remaining,'new','draft clicks do not write before saving');
   handlers.get('ivItemForm:submit')({preventDefault(){}});
   assert.equal(inv.itemById(inv.read(store),stored.id).kind,'consumable');
+  assert.equal(inv.itemById(inv.read(store),stored.id).remaining,'light');
 });
 
 test('STOCK and SYSTEM partition the same physical records without duplication or migration',()=>{
@@ -204,10 +207,10 @@ test('STOCK and SYSTEM partition the same physical records without duplication o
   assert.equal(state.items.length,5);
 });
 
-test('the stock categories, sets and individual items support isolated persistent ordering',()=>{
+test('the stock collections, sets and individual items support isolated persistent ordering',()=>{
   let state=fixture();
   state=inv.createItem(state,{name:'另一卷胶带',category:'纸胶带',kind:'consumable'},'tape-2');
-  const categorySpec={scope:'stock-categories',kind:'consumable'},itemsSpec={scope:'stock-items',kind:'consumable',category:'纸胶带'};
+  const categorySpec={scope:'stock-groups',pageId:inv.firstPage(state,'stock')},itemsSpec={scope:'stock-items',groupId:inv.itemById(state,'tape').stockGroupId};
   const categories=inv.sortKeys(state,categorySpec),itemOrder=inv.sortKeys(state,itemsSpec);
   state=inv.reorder(state,categorySpec,categories.slice().reverse(),categories);
   assert.deepEqual(inv.sortKeys(state,categorySpec),categories.slice().reverse());
@@ -227,7 +230,7 @@ test('the stock categories, sets and individual items support isolated persisten
   assert.throws(()=>inv.reorder(state,systemSpec,systems,systems),/stale/);
 });
 
-function workView(seed,initial='system'){
+function workView(seed,initial='system',priorSession=null){
   const vm=require('node:vm'),nodes=new Map(),handlers=new Map(),listeners=new Map(),timers=new Map(),switches=[];
   let seq=0,capture=null;
   function node(id){
@@ -235,14 +238,14 @@ function workView(seed,initial='system'){
     const classes=new Set();
     const el={id,value:'',innerHTML:'',textContent:'',dataset:{},hidden:false,open:false,disabled:false,
       style:{setProperty(key,value){this[key]=value;}},classList:{toggle(key,on){on?classes.add(key):classes.delete(key);},contains(key){return classes.has(key);}},
-      querySelectorAll(){return [];},querySelector(){return null;},removeAttribute(key){delete this[key];},
+      querySelectorAll(){return [];},querySelector(){return null;},removeAttribute(key){delete this[key];},scrollLeft:0,getBoundingClientRect(){return{left:0,right:400,width:400,top:0,bottom:40,height:40};},
       addEventListener(type,fn){handlers.set(id+':'+type,fn);},
       setPointerCapture(id){capture=id;},hasPointerCapture(id){return capture===id;},releasePointerCapture(){capture=null;},
       focus(){},showModal(){this.open=true;},close(){this.open=false;handlers.get(id+':close')?.();}};
     nodes.set(id,el);return el;
   }
   const storage={data:new Map([[inv.KEY,JSON.stringify(seed)]]),writes:0,getItem(key){return this.data.get(key)??null;},setItem(key,value){this.data.set(key,value);this.writes++;}};
-  const sessionStorage={data:new Map(),getItem(key){return this.data.get(key)??null;},setItem(key,value){this.data.set(key,value);}};
+  const sessionStorage=priorSession||{data:new Map(),getItem(key){return this.data.get(key)??null;},setItem(key,value){this.data.set(key,value);}};
   function setMode(key){node('viewSystem').classList.toggle('active',key==='system');node('viewInventory').classList.toggle('active',key==='stock');node('viewEvents').classList.toggle('active',key==='events');}
   setMode(initial);
   const window={TechoInventoryModel:inv,localStorage:storage,sessionStorage,AppLanguage:{uiLanguage:'zh'},location:{search:''},
@@ -255,8 +258,9 @@ function workView(seed,initial='system'){
   window.TechoInventoryPage.mount();
   const click=(action,extra={},surface='ivDialogRoot')=>handlers.get(surface+':click')({target:{closest:()=>({dataset:{action,...extra}})},preventDefault(){}});
   const submit=id=>handlers.get(id+':submit')({preventDefault(){}});
+  const change=id=>handlers.get('ivDialogRoot:change')({target:{id}});
   function drag(spec,key,surface='viewSystem'){
-    const list={dataset:{ivSortScope:spec.scope,ivSortKind:spec.kind||'',ivSortCategory:spec.category||'',ivSortGroup:spec.groupId||''},children:[],isConnected:true,
+    const list={dataset:{ivSortScope:spec.scope,ivSortPage:spec.pageId||'',ivSortGroup:spec.groupId||''},children:[],isConnected:true,
       insertBefore(row,before){this.children.splice(this.children.indexOf(row),1);this.children.splice(before?this.children.indexOf(before):this.children.length,0,row);}};
     for(const id of inv.sortKeys(inv.read(storage),spec)){
       const classes=new Set();
@@ -269,7 +273,16 @@ function workView(seed,initial='system'){
     const hold=Array.from(timers).find(([_,t])=>t.ms===460);assert.ok(hold);timers.delete(hold[0]);hold[1].fn();
     return {move(pos){listeners.get('pointermove')(ev(pos));},finish(){listeners.get('pointerup')(ev(y));},cancel(){listeners.get('pointercancel')(ev(y));}};
   }
-  return {node,click,submit,read:()=>inv.read(storage),setMode,storage,window,switches,drag};
+  function dragPage(place,id){
+    const p=place==='stock'?'ivStock':'ivSystem',surface=place==='stock'?'viewInventory':'viewSystem';
+    const tabs=node(p+'CustomTabs');tabs.querySelectorAll=()=>Array.from(tabs.innerHTML.matchAll(/data-category="([^"]+)"/g),(match,i)=>({dataset:{category:match[1]},getBoundingClientRect(){return{left:i*90,width:90};}}));
+    const x=tabs.querySelectorAll().find(entry=>entry.dataset.category===id).getBoundingClientRect().left+30;
+    const target={closest:selector=>selector.includes('page-tab')?{dataset:{action:'page-tab',place,id}}:null};
+    const ev=pos=>({target,pointerType:'mouse',pointerId:2,button:0,clientX:pos,clientY:15,preventDefault(){}});
+    handlers.get(surface+':pointerdown')(ev(x));const hold=Array.from(timers).find(([_,t])=>t.ms===460);assert.ok(hold);timers.delete(hold[0]);hold[1].fn();
+    return {move(pos){listeners.get('pointermove')(ev(pos));},finish(){listeners.get('pointerup')(ev(x));}};
+  }
+  return {node,click,submit,change,read:()=>inv.read(storage),setMode,storage,window,switches,drag,dragPage};
 }
 
 test('the new rows expand in place, and placing or unplacing a record moves it between the two working pages',()=>{
@@ -277,7 +290,7 @@ test('the new rows expand in place, and placing or unplacing a record moves it b
   seed=inv.saveGroup(seed,{name:'日常手账体系',primaryId:'notebook-a',memberIds:['tape']},null,'daily');
   seed=inv.setUsing(seed,'notebook-b',true);
   seed=inv.setRemaining(seed,'refill','finished');
-  const v=workView(seed),stock=()=>v.node('ivContent').innerHTML,system=()=>v.node('ivSystemContent').innerHTML;
+  const v=workView(seed),stock=()=>v.node('ivStockList').innerHTML,system=()=>v.node('ivSystemList').innerHTML;
   assert.equal(v.storage.writes,0);
   assert.match(system(),/日常手账体系/);
   assert.match(system(),/Rollbahn 消耗本/);
@@ -291,12 +304,13 @@ test('the new rows expand in place, and placing or unplacing a record moves it b
   v.click('toggle-use',{id:'notebook-b'},'viewSystem');
   assert.doesNotMatch(system(),/Rollbahn 消耗本/);
   v.setMode('stock');
-  v.click('stock-kind',{kind:'consumable'},'viewInventory');
-  v.click('toggle-stock-category',{kind:'consumable',category:'本子'},'viewInventory');
+  const notebookGroup=inv.itemById(v.read(),'notebook-b').stockGroupId;
+  // Returning to STOCK reveals the original collection automatically.
   assert.match(stock(),/Rollbahn 消耗本/);
   v.click('toggle-use',{id:'notebook-b'},'viewInventory');
   assert.doesNotMatch(stock(),/Rollbahn 消耗本/);
   assert.match(system(),/Rollbahn 消耗本/);
+  assert.equal(inv.itemById(v.read(),'notebook-b').stockGroupId,notebookGroup);
   v.setMode('system');
   v.click('add-group',{},'viewSystem');
   v.node('ivGroupName').value='新组合';
@@ -324,4 +338,107 @@ test('links open the right working page, and long-press sorting persists without
   assert.equal(inv.itemById(v.read(),'tape').groupId,'one');
   assert.equal(v.window.TechoInventoryPage.openStoredItem('charm'),true);
   assert.equal(v.switches.at(-1),'stock');
+});
+
+test('old synced records migrate deterministically into the new page layout without dropping physical data',()=>{
+  let source=fixture();source=inv.saveGroup(source,{name:'旧手账组合',primaryId:'notebook-a',memberIds:['refill']},null,'set');
+  source=inv.setUsing(source,'charm',true);source=inv.updateItem(source,'tape',{image:'https://example.test/tape.jpg',note:'原本的记录',remaining:'half'});
+  const legacy={version:1,items:source.items.map(({stockGroupId,systemPageId,...item})=>item),groups:source.groups.map(({pageId,...group})=>group)};
+  const migrated=inv.normalize(legacy),second=inv.normalize(JSON.parse(JSON.stringify(legacy)));
+  assert.deepEqual(migrated,second);assert.deepEqual(inv.normalize(migrated),migrated);
+  assert.deepEqual(migrated.items.map(({stockGroupId,systemPageId,...item})=>item),legacy.items);
+  assert.deepEqual(migrated.groups.map(({pageId,...group})=>group),legacy.groups);
+  assert.deepEqual(inv.pages(migrated,'stock').map(page=>page.name),['STOCK']);
+  assert.deepEqual(inv.pages(migrated,'system').map(page=>page.name),['SYSTEM']);
+  assert.deepEqual(inv.stockGroupItems(migrated,inv.itemById(migrated,'tape').stockGroupId).map(item=>item.id),['tape']);
+  assert.deepEqual(inv.members(migrated,'set').map(item=>item.id).sort(),['notebook-a','refill']);
+  assert.deepEqual(inv.activeItems(migrated).map(item=>item.id),['charm']);
+  const v=workView(legacy,'stock');assert.equal(v.storage.writes,0);
+  assert.match(v.node('ivStockList').innerHTML,/纸胶带/);
+});
+
+test('five usage phases fill from empty to full and wrap without affecting durable or undecided records',()=>{
+  let state=fixture();const durable=inv.itemById(state,'notebook-a');
+  state=inv.createItem(state,{name:'未定',kind:'undecided'},'pending');
+  for(const [index,level] of inv.LEVELS.entries()){
+    const item=inv.itemById(state,'tape');assert.equal(item.remaining,level);assert.equal(inv.progressLevel(item),index);
+    state=inv.cycleRemaining(state,item.id);
+  }
+  assert.equal(inv.itemById(state,'tape').remaining,'new');assert.equal(inv.progressLevel(durable),null);
+  assert.equal(inv.progressLevel(inv.itemById(state,'pending')),null);
+  assert.throws(()=>inv.cycleRemaining(state,durable.id),/invalid-status/);
+  assert.throws(()=>inv.cycleRemaining(state,'pending'),/invalid-status/);
+});
+
+test('categories, collection titles, and physical membership are independent across both pages',()=>{
+  let state=fixture(),stockDefault=inv.firstPage(state,'stock'),systemDefault=inv.firstPage(state,'system');
+  state=inv.addPage(state,'stock','胶带','tape-page');state=inv.addPage(state,'system','M5','m5-page');
+  state=inv.renamePage(state,'stock','tape-page','Tape');state=inv.setPageHeading(state,'stock','tape-page','My Washi Tape');
+  assert.deepEqual(inv.pageById(state,'stock','tape-page'),{id:'tape-page',name:'Tape',heading:'My Washi Tape'});
+  assert.throws(()=>inv.addPage(state,'stock','tape','duplicate'),/duplicate-page/);
+  assert.deepEqual(inv.pages(state,'system').map(page=>page.name),['SYSTEM','M5']);
+  state=inv.saveStockGroup(state,{name:'mt',pageId:'tape-page',memberIds:['tape']},null,'mt');
+  state=inv.saveStockGroup(state,{name:'BGM',pageId:'tape-page',memberIds:[]},null,'bgm');
+  assert.deepEqual(inv.stockGroupsInPage(state,'tape-page').map(group=>group.id),['bgm','mt']);
+  assert.equal(inv.itemById(state,'tape').stockGroupId,'mt');
+  state=inv.saveGroup(state,{name:'Plotter M5',primaryId:'notebook-a',memberIds:['tape','refill'],pageId:'m5-page'},null,'plotter');
+  assert.equal(inv.stockGroupItems(state,'mt').length,0);assert.equal(inv.itemById(state,'tape').systemPageId,'m5-page');
+  state=inv.saveGroup(state,{name:'Plotter M5',primaryId:'notebook-a',memberIds:['refill'],pageId:'m5-page'},'plotter');
+  assert.deepEqual(inv.stockGroupItems(state,'mt').map(item=>item.id),['tape'],'removed member returns to its original collection');
+  state=inv.reorderPages(state,'stock',['tape-page',stockDefault],[stockDefault,'tape-page']);
+  assert.deepEqual(inv.pages(state,'stock').map(page=>page.id),['tape-page',stockDefault]);
+  assert.throws(()=>inv.reorderPages(state,'stock',[stockDefault,'tape-page'],[stockDefault,'tape-page']),/stale/);
+  state=inv.removePage(state,'system','m5-page');assert.equal(inv.groupById(state,'plotter').pageId,systemDefault);assert.equal(inv.itemById(state,'refill').systemPageId,systemDefault);
+  state=inv.removePage(state,'stock','tape-page');assert.equal(inv.stockGroupById(state,'mt').pageId,stockDefault);assert.equal(inv.itemById(state,'tape').stockGroupId,'mt');
+  state=inv.removeStockGroup(state,'mt');assert.equal(inv.stockGroupById(state,inv.itemById(state,'tape').stockGroupId).name,'Uncategorized');
+  assert.equal(state.items.length,5);assert.equal(new Set(state.items.map(item=>item.id)).size,5);
+  assert.throws(()=>inv.removePage(state,'stock',stockDefault),/last-page/);
+});
+
+test('both EVENT-style category strips edit independent headings, reorder, delete and restore selection',()=>{
+  const v=workView(fixture(),'stock'),stockDefault=inv.firstPage(v.read(),'stock');
+  const clickStock=(action,extra={})=>v.click(action,{place:'stock',...extra},'viewInventory');
+  const clickSystem=(action,extra={})=>v.click(action,{place:'system',...extra},'viewSystem');
+  assert.match(v.node('ivContent').innerHTML,/se-list-toolbar[\s\S]*\+ Collection/);
+  assert.match(v.node('ivSystemContent').innerHTML,/se-list-toolbar[\s\S]*\+ System/);
+  clickStock('new-page');v.node('ivPageName').value='Tape';v.submit('ivPageForm');
+  const page=v.read().stockPages.find(page=>page.name==='Tape');assert.equal(v.node('ivStockHeading').textContent,'Tape');
+  clickStock('heading-tap');clickStock('heading-tap');assert.equal(v.node('ivPageDialog').open,true);
+  v.node('ivPageName').value='Washi Collection';v.submit('ivPageForm');assert.equal(v.node('ivStockHeading').textContent,'Washi Collection');
+  clickStock('page-tab',{id:page.id});clickStock('page-tab',{id:page.id});assert.equal(v.node('ivPageName').value,'Tape');
+  v.node('ivPageName').value='MASKING';v.submit('ivPageForm');assert.equal(v.node('ivStockHeading').textContent,'Washi Collection');assert.match(v.node('ivStockCustomTabs').innerHTML,/>MASKING<\/button>/);
+  clickStock('add-group');v.node('ivGroupName').value='mt';v.click('toggle-member',{id:'tape'});v.submit('ivGroupForm');
+  const group=v.read().stockGroups.find(group=>group.name==='mt');assert.equal(group.pageId,page.id);assert.match(v.node('ivStockList').innerHTML,/mt 纸胶带/);
+  const afterRefresh=workView(v.read(),'stock',v.window.sessionStorage);assert.equal(afterRefresh.node('ivStockHeading').textContent,'Washi Collection');
+  assert.match(afterRefresh.node('ivStockCustomTabs').innerHTML,/class="se-custom-tab active"[^>]*>MASKING/);
+  const drag=v.dragPage('stock',page.id);assert.equal(v.node('ivStockTabs').classList.contains('arranging'),true);drag.move(-50);drag.finish();
+  assert.deepEqual(inv.pages(v.read(),'stock').map(page=>page.id),[page.id,stockDefault]);
+  clickStock('delete-page',{id:page.id});assert.equal(v.read().stockPages.length,1);assert.equal(inv.stockGroupById(v.read(),group.id).pageId,stockDefault);assert.equal(v.read().items.length,5);
+  v.setMode('system');clickSystem('new-page');v.node('ivPageName').value='Notebooks';v.submit('ivPageForm');
+  const systemPage=v.read().systemPages.find(page=>page.name==='Notebooks');clickSystem('add-group');v.node('ivGroupName').value='FREAKS M5';v.click('set-primary',{id:'notebook-a'});v.click('toggle-member',{id:'refill'});v.submit('ivGroupForm');
+  const system=v.read().groups.find(group=>group.name==='FREAKS M5');assert.equal(system.pageId,systemPage.id);assert.match(v.node('ivSystemList').innerHTML,/替换内页/);
+  const systemRefresh=workView(v.read(),'system',v.window.sessionStorage);assert.equal(systemRefresh.node('ivSystemHeading').textContent,'Notebooks');
+  assert.equal(systemRefresh.window.TechoInventoryPage.openStoredItem('refill'),true);assert.equal(systemRefresh.node('ivSystemHeading').textContent,'Notebooks');
+  systemRefresh.click('close-item');
+  clickSystem('add-item',{systemGroup:system.id});v.node('ivItemName').value='笔插';v.node('ivItemKind').value='durable';v.change('ivItemKind');v.submit('ivItemForm');
+  const newItem=v.read().items.find(item=>item.name==='笔插');assert.equal(newItem.groupId,system.id);assert.equal(newItem.systemPageId,systemPage.id);assert.match(v.node('ivSystemList').innerHTML,/笔插/);
+  clickSystem('edit-group',{id:system.id});v.node('ivGroupPage').value=inv.firstPage(v.read(),'system');v.submit('ivGroupForm');
+  assert.equal(inv.groupById(v.read(),system.id).pageId,inv.firstPage(v.read(),'system'));assert.equal(v.read().items.length,6);
+});
+
+test('clicking a usage circle cycles in place without a modal; durable items have no progress circle',()=>{
+  let seed=fixture();seed=inv.saveGroup(seed,{name:'M5 set',primaryId:'notebook-a',memberIds:['tape','charm']},null,'daily');
+  const v=workView(seed),html=()=>v.node('ivSystemList').innerHTML;
+  v.click('toggle-system',{id:'daily'},'viewSystem');
+  assert.equal((html().match(/data-action="cycle-progress"/g)||[]).length,1);
+  assert.doesNotMatch(html(),/data-action="cycle-progress" data-id="(?:notebook-a|charm)"/);
+  assert.doesNotMatch(v.node('ivDialogRoot').innerHTML,/ivStatusDialog/);
+  for(let i=0;i<5;i++){
+    assert.match(html(),new RegExp('iv-progress-dot s'+i+'"'));
+    v.click('cycle-progress',{id:'tape'},'viewSystem');
+    assert.equal(inv.itemById(v.read(),'tape').remaining,inv.LEVELS[(i+1)%5]);
+    assert.equal(inv.itemById(v.read(),'tape').groupId,'daily');
+  }
+  assert.match(html(),/iv-progress-dot s0/);
+  assert.equal(v.node('ivItemDialog').open,false);
 });

@@ -9,12 +9,10 @@
 .iv-text-action.muted{color:#aaa}
 .iv-text-action:hover{color:#806632}
 .iv-subnav>.iv-text-action{flex:0 0 auto;letter-spacing:.3px}
-.iv-system-heading{font-size:10px;color:var(--se-accent);letter-spacing:.9px;line-height:1.4;padding:13px 0 12px}
-.iv-category-head{display:flex;align-items:center;gap:12px}
-.iv-category-row{display:flex;align-items:center;flex:1;min-width:0;gap:15px;padding:14px 0;background:#fff;border:0;text-align:left;color:inherit}
-.iv-category-row:hover,.iv-system-card:hover{background:#fdfcfb}
-.iv-category-row strong{min-width:0;overflow-wrap:anywhere}
-.iv-category-cover{display:block;width:60px;flex:0 0 60px;aspect-ratio:1;border:1px solid #f0f0f0;border-radius:4px;overflow:hidden}
+.iv-page-heading{cursor:pointer;user-select:none;touch-action:manipulation}
+.iv-page-heading:focus-visible{outline:1px solid var(--se-accent);outline-offset:3px}
+#viewInventory .iv-page-action,#viewSystem .iv-page-action{font-weight:400;letter-spacing:.3px}
+.iv-system-card:hover{background:#fdfcfb}
 .iv-system-cover{display:block;width:94px;flex:0 0 94px;aspect-ratio:3/4;border:1px solid #f0f0f0;border-radius:4px;overflow:hidden}
 .iv-media{display:grid;place-items:center;width:100%;height:100%;min-width:0;overflow:hidden;background:#f6f6f6}
 .iv-media img{width:100%;height:100%;object-fit:contain;display:block;background:#fff;padding:4px}
@@ -22,20 +20,28 @@
 .iv-media-small img{padding:2px}
 .iv-monogram{font-size:24px;font-weight:400;color:#bfbab2}
 .iv-media-small .iv-monogram{font-size:15px;color:#b8b4ae}
-.iv-expanded-list{min-width:0;padding:0 0 12px;border-top:1px solid var(--se-line)}
-.iv-system-entry .se-event-expanded{padding-bottom:16px}
-.iv-system-entry .se-expanded-tools+.se-section{margin-top:0}
-.iv-system-section{margin-top:18px}
+.iv-system-entry .se-event-expanded,.iv-stock-entry .se-event-expanded{padding-bottom:16px}
+.iv-system-entry .se-expanded-tools+.se-section,.iv-stock-entry .se-expanded-tools+.se-section{margin-top:0}
+.iv-standalone-entry .se-event-expanded{border-top:1px solid var(--se-line)}
 .se-btn.iv-plus{display:grid;place-items:center end;min-width:44px;min-height:44px;padding:0;color:#ad9a7c;font-size:15px;font-weight:400;line-height:1;touch-action:manipulation}
 .se-btn.iv-plus:hover,.se-btn.iv-plus:focus-visible{color:var(--se-accent)}
 .iv-row-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:5px;flex:0 0 auto;max-width:42%}
 .iv-row-actions .iv-state-tag{font-size:10px;min-height:28px;padding:4px 8px;border-radius:4px;background:#fff;border-color:#ece9e5;color:#a39d94;white-space:nowrap}
 .iv-row-actions .iv-state-tag[aria-pressed=true]{color:#a58349;border-color:#e6cb9e;background:#fffaf0}
+/* Same small gold circle as the nutrition check-in, extended to five fill levels. */
+.iv-progress{appearance:none;-webkit-appearance:none;display:grid;place-items:center;width:34px;height:34px;flex:0 0 34px;padding:0;background:transparent;border:0;cursor:pointer;touch-action:manipulation}
+.iv-progress-dot{display:block;width:18px;height:18px;padding:0;border-radius:50%;border:1px solid #d8d4ca;background:transparent}
+.iv-progress-dot.s1{background:conic-gradient(from 180deg,#D9B86F 0 25%,transparent 25% 100%);border-color:#D9B86F}
+.iv-progress-dot.s2{background:linear-gradient(90deg,#D9B86F 50%,transparent 50%);border-color:#D9B86F}
+.iv-progress-dot.s3{background:conic-gradient(from 180deg,#D9B86F 0 75%,transparent 75% 100%);border-color:#D9B86F}
+.iv-progress-dot.s4{background:#C69A42;border-color:#C69A42}
+.iv-draft-progress{display:flex;align-items:center;gap:7px;color:#999;font-size:12px;min-height:34px}
+.iv-draft-progress .iv-progress{margin-left:-8px}
 .iv-item-row.is-using .iv-media,.iv-item-row.is-finished .iv-media{outline:1px solid #e8c98f;outline-offset:-1px}
 #viewInventory [data-iv-sort-handle],#viewSystem [data-iv-sort-handle]{touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .iv-sorting [data-iv-sort-handle]{cursor:grabbing!important}
 .iv-sort-dragging{background:#fcf8ef;outline:1px solid rgba(176,138,90,.45);outline-offset:-1px}
-.iv-sort-dragging>.se-event-card,.iv-sort-dragging>.iv-category-head .iv-category-row{background:#fcf8ef}
+.iv-sort-dragging>.se-event-card{background:#fcf8ef}
 /* The original Techo/LEDGER modal proportions and small selectable tags. */
 .iv-dialog{border:0;border-radius:16px;margin:auto;width:min(calc(100vw - 40px),480px);max-width:none;max-height:85dvh;overflow-y:auto;overscroll-behavior:contain;background:#fff;color:#333;padding:0}
 .iv-dialog::backdrop{background:rgba(0,0,0,.3)}
@@ -72,16 +78,12 @@
 .iv-picker-copy small{font-size:10px;color:#aaa;overflow-wrap:anywhere}
 .iv-picker-check{font-size:13px;color:#c5b89f}
 .iv-picker-item.selected .iv-picker-check{color:#a58349}
-.iv-status-dialog{width:min(calc(100vw - 40px),360px)}
-
-@media(min-width:900px){.iv-system-cover{width:100px;flex-basis:100px}.iv-category-row{padding-block:17px}}
+@media(min-width:900px){.iv-system-cover{width:100px;flex-basis:100px}}
 @media(max-width:599px){
-  .iv-category-cover{width:50px;flex-basis:50px}.iv-category-row{gap:11px}
   .iv-system-cover{width:82px;flex-basis:82px}.iv-media-small{width:40px;height:40px;flex-basis:40px}
   .iv-row-actions{gap:4px;max-width:44%}.iv-row-actions .iv-state-tag{padding-inline:5px;min-height:30px}
   .iv-dialog{margin:auto auto 0;width:100%;max-height:91dvh;border-radius:16px 16px 0 0}
   .iv-form{padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}
   .iv-form input:not([type=file]):not([type=hidden]),.iv-form textarea{font-size:16px}
-  .iv-status-dialog{width:100%}
 }
 @media(max-width:359px){.iv-system-cover{width:74px;flex-basis:74px}.iv-row-actions{max-width:45%}}

@@ -26,7 +26,7 @@
     allStatuses: ['全部状态', 'すべての状態', 'All states'],
     category: ['物品类别', 'アイテムのカテゴリ', 'Category'],
     kind: ['持有方式', '保有方法', 'Management type'],
-    remaining: ['余量', '残量', 'Remaining'],
+    remaining: ['使用进度', '使用進捗', 'Progress'],
     usage: ['使用状态', '使用状態', 'Usage'],
     name: ['名称', '名前', 'Name'],
     note: ['备注', 'メモ', 'Notes'],
@@ -92,12 +92,14 @@
   const categoriesSuggested = ['notebookCategory','tapeCategory','stickerCategory','penCategory','refillCategory','charmCategory','accessoryCategory','storageCategory'];
   const extraLabels={
     uncategorized:['未分类','未分類','Uncategorized'], back:['← 栏目','← カテゴリ','← Categories'],
-    shortNew:['全新','新品','New'],shortLight:['稍用','少し使用','Light'],shortHalf:['一半','半分','Half'],
-    shortLow:['少量','残り僅か','Low'],shortFinished:['用完','使い切り','Used up'],
+    shortNew:['未用','未使用','Unused'],shortLight:['稍用','少し使用','Light'],shortHalf:['一半','半分','Half'],
+    shortLow:['快用完','残り僅か','Almost used up'],shortFinished:['用完','使い切り','Used up'],
     setPrimary:['设为主物品','メインにする','Make primary'],
     emptyCategory:['暂无记录','記録がありません','No records yet'],
     chooseMembers:['选择物品','アイテムを選択','Choose items'],
-    systemHeading:['SYSTEM','SYSTEM','SYSTEM'], activeHeading:['IN USE','IN USE','IN USE'], completedHeading:['USED UP','USED UP','USED UP'], primaryHeading:['PRIMARY','PRIMARY','PRIMARY'], membersHeading:['MEMBERS','MEMBERS','MEMBERS'], syncing:['同步中…','同期中…','Syncing…']
+    systemHeading:['SYSTEM','SYSTEM','SYSTEM'], activeHeading:['IN USE','IN USE','IN USE'], completedHeading:['USED UP','USED UP','USED UP'], primaryHeading:['PRIMARY','PRIMARY','PRIMARY'], membersHeading:['MEMBERS','MEMBERS','MEMBERS'], itemsHeading:['ITEMS','ITEMS','ITEMS'], syncing:['同步中…','同期中…','Syncing…'],
+    newPage:['+ Category','+ Category','+ Category'],newPageTitle:['添加分类','カテゴリを追加','Add category'],editPageTitle:['分类签名称','カテゴリ名を編集','Rename category'],pageName:['分类名','カテゴリ名','Category name'],editHeadingTitle:['编辑页面标题','見出しを編集','Edit page title'],headingName:['页面标题','ページの見出し','Page title'],duplicatePage:['这个分类名已存在','同じカテゴリ名があります','This category name already exists'],invalidPage:['请填写有效的名称','有効な名前を入力してください','Enter a valid name'],removePage:['删除分类','カテゴリを削除','Remove category'],lastPage:['至少保留一个分类','カテゴリは1つ以上必要です','Keep at least one category'],deletePageConfirm:['删除「{name}」？其中的栏目和物品会移到「{target}」。','「{name}」を削除しますか？中の記録は「{target}」に移動します。','Remove “{name}”? Its collections and items will move to “{target}”.'],
+    newCollection:['+ Collection','+ Collection','+ Collection'],newCollectionTitle:['新建栏目','コレクションを作成','New collection'],editCollection:['编辑栏目','コレクションを編集','Edit collection'],collectionName:['栏目名称','コレクション名','Collection name'],deleteCollection:['删除栏目','コレクションを削除','Remove collection'],deleteCollectionConfirm:['删除「{name}」？其中的物品记录会保留。','「{name}」を削除しますか？中のアイテムの記録は残ります。','Remove “{name}”? Its item records will be kept.'],page:['归属分类','所属カテゴリ','Category'],stockPage:['STOCK 分类','STOCK カテゴリ','Stock category'],stockCollection:['所属栏目','所属コレクション','Collection'],systemPage:['SYSTEM 分类','SYSTEM カテゴリ','System category'],autoCollection:['按物品类别归入','アイテムのカテゴリで分類','Use item category'],rowCount:['{n} 栏','{n} 件','{n} entries']
   };
   Object.assign(labels,extraLabels);
   const levelKeys={new:'shortNew',light:'shortLight',half:'shortHalf',low:'shortLow',finished:'shortFinished'};
@@ -105,15 +107,21 @@
   const renderTags=(field,choices,value)=>global.TechoTags.render(field,choices,value);
   const shortLevel=level=>t(levelKeys[level]||level);
   const dataValue=value=>esc(value??'');
-  const STOCK_KIND_KEY='techo_stock_kind_v1';
-  function rememberedStockKind(){try{const kind=global.sessionStorage?.getItem(STOCK_KIND_KEY);if(M.KINDS.includes(kind))return kind;}catch{}return 'consumable';}
-  let root,stockRoot,systemRoot,state=M.empty(),unreadable=false,stockKind=rememberedStockKind(),linkedFromEvents=false;
-  function setStockKind(kind){stockKind=kind;try{global.sessionStorage?.setItem(STOCK_KIND_KEY,kind);}catch{}}
-  let itemDraft=null,groupDraft=null,statusDraft=null,uploadSequence=0;
-  const expandedStock=new Set(),expandedSystems=new Set(),expandedSections=new Set(['using']);
+  const PLACES=['stock','system'],prefix=place=>place==='stock'?'ivStock':'ivSystem',pageKey=place=>'techo_'+place+'_page_v1';
+  function rememberedPage(place){try{return global.sessionStorage?.getItem(pageKey(place))||'';}catch{return '';}}
+  const selectedPages={stock:rememberedPage('stock'),system:rememberedPage('system')};
+  let root,stockRoot,systemRoot,state=M.empty(),unreadable=false,linkedFromEvents=false;
+  const activePage=place=>M.pageById(state,place,selectedPages[place])||M.pages(state,place)[0];
+  function setPage(place,id){selectedPages[place]=id;try{global.sessionStorage?.setItem(pageKey(place),id);}catch{}}
+  let itemDraft=null,groupDraft=null,pageDraft=null,uploadSequence=0;
+  const expandedStock=new Set(),expandedSystems=new Set(),systemFolds=new Map();
   const mode=()=>$('viewSystem')?.classList.contains('active')?'system':'stock';
-  const stockKey=(kind,category)=>JSON.stringify([kind,category||'']);
+  const foldKey=(pageId,key)=>JSON.stringify([pageId,key]);
+  const sectionOpen=(pageId,key)=>systemFolds.get(foldKey(pageId,key))??key==='using';
+  const setSectionOpen=(pageId,key,open=true)=>systemFolds.set(foldKey(pageId,key),open);
   let sortPress=null,suppressSortClick=false;
+  let arrangingPlace='',pagePress=null,pageOrder=null,lastNameTap=null,suppressPageClick=false;
+  const tabsMarkup={stock:'',system:''};
   function applyLabels(scope=root){
     for(const node of scope.querySelectorAll('[data-iv-text]'))node.textContent=t(node.dataset.ivText);
     for(const node of scope.querySelectorAll('[data-iv-placeholder]'))node.placeholder=t(node.dataset.ivPlaceholder);
@@ -130,9 +138,11 @@
         <input type="text" id="ivItemCategory" maxlength="60">
         <div class="techo-tags" id="ivItemCategoryTags" role="group"></div>
         <div class="iv-label">${mark('kind')}</div>${fieldTags('ivItemKind')}
-        <div id="ivItemRemainingField"><div class="iv-label">${mark('remaining')}</div>${fieldTags('ivItemRemaining')}</div>
-        <div class="iv-label">${mark('usage')}</div>${fieldTags('ivItemUse')}
+        <div id="ivItemRemainingField"><div class="iv-label">${mark('remaining')}</div><input type="hidden" id="ivItemRemaining"><div id="ivDraftProgress" class="iv-draft-progress"></div></div>
+        <div id="ivItemUseField"><div class="iv-label">${mark('usage')}</div>${fieldTags('ivItemUse')}</div>
         <div class="iv-label">${mark('group')}</div>${fieldTags('ivItemGroup',true)}
+        <div id="ivItemStockPlacement"><div class="iv-label">${mark('stockPage')}</div>${fieldTags('ivItemStockPage',true)}<div class="iv-label">${mark('stockCollection')}</div>${fieldTags('ivItemStockGroup',true)}</div>
+        <div id="ivItemSystemPageField"><div class="iv-label">${mark('systemPage')}</div>${fieldTags('ivItemSystemPage',true)}</div>
         <label class="iv-label" for="ivItemNote">${mark('note')}</label>
         <textarea id="ivItemNote" rows="2" maxlength="1200"></textarea>
         <div class="iv-label">${mark('image')}</div>
@@ -144,82 +154,103 @@
     <dialog class="iv-dialog" id="ivGroupDialog" data-app-back-layer aria-labelledby="ivGroupTitle">
       <form id="ivGroupForm" class="iv-form" autocomplete="off">
         <div class="iv-dialog-head"><h2 id="ivGroupTitle"></h2><button type="button" class="iv-close" data-action="close-group" data-close data-iv-aria="cancel">×</button></div>
-        <label class="iv-label" for="ivGroupName">${mark('groupName')}</label><input type="text" id="ivGroupName" maxlength="120" required autofocus>
-        <div class="iv-label">${mark('primary')}</div><input type="hidden" id="ivGroupPrimary"><div class="iv-primary-selection" id="ivPrimarySelection"></div>
-        <div class="iv-picker-heading"><div class="iv-label">${mark('members')}</div><span class="iv-member-count" id="ivMemberCount"></span></div>
+        <label class="iv-label" for="ivGroupName" id="ivGroupNameLabel"></label><input type="text" id="ivGroupName" maxlength="120" required autofocus>
+        <div class="iv-label">${mark('page')}</div>${fieldTags('ivGroupPage',true)}
+        <div id="ivGroupPrimaryField"><div class="iv-label">${mark('primary')}</div><input type="hidden" id="ivGroupPrimary"><div class="iv-primary-selection" id="ivPrimarySelection"></div></div>
+        <div class="iv-picker-heading"><div class="iv-label" id="ivGroupMembersLabel"></div><span class="iv-member-count" id="ivMemberCount"></span></div>
         <input type="search" id="ivMemberQuery" data-iv-placeholder="searchMembers" autocomplete="off" hidden>
         <div class="iv-member-picker" id="ivMemberPicker"></div>
         <p class="iv-form-message" id="ivGroupMessage" role="alert"></p>
         <div class="iv-form-actions btn-row"><button type="button" class="btn btn-del" id="ivDeleteGroup" data-action="delete-group" data-iv-text="deleteGroup"></button><button type="button" class="btn btn-cancel" data-action="close-group" data-close data-iv-text="cancel"></button><button type="submit" class="btn btn-primary" data-iv-text="save"></button></div>
       </form>
     </dialog>
-    <dialog class="iv-dialog iv-status-dialog" id="ivStatusDialog" data-app-back-layer aria-labelledby="ivStatusTitle">
-      <div class="iv-form"><div class="iv-dialog-head"><h2 id="ivStatusTitle"></h2><button type="button" class="iv-close" data-action="close-status" data-close data-iv-aria="cancel">×</button></div><div class="techo-tags" id="ivQuickLevels" role="group"></div></div>
+    <dialog class="iv-dialog" id="ivPageDialog" data-app-back-layer aria-labelledby="ivPageTitle">
+      <form id="ivPageForm" class="iv-form" autocomplete="off"><div class="iv-dialog-head"><h2 id="ivPageTitle"></h2><button type="button" class="iv-close" data-action="close-page" data-close data-iv-aria="cancel">×</button></div>
+        <label class="iv-label" for="ivPageName" id="ivPageNameLabel"></label><input type="text" id="ivPageName" maxlength="40" required autofocus><p class="iv-form-message" id="ivPageMessage" role="alert"></p>
+        <div class="iv-form-actions btn-row"><button type="button" class="btn btn-cancel" data-action="close-page" data-close data-iv-text="cancel"></button><button type="submit" class="btn btn-primary" data-iv-text="save"></button></div>
+      </form>
     </dialog>`;}
   function media(item,small=false){
     const url=imageURL(item?.image),initial=esc(Array.from(item?.name||'')[0]||'');
     return '<span class="iv-media'+(small?' iv-media-small':'')+'" aria-hidden="true">'+(url?'<img loading="lazy" draggable="false" alt="" src="'+esc(url)+'">':'<span class="iv-monogram">'+initial+'</span>')+'</span>';
   }
   function coverFor(items){return items.find(item=>imageURL(item.image))||items[0];}
-  function categoryName(value){return value||t('uncategorized');}
   function actionButton(action,label,attrs=''){return '<button type="button" class="iv-text-action" data-action="'+action+'" '+attrs+'>'+h(label)+'</button>';}
   const emptyView=key=>'<div class="se-empty small">'+h(key)+'</div>';
-  const sortAttrs=(scope,kind='',category='',groupId='')=>' data-iv-sort-scope="'+esc(scope)+'" data-iv-sort-kind="'+esc(kind)+'" data-iv-sort-category="'+esc(category)+'" data-iv-sort-group="'+esc(groupId)+'"';
+  const sortAttrs=(scope,pageId='',groupId='')=>' data-iv-sort-scope="'+esc(scope)+'" data-iv-sort-page="'+esc(pageId)+'" data-iv-sort-group="'+esc(groupId)+'"';
   const sortKeyAttr=key=>' data-iv-sort-key="'+esc(key)+'"';
   const plus=(action,attrs='',label='addItem')=>'<button type="button" class="se-btn iv-plus" data-action="'+action+'" '+attrs+' aria-label="'+h(label)+'">+</button>';
   function stateTag(action,label,id,active,extra=''){
     return '<button type="button" class="techo-tag iv-state-tag" data-action="'+action+'" data-id="'+dataValue(id)+'" aria-pressed="'+active+'" '+extra+'>'+esc(label)+'</button>';
+  }
+  function progressButton(level,action,id='',name=''){
+    const index=Math.max(0,M.LEVELS.indexOf(level)),label=shortLevel(M.LEVELS[index]);
+    return '<button type="button" class="iv-progress" data-action="'+action+'" data-id="'+dataValue(id)+'" aria-label="'+esc([name,t('remaining'),label].filter(Boolean).join(' · '))+'" title="'+esc(label)+'"><span class="iv-progress-dot s'+index+'" aria-hidden="true"></span></button>';
   }
   function itemRow(item,compact=false,sortable=true){
     const used=M.isUsing(item),finished=M.isFinished(item);
     const meta=(compact?[item.note]:[item.category,t(item.kind),item.note]).filter(Boolean).map(esc).join(' · ');
     const handle=sortable?' data-iv-sort-handle':'';
     return '<div class="se-item-row iv-item-row is-'+M.light(item)+'"'+(sortable?sortKeyAttr(item.id):'')+'><button type="button" class="se-row-main" data-action="edit-item" data-id="'+dataValue(item.id)+'"'+handle+'>'+media(item,true)+'<span class="se-row-text"><strong class="se-row-name">'+esc(item.name)+'</strong>'+(meta?'<span class="se-row-meta">'+meta+'</span>':'')+'</span></button><div class="iv-row-actions">'+
-      (item.kind==='consumable'?stateTag('open-status',shortLevel(item.remaining),item.id,finished,'aria-label="'+esc(item.name+' · '+t('remaining'))+'"'):'')+
-      (!finished?stateTag('toggle-use',t(used?'using':'idle'),item.id,used):'')+'</div></div>';
+      (item.kind==='consumable'?progressButton(item.remaining,'cycle-progress',item.id,item.name):'')+
+      (!finished&&!item.groupId?stateTag('toggle-use',t(used?'using':'idle'),item.id,used):'')+'</div></div>';
   }
-  function stockRow(block){
-    const {category,items}=block,key=stockKey(stockKind,category),open=expandedStock.has(key),cover=coverFor(items);
-    return '<article class="se-event-entry iv-category-entry"'+sortKeyAttr(block.key)+'>'+
-      '<div class="iv-category-head"><button type="button" class="iv-category-row" data-iv-sort-handle data-action="toggle-stock-category" data-kind="'+esc(stockKind)+'" data-category="'+esc(category)+'" aria-expanded="'+open+'"><span class="iv-category-cover">'+media(cover)+'</span><strong class="se-event-name">'+esc(categoryName(category))+'</strong></button>'+
-      plus('add-item','data-kind="'+esc(stockKind)+'" data-category="'+esc(category)+'"')+'</div>'+
-      '<div class="iv-expanded-list"'+sortAttrs('stock-items',stockKind,category)+(open?'':' hidden')+'>'+(open?items.map(item=>itemRow(item,true)).join(''):'')+'</div></article>';
-  }
-  function renderStock(){
-    const tabs=M.KINDS.map(kind=>'<button type="button" class="'+(kind===stockKind?'active':'')+'" data-action="stock-kind" data-kind="'+kind+'" aria-current="'+(kind===stockKind?'page':'false')+'">'+h(kind)+'</button>').join('');
-    const blocks=M.stockCategories(state,stockKind);
-    return '<div class="se-subnav iv-subnav"><nav class="se-tabs" aria-label="Stock kinds">'+tabs+'</nav>'+actionButton('add-item','addItem','data-kind="'+stockKind+'"')+'</div>'+
-      '<main class="se-shell"><div class="se-event-list"'+sortAttrs('stock-categories',stockKind)+'>'+(unreadable?emptyView('readFailed'):blocks.length?blocks.map(stockRow).join(''):emptyView('noItems'))+'</div></main>';
+  const panelId=(place,id)=>'ivPanel-'+encodeURIComponent(JSON.stringify([place,id]));
+  function stockRow(group){
+    const items=M.stockGroupItems(state,group.id),open=expandedStock.has(group.id),cover=coverFor(items)||{name:group.name},panel=panelId('stock',group.id);
+    const attrs='data-place="stock" data-id="'+dataValue(group.id)+'"';
+    const detail='<div class="se-expanded-tools">'+actionButton('edit-group','edit',attrs)+'</div><section class="se-section">'+heading('itemsHeading',plus('add-item','data-stock-group="'+dataValue(group.id)+'"'))+'<div class="se-item-list"'+sortAttrs('stock-items',group.pageId,group.id)+'>'+(items.length?items.map(item=>itemRow(item)).join(''):emptyView('noItems'))+'</div></section>';
+    return '<article class="se-event-entry iv-stock-entry"'+sortKeyAttr(group.id)+'><button type="button" class="se-event-card iv-system-card" data-iv-sort-handle data-action="toggle-stock-group" data-id="'+dataValue(group.id)+'" aria-expanded="'+open+'" aria-controls="'+dataValue(panel)+'"><span class="iv-system-cover">'+media(cover)+'</span><span class="se-event-info"><strong class="se-event-name">'+esc(group.name)+'</strong></span></button><div class="se-event-expanded" id="'+dataValue(panel)+'"'+(open?'':' hidden')+'>'+(open?detail:'')+'</div></article>';
   }
   function heading(label,action=''){
     return '<div class="se-section-head"><h3>'+h(label)+'</h3>'+action+'</div>';
   }
   function systemRow(group){
-    const items=M.members(state,group.id),primary=items.find(item=>item.id===group.primaryId),others=items.filter(item=>item.id!==group.primaryId),open=expandedSystems.has(group.id),cover=primary||coverFor(items)||{name:group.name};
+    const items=M.members(state,group.id),primary=items.find(item=>item.id===group.primaryId),others=items.filter(item=>item.id!==group.primaryId),open=expandedSystems.has(group.id),cover=primary||coverFor(items)||{name:group.name},panel=panelId('system',group.id);
     const note=primary&&primary.name!==group.name?'<span class="se-event-location">'+esc(primary.name)+'</span>':'';
-    const detail='<div class="se-expanded-tools">'+actionButton('edit-group','edit','data-id="'+dataValue(group.id)+'"')+'</div>'+
+    const detail='<div class="se-expanded-tools">'+actionButton('edit-group','edit','data-place="system" data-id="'+dataValue(group.id)+'"')+'</div>'+
       (primary?'<section class="se-section">'+heading('primaryHeading')+itemRow(primary,false,false)+'</section>':'')+
-      '<section class="se-section">'+heading('membersHeading')+'<div class="se-item-list"'+sortAttrs('members','','',group.id)+'>'+(others.length?others.map(item=>itemRow(item)).join(''):emptyView('noMembers'))+'</div></section>';
-    return '<article class="se-event-entry iv-system-entry"'+sortKeyAttr(group.id)+'><button type="button" class="se-event-card iv-system-card" data-iv-sort-handle data-action="toggle-system" data-id="'+dataValue(group.id)+'" aria-expanded="'+open+'"><span class="iv-system-cover">'+media(cover)+'</span><span class="se-event-info"><strong class="se-event-name">'+esc(group.name)+'</strong>'+note+'</span></button>'+
-      '<div class="se-event-expanded"'+(open?'':' hidden')+'>'+(open?detail:'')+'</div></article>';
+      '<section class="se-section">'+heading('membersHeading',plus('add-item','data-system-group="'+dataValue(group.id)+'"'))+'<div class="se-item-list"'+sortAttrs('members',group.pageId,group.id)+'>'+(others.length?others.map(item=>itemRow(item)).join(''):emptyView('noMembers'))+'</div></section>';
+    return '<article class="se-event-entry iv-system-entry"'+sortKeyAttr(group.id)+'><button type="button" class="se-event-card iv-system-card" data-iv-sort-handle data-action="toggle-system" data-id="'+dataValue(group.id)+'" aria-expanded="'+open+'" aria-controls="'+dataValue(panel)+'"><span class="iv-system-cover">'+media(cover)+'</span><span class="se-event-info"><strong class="se-event-name">'+esc(group.name)+'</strong>'+note+'</span></button>'+
+      '<div class="se-event-expanded" id="'+dataValue(panel)+'"'+(open?'':' hidden')+'>'+(open?detail:'')+'</div></article>';
   }
-  function systemSection(key,title,items,add=false){
-    const open=expandedSections.has(key);
-    return '<section class="se-section se-fold-section iv-system-section"><div class="se-section-head"><h3 class="se-section-title"><button type="button" class="se-fold-toggle" data-action="toggle-system-section" data-id="'+key+'" aria-expanded="'+open+'">'+h(title)+'</button></h3>'+(add?plus('add-item','data-active="true"'):'')+'</div>'+
-      '<div class="se-section-body se-item-list"'+sortAttrs(key)+(open?'':' hidden')+'>'+(open?(items.length?items.map(item=>itemRow(item)).join(''):emptyView('noItems')):'')+'</div></section>';
+  function systemSection(pageId,key,title,items){
+    const open=sectionOpen(pageId,key),panel=panelId('system',foldKey(pageId,key));
+    return '<article class="se-event-entry iv-system-entry iv-standalone-entry"><button type="button" class="se-event-card" data-action="toggle-system-section" data-id="'+key+'" aria-expanded="'+open+'" aria-controls="'+dataValue(panel)+'"><span class="iv-system-cover">'+media(coverFor(items))+'</span><span class="se-event-info"><strong class="se-event-name">'+h(title)+'</strong></span></button><div class="se-event-expanded" id="'+dataValue(panel)+'"'+(open?'':' hidden')+'>'+(open?'<div class="se-item-list"'+sortAttrs(key,pageId)+'>'+items.map(item=>itemRow(item)).join('')+'</div>':'')+'</div></article>';
   }
-  function renderSystem(){
-    const used=M.activeItems(state),completed=M.completedItems(state);
-    return '<div class="se-subnav iv-subnav"><span class="iv-system-heading">'+h('systemHeading')+'</span>'+actionButton('add-group','addGroup')+'</div><main class="se-shell">'+
-      (unreadable?emptyView('readFailed'):
-      '<div class="se-event-list"'+sortAttrs('systems')+'>'+(state.groups.length?state.groups.map(systemRow).join(''):'')+'</div>'+
-      systemSection('using','activeHeading',used,true)+(completed.length?systemSection('finished','completedHeading',completed):''))+'</main>';
+  function pageMarkup(place){
+    const p=prefix(place),attrs='data-place="'+place+'"';
+    return '<div class="se-subnav iv-subnav"><nav class="se-tabs" id="'+p+'Tabs" aria-label="'+place.toUpperCase()+' categories"><span id="'+p+'CustomTabs" class="se-custom-tabs"></span></nav><button class="se-btn se-add-category iv-page-action" type="button" id="'+p+'NewPage" data-action="new-page" '+attrs+'>'+h('newPage')+'</button></div><main class="se-shell"><div class="se-list-toolbar"><div class="se-heading"><h2 class="iv-page-heading" id="'+p+'Heading" tabindex="0" data-action="heading-tap" '+attrs+'></h2><span class="se-count" id="'+p+'Count"></span></div><div class="se-list-actions"><button class="se-btn iv-page-action" type="button" id="'+p+'Add" data-action="add-group" '+attrs+'>'+h(place==='stock'?'newCollection':'addGroup')+'</button></div></div><div class="se-event-list" id="'+p+'List"></div></main>';
+  }
+  const pageIds=place=>M.pages(state,place).map(page=>page.id);
+  function renderPageTabs(place){
+    const p=prefix(place),selected=activePage(place).id,order=pagePress?.place===place&&pageOrder?pageOrder:pageIds(place),locked=unreadable||!linkReady;
+    const markup=order.map(id=>{
+      const page=M.pageById(state,place,id);if(!page)return '';
+      const attrs='data-place="'+place+'" data-id="'+dataValue(id)+'"';
+      return '<span class="se-tab-wrap'+(pagePress?.held&&pagePress.place===place&&pagePress.id===id?' dragging':'')+'" data-category="'+dataValue(id)+'"><button type="button" class="se-custom-tab'+(selected===id?' active':'')+'" data-action="page-tab" '+attrs+' aria-current="'+(selected===id?'page':'false')+'">'+esc(page.name)+'</button>'+(M.pages(state,place).length>1?'<button type="button" class="se-tab-delete" data-action="delete-page" '+attrs+' aria-label="'+esc(t('removePage')+' '+page.name)+'"'+(locked?' disabled':'')+'>×</button>':'')+'</span>';
+    }).join('');
+    if(tabsMarkup[place]!==markup){$(p+'CustomTabs').innerHTML=markup;tabsMarkup[place]=markup;}
+    $(p+'Tabs').classList.toggle('arranging',arrangingPlace===place);
+  }
+  function renderPlace(place){
+    const p=prefix(place),page=activePage(place),locked=unreadable||!linkReady,list=$(p+'List');
+    renderPageTabs(place);
+    $(p+'Heading').textContent=page.heading;$(p+'NewPage').textContent=t('newPage');$(p+'Add').textContent=t(place==='stock'?'newCollection':'addGroup');
+    $(p+'NewPage').disabled=locked;$(p+'Add').disabled=locked;
+    list.dataset.ivSortScope=place==='stock'?'stock-groups':'systems';list.dataset.ivSortPage=page.id;
+    const groups=place==='stock'?M.stockGroupsInPage(state,page.id):M.systemsInPage(state,page.id);
+    const used=place==='system'?M.activeItems(state,page.id):[],completed=place==='system'?M.completedItems(state,page.id):[];
+    const rows=groups.map(place==='stock'?stockRow:systemRow).join('')+(used.length?systemSection(page.id,'using','activeHeading',used):'')+(completed.length?systemSection(page.id,'finished','completedHeading',completed):'');
+    $(p+'Count').textContent=unreadable?'':!linkReady?t('syncing'):t('rowCount',{n:groups.length+Number(used.length>0)+Number(completed.length>0)});
+    list.innerHTML=unreadable?emptyView('readFailed'):rows||emptyView(place==='stock'?'noItems':'noGroups');
   }
   function render(){
     if(!root)return;
     if(sortPress)clearSortPress();
     for(const id of expandedSystems)if(!M.groupById(state,id))expandedSystems.delete(id);
-    stockRoot.innerHTML=renderStock();systemRoot.innerHTML=renderSystem();
+    for(const id of expandedStock)if(!M.stockGroupById(state,id))expandedStock.delete(id);
+    for(const place of PLACES){if(linkReady&&!unreadable&&!M.pageById(state,place,selectedPages[place]))setPage(place,activePage(place).id);renderPlace(place);}
   }
   function refresh(){
     if(!root)return;
@@ -228,10 +259,14 @@
   }
   function back(){
     if(sortPress?.held){finishSortPress(sortPress.kind,sortPress.id,true);return true;}
+    if(pagePress?.held){finishPagePress({pointerId:pagePress.pointerId},true);return true;}
     if(linkedFromEvents&&typeof global.switchTechoTab==='function'){linkedFromEvents=false;global.switchTechoTab('events');return true;}
-    const set=mode()==='system'?expandedSystems:expandedStock;
-    const keys=[...set].filter(key=>mode()==='system'||JSON.parse(key)[0]===stockKind);
+    const place=mode(),page=activePage(place);
+    if(arrangingPlace===place){arrangingPlace='';renderPageTabs(place);return true;}
+    const set=place==='system'?expandedSystems:expandedStock;
+    const keys=[...set].filter(key=>(place==='stock'?M.stockGroupById(state,key):M.groupById(state,key))?.pageId===page.id);
     if(keys.length){set.delete(keys.at(-1));render();return true;}
+    if(page.id!==M.firstPage(state,place)){navigatePage(place,M.firstPage(state,place));return true;}
     return false;
   }
   function commit(change){
@@ -239,28 +274,40 @@
     global.localStorage.setItem(M.KEY,JSON.stringify(next));state=next;unreadable=false;render();return next;
   }
   function toast(key){const value=t(key);if(typeof global.toast==='function')global.toast(value);else console.info(value);}
-  const isStale=error=>['stale','missing-item','missing-group','invalid-status'].includes(error?.message);
+  const isStale=error=>['stale','missing-item','missing-group','missing-stock-group','missing-page','invalid-status'].includes(error?.message);
   function message(id,key='',detail=''){
     const node=$(id);node.textContent=key?t(key)+(detail?' · '+detail:''):'';node.dataset.message=key;node.dataset.detail=detail;
   }
   function uploadDetail(error){return global.CloudinaryAssets?.describeError?.(error,global.AppLanguage?.uiLanguage||'zh')||String(error?.message||error||'').slice(0,300);}
-  function showError(error,id){const key=isStale(error)?'stale':'writeFailed';if(id)message(id,key);else{toast(key);refresh();}}
+  function showError(error,id){const key=isStale(error)?'stale':({'duplicate-page':'duplicatePage','invalid-page':'invalidPage','last-page':'lastPage'}[error?.message]||'writeFailed');if(id)message(id,key);else{toast(key);refresh();}}
   const signature=item=>JSON.stringify(item||null);
-  const groupSignature=(data,id)=>signature([M.groupById(data,id)||null,M.members(data,id).map(item=>item.id).sort()]);
+  const groupRecord=(data,place,id)=>place==='stock'?M.stockGroupById(data,id):M.groupById(data,id);
+  const groupItems=(data,place,id)=>place==='stock'?M.stockGroupItems(data,id):M.members(data,id);
+  const groupSignature=(data,place,id)=>signature([groupRecord(data,place,id)||null,groupItems(data,place,id).map(item=>item.id).sort()]);
+  function pageOptions(place,field,value){renderTags(field,M.pages(state,place).map(page=>tag(page.id,page.name)),M.pageById(state,place,value)?value:activePage(place).id);}
+  function stockGroupOptions(){
+    const page=$('ivItemStockPage').value,group=$('ivItemStockGroup').value,choices=state.stockGroups.filter(entry=>entry.pageId===page);
+    renderTags('ivItemStockGroup',[tag('',t('autoCollection')),...choices.map(entry=>tag(entry.id,entry.name))],choices.some(entry=>entry.id===group)?group:'');
+  }
   function itemOptions(){
     const draft=itemDraft;if(!draft)return;
     const category=$('ivItemCategory').value;
     const categoryList=[...new Set([...M.categories(state),...categoriesSuggested.map(key=>t(key))])];
     renderTags('ivItemCategory',categoryList.map(value=>tag(value,value)),category);
     renderTags('ivItemKind',M.KINDS.map(value=>tag(value,t(value))),$('ivItemKind').value||draft.kind);
-    renderTags('ivItemRemaining',M.LEVELS.map(value=>tag(value,shortLevel(value))),$('ivItemRemaining').value||draft.remaining);
-    renderTags('ivItemGroup',[tag('',t('noneGroup')),...draft.groups.map(group=>tag(group.id,group.name))],$('ivItemGroup').value);
+    renderTags('ivItemGroup',[tag('',t('noneGroup')),...state.groups.map(group=>tag(group.id,(M.pages(state,'system').length>1?M.pageById(state,'system',group.pageId).name+' · ':'')+group.name))],$('ivItemGroup').value);
+    pageOptions('stock','ivItemStockPage',$('ivItemStockPage').value);stockGroupOptions();
+    pageOptions('system','ivItemSystemPage',$('ivItemSystemPage').value);
     updateUsageFields();
   }
   function updateUsageFields(){
-    const consumable=$('ivItemKind').value==='consumable',finished=consumable&&$('ivItemRemaining').value==='finished';
+    const consumable=$('ivItemKind').value==='consumable',level=$('ivItemRemaining').value||'new',finished=consumable&&level==='finished',grouped=!!$('ivItemGroup').value;
     $('ivItemRemainingField').hidden=!consumable;
+    $('ivDraftProgress').innerHTML=consumable?progressButton(level,'cycle-draft-progress')+'<span>'+esc(shortLevel(level))+'</span>':'';
+    $('ivItemUseField').hidden=grouped;
     renderTags('ivItemUse',['idle','using'].map(value=>tag(value,t(value),finished)),finished?'idle':$('ivItemUse').value||'idle');
+    const system=grouped||finished||$('ivItemUse').value==='using';
+    $('ivItemStockPlacement').hidden=system;$('ivItemSystemPageField').hidden=grouped||!system;
   }
   function renderEditPhoto(){
     const draft=itemDraft;if(!draft)return;const url=imageURL(draft.image),photo=$('ivEditPhoto');
@@ -268,14 +315,17 @@
     photo.hidden=!url;$('ivRemovePhoto').hidden=!url&&!draft.uploading;
     $('ivSaveItem').disabled=!!draft.uploading;photo.classList.toggle('uploading',!!draft.uploading);
   }
-  function openItem(id=null,groupId='',kind='',category='',active=false){
+  function openItem(id=null,options={}){
     if(!linkReady)return toast('syncing');if(unreadable)return;
     const item=id?M.itemById(state,id):null;if(id&&!item)return toast('stale');
-    const initialKind=item?.kind||(M.KINDS.includes(kind)?kind:mode()==='stock'?stockKind:'consumable');
-    itemDraft={id,original:signature(item),groups:state.groups.map(group=>({...group})),kind:initialKind,remaining:item?.remaining||'new',inUse:item?M.isUsing(item):!!active,image:item?.image||'',uploading:false,token:++uploadSequence};
+    const stockGroup=M.stockGroupById(state,item?.stockGroupId||options.stockGroup),systemGroup=M.groupById(state,item?.groupId||options.systemGroup);
+    const stockPage=M.pageById(state,'stock',stockGroup?.pageId)||activePage('stock'),category=stockGroup?(stockGroup.manual?(stockPage.id===M.firstPage(state,'stock')?'':stockPage.name):(stockGroup.name==='Uncategorized'?'':stockGroup.name)):'';
+    const initialKind=item?.kind||'consumable';
+    itemDraft={id,original:signature(item),kind:initialKind,remaining:item?.remaining||'new',inUse:item?M.isUsing(item):!!options.active,image:item?.image||'',uploading:false,token:++uploadSequence};
     $('ivItemTitle').textContent=t(id?'editItem':'newItem');
     $('ivItemName').value=item?.name||'';$('ivItemCategory').value=item?.category??category??'';$('ivItemNote').value=item?.note||'';
-    $('ivItemKind').value=initialKind;$('ivItemRemaining').value=itemDraft.remaining;$('ivItemUse').value=itemDraft.inUse?'using':'idle';$('ivItemGroup').value=item?.groupId||groupId||'';
+    $('ivItemKind').value=initialKind;$('ivItemRemaining').value=itemDraft.remaining;$('ivItemUse').value=itemDraft.inUse?'using':'idle';$('ivItemGroup').value=systemGroup?.id||'';
+    $('ivItemStockPage').value=stockPage.id;$('ivItemStockGroup').value=stockGroup?.id||'';$('ivItemSystemPage').value=systemGroup?.pageId||item?.systemPageId||activePage('system').id;
     itemOptions();$('ivItemPhoto').value='';$('ivDeleteItem').hidden=!id;message('ivItemMessage');renderEditPhoto();$('ivItemDialog').showModal();
   }
   function closeItem(){++uploadSequence;itemDraft=null;$('ivItemDialog').close();}
@@ -290,19 +340,25 @@
   function saveItem(event){
     event.preventDefault();const draft=itemDraft;if(!draft)return;
     if(draft.uploading)return message('ivItemMessage','waitUpload');
-    const fields={name:$('ivItemName').value.trim(),category:$('ivItemCategory').value.trim(),kind:$('ivItemKind').value,remaining:$('ivItemRemaining').value,inUse:$('ivItemUse').value==='using',note:$('ivItemNote').value,image:draft.image,groupId:$('ivItemGroup').value||null};
+    const fields={name:$('ivItemName').value.trim(),category:$('ivItemCategory').value.trim(),kind:$('ivItemKind').value,remaining:$('ivItemRemaining').value,inUse:$('ivItemUse').value==='using',note:$('ivItemNote').value,image:draft.image,groupId:$('ivItemGroup').value||null,stockGroupId:$('ivItemStockGroup').value||null,stockPageId:$('ivItemStockPage').value,systemPageId:$('ivItemSystemPage').value};
     if(!fields.name){$('ivItemName').focus();return;}
     try{
       const id=draft.id||M.makeId('item');
       commit(current=>{if(draft.id){if(signature(M.itemById(current,id))!==draft.original)throw new Error('stale');return M.updateItem(current,id,fields);}return M.createItem(current,fields,id);});
       const saved=M.itemById(state,id);
       closeItem();
-      if(M.placement(saved)==='stock'&&mode()==='stock'){setStockKind(saved.kind);expandedStock.add(stockKey(saved.kind,saved.category));}
-      if(saved.groupId)expandedSystems.add(saved.groupId);
-      else if(M.isUsing(saved))expandedSections.add('using');
+      revealItem(saved,true);
       render();
       toast('saved');
     }catch(error){showError(error,'ivItemMessage');}
+  }
+  function revealItem(item,selectPage=false){
+    if(M.placement(item)==='stock'){
+      const group=M.stockGroupById(state,item.stockGroupId);if(!group)return;
+      if(selectPage)setPage('stock',group.pageId);expandedStock.add(group.id);
+    }else{
+      if(selectPage)setPage('system',item.systemPageId);if(item.groupId)expandedSystems.add(item.groupId);else setSectionOpen(item.systemPageId,M.isFinished(item)?'finished':'using');
+    }
   }
   function deleteItem(){
     const draft=itemDraft,item=M.itemById(state,draft?.id);if(!item||!global.confirm(t('deleteConfirm',{name:item.name})))return;
@@ -311,51 +367,135 @@
   }
   function renderPicker(){
     const draft=groupDraft;if(!draft)return;
-    const primary=draft.primary||'';if(primary)draft.selected.add(primary);$('ivGroupPrimary').value=primary;
+    const system=draft.place==='system',primary=system?draft.primary||'':'';if(primary)draft.selected.add(primary);$('ivGroupPrimary').value=primary;
+    $('ivGroupPrimaryField').hidden=!system;
     const first=draft.items.find(item=>item.id===primary);
-    $('ivPrimarySelection').innerHTML='<span>'+esc(first?.name||t('nonePrimary'))+'</span>'+(primary?'<button type="button" class="techo-tag" data-action="clear-primary">'+h('nonePrimary')+'</button>':'');
+    $('ivPrimarySelection').innerHTML=system?'<span>'+esc(first?.name||t('nonePrimary'))+'</span>'+(primary?'<button type="button" class="techo-tag" data-action="clear-primary">'+h('nonePrimary')+'</button>':''):'';
     const term=$('ivMemberQuery').value.trim().toLocaleLowerCase();
-    const items=draft.items.filter(item=>!term||[item.name,item.category,draft.groupNames.get(item.groupId)].join(' ').toLocaleLowerCase().includes(term));
+    const assigned=item=>draft.groupNames.get(system?item.groupId:item.stockGroupId);
+    const items=draft.items.filter(item=>!term||[item.name,item.category,assigned(item)].join(' ').toLocaleLowerCase().includes(term));
     $('ivMemberCount').textContent=t('selected',{n:draft.selected.size});
     $('ivMemberPicker').innerHTML=items.length?items.map(item=>{
-      const selected=draft.selected.has(item.id),main=item.id===primary,meta=[item.category,draft.groupNames.get(item.groupId)].filter(Boolean).join(' · ');
-      return '<div class="iv-picker-row"><button type="button" class="iv-picker-item'+(selected?' selected':'')+'" data-action="toggle-member" data-id="'+dataValue(item.id)+'" aria-pressed="'+selected+'"'+(main?' disabled':'')+'>'+media(item,true)+'<span class="iv-picker-copy"><strong>'+esc(item.name)+'</strong><small>'+esc(meta)+'</small></span><span class="iv-picker-check">'+(selected?'✓':'＋')+'</span></button><button type="button" class="techo-tag" data-action="set-primary" data-id="'+dataValue(item.id)+'" aria-pressed="'+main+'">'+h(main?'primary':'setPrimary')+'</button></div>';
+      const selected=draft.selected.has(item.id),main=item.id===primary,meta=[item.category,assigned(item)].filter(Boolean).join(' · ');
+      return '<div class="iv-picker-row"><button type="button" class="iv-picker-item'+(selected?' selected':'')+'" data-action="toggle-member" data-id="'+dataValue(item.id)+'" aria-pressed="'+selected+'"'+(main?' disabled':'')+'>'+media(item,true)+'<span class="iv-picker-copy"><strong>'+esc(item.name)+'</strong><small>'+esc(meta)+'</small></span><span class="iv-picker-check">'+(selected?'✓':'＋')+'</span></button>'+(system?'<button type="button" class="techo-tag" data-action="set-primary" data-id="'+dataValue(item.id)+'" aria-pressed="'+main+'">'+h(main?'primary':'setPrimary')+'</button>':'')+'</div>';
     }).join(''):emptyView(draft.items.length?'noMatches':'noItems');
   }
-  function openGroup(id=null){
-    if(!linkReady)return toast('syncing');if(unreadable)return;const group=id?M.groupById(state,id):null;if(id&&!group)return toast('stale');
-    groupDraft={id,original:id?groupSignature(state,id):null,primary:group?.primaryId||'',items:state.items.map(item=>({...item})),assignments:new Map(state.items.map(item=>[item.id,item.groupId])),groupNames:new Map(state.groups.map(group=>[group.id,group.name])),selected:new Set(id?M.members(state,id).map(item=>item.id):[])};
-    $('ivGroupTitle').textContent=t(id?'editGroup':'newGroup');$('ivGroupName').value=group?.name||'';
+  const assignment=(item,place)=>place==='stock'?signature([item.stockGroupId,M.placement(item)]):item.groupId;
+  function groupEditorLabels(draft){
+    const stock=draft.place==='stock';
+    $('ivGroupTitle').textContent=t(stock?(draft.id?'editCollection':'newCollectionTitle'):(draft.id?'editGroup':'newGroup'));
+    $('ivGroupNameLabel').textContent=t(stock?'collectionName':'groupName');$('ivGroupMembersLabel').textContent=t(stock?'chooseMembers':'members');$('ivDeleteGroup').textContent=t(stock?'deleteCollection':'deleteGroup');
+  }
+  function openGroup(place=mode(),id=null){
+    if(!linkReady)return toast('syncing');if(unreadable)return;const group=id?groupRecord(state,place,id):null;if(id&&!group)return toast('stale');
+    const items=place==='stock'?M.stockItems(state):state.items,groups=place==='stock'?state.stockGroups:state.groups;
+    groupDraft={place,id,original:id?groupSignature(state,place,id):null,primary:group?.primaryId||'',items:items.map(item=>({...item})),assignments:new Map(items.map(item=>[item.id,assignment(item,place)])),groupNames:new Map(groups.map(group=>[group.id,group.name])),selected:new Set(id?groupItems(state,place,id).map(item=>item.id):[])};
+    groupEditorLabels(groupDraft);$('ivGroupName').value=group?.name||'';pageOptions(place,'ivGroupPage',group?.pageId||activePage(place).id);
     $('ivMemberQuery').value='';$('ivMemberQuery').hidden=groupDraft.items.length<=12;$('ivDeleteGroup').hidden=!id;message('ivGroupMessage');renderPicker();$('ivGroupDialog').showModal();
   }
   function closeGroup(){groupDraft=null;$('ivGroupDialog').close();}
   function saveGroup(event){
     event.preventDefault();const draft=groupDraft;if(!draft)return;
-    const fields={name:$('ivGroupName').value.trim(),primaryId:draft.primary||null,memberIds:[...draft.selected]};
+    const fields={name:$('ivGroupName').value.trim(),pageId:$('ivGroupPage').value,primaryId:draft.primary||null,memberIds:[...draft.selected]};
     if(!fields.name){$('ivGroupName').focus();return;}
     try{
-      const groupId=draft.id||M.makeId('group');
-      commit(current=>{if(draft.id&&groupSignature(current,draft.id)!==draft.original)throw new Error('stale');for(const id of fields.memberIds){const item=M.itemById(current,id);if(!item||draft.assignments.get(id)!==item.groupId)throw new Error('stale');}return M.saveGroup(current,fields,draft.id,groupId);});
-      closeGroup();expandedSystems.add(groupId);render();toast('saved');
+      const stock=draft.place==='stock',groupId=draft.id||M.makeId(stock?'stock_group':'group');
+      commit(current=>{if(draft.id&&groupSignature(current,draft.place,draft.id)!==draft.original)throw new Error('stale');for(const id of fields.memberIds){const item=M.itemById(current,id);if(!item||draft.assignments.get(id)!==assignment(item,draft.place))throw new Error('stale');}return (stock?M.saveStockGroup:M.saveGroup)(current,fields,draft.id,groupId);});
+      closeGroup();setPage(draft.place,fields.pageId);(stock?expandedStock:expandedSystems).add(groupId);render();toast('saved');
     }catch(error){showError(error,'ivGroupMessage');}
   }
   function deleteGroup(){
-    const draft=groupDraft,group=M.groupById(state,draft?.id);if(!group||!global.confirm(t('dissolveConfirm',{name:group.name})))return;
-    try{commit(current=>{if(groupSignature(current,draft.id)!==draft.original)throw new Error('stale');return M.removeGroup(current,draft.id);});closeGroup();expandedSystems.delete(group.id);render();toast('dissolved');}catch(error){showError(error,'ivGroupMessage');}
+    const draft=groupDraft;if(!draft)return;const stock=draft.place==='stock',group=groupRecord(state,draft.place,draft.id);if(!group||!global.confirm(t(stock?'deleteCollectionConfirm':'dissolveConfirm',{name:group.name})))return;
+    try{commit(current=>{if(groupSignature(current,draft.place,draft.id)!==draft.original)throw new Error('stale');return (stock?M.removeStockGroup:M.removeGroup)(current,draft.id);});closeGroup();(stock?expandedStock:expandedSystems).delete(group.id);render();toast(stock?'deleted':'dissolved');}catch(error){showError(error,'ivGroupMessage');}
   }
-  function renderQuickStatus(){
-    if(!statusDraft)return;$('ivStatusTitle').textContent=statusDraft.name;
-    $('ivQuickLevels').innerHTML=M.LEVELS.map(level=>'<button type="button" class="techo-tag" data-action="set-remaining" data-status="'+level+'" aria-pressed="'+(statusDraft.remaining===level)+'">'+esc(shortLevel(level))+'</button>').join('');
-  }
-  function openStatus(id){if(!linkReady)return toast('syncing');const item=M.itemById(state,id);if(!item||item.kind!=='consumable')return;statusDraft={...item};renderQuickStatus();$('ivStatusDialog').showModal();}
-  function closeStatus(){statusDraft=null;$('ivStatusDialog').close();}
-  function setRemaining(level){
-    const shown=statusDraft;if(!shown||!M.LEVELS.includes(level))return;
-    try{commit(current=>{const actual=M.itemById(current,shown.id);if(!actual||actual.kind!=='consumable'||actual.remaining!==shown.remaining)throw new Error('stale');return M.setRemaining(current,shown.id,level);});closeStatus();}catch(error){closeStatus();showError(error);}
+  function cycleProgress(id){
+    if(!linkReady)return toast('syncing');const shown=M.itemById(state,id);if(!shown||shown.kind!=='consumable')return;
+    try{commit(current=>{const actual=M.itemById(current,id);if(!actual||actual.kind!=='consumable'||actual.remaining!==shown.remaining)throw new Error('stale');return M.cycleRemaining(current,id);});revealItem(M.itemById(state,id),true);render();}catch(error){showError(error);}
   }
   function toggleUse(id){
     if(!linkReady)return toast('syncing');const shown=M.itemById(state,id);if(!shown)return;
-    try{commit(current=>{const actual=M.itemById(current,id);if(!actual||M.isUsing(actual)!==M.isUsing(shown)||actual.kind!==shown.kind||M.isFinished(actual))throw new Error('stale');return M.setUsing(current,id,!M.isUsing(shown));});}catch(error){showError(error);}
+    try{commit(current=>{const actual=M.itemById(current,id);if(!actual||M.isUsing(actual)!==M.isUsing(shown)||actual.kind!==shown.kind||M.isFinished(actual)||actual.groupId!==shown.groupId)throw new Error('stale');return M.setUsing(current,id,!M.isUsing(shown));});revealItem(M.itemById(state,id),true);render();}catch(error){showError(error);}
+  }
+  function navigatePage(place,id){
+    if(!M.pageById(state,place,id))return;
+    arrangingPlace='';setPage(place,id);render();global.scrollTo(0,0);
+  }
+  function pageEditorLabels(draft){
+    const heading=draft.mode==='heading';
+    $('ivPageTitle').textContent=t(heading?'editHeadingTitle':draft.id?'editPageTitle':'newPageTitle');
+    $('ivPageNameLabel').textContent=t(heading?'headingName':'pageName');$('ivPageName').maxLength=heading?100:40;
+  }
+  function openPageEditor(place,id=null,editMode='tab'){
+    if(!linkReady)return toast('syncing');if(unreadable||$('ivPageDialog').open)return;
+    const page=id?M.pageById(state,place,id):null;if(id&&!page)return toast('stale');
+    const field=editMode==='heading'?'heading':'name';
+    pageDraft={place,id,mode:editMode,field,original:signature(page?.[field]),newId:M.makeId(place+'_page')};
+    arrangingPlace='';lastNameTap=null;renderPageTabs(place);pageEditorLabels(pageDraft);
+    $('ivPageName').value=page?.[field]||'';message('ivPageMessage');$('ivPageDialog').showModal();
+  }
+  function closePage(){pageDraft=null;$('ivPageDialog').close();}
+  function savePage(event){
+    event.preventDefault();const draft=pageDraft;if(!draft)return;
+    const name=$('ivPageName').value.trim();if(!name)return $('ivPageName').focus();
+    try{
+      commit(current=>{
+        if(!draft.id)return M.addPage(current,draft.place,name,draft.newId);
+        const page=M.pageById(current,draft.place,draft.id);if(!page||signature(page[draft.field])!==draft.original)throw new Error('stale');
+        return (draft.mode==='heading'?M.setPageHeading:M.renamePage)(current,draft.place,draft.id,name);
+      });
+      closePage();if(!draft.id)navigatePage(draft.place,draft.newId);toast('saved');
+    }catch(error){showError(error,'ivPageMessage');}
+  }
+  function deletePage(place,id){
+    if(arrangingPlace!==place||unreadable||!linkReady)return;
+    const page=M.pageById(state,place,id),target=M.pages(state,place).find(entry=>entry.id!==id);
+    if(!page)return toast('stale');if(!target)return toast('lastPage');
+    if(!global.confirm(t('deletePageConfirm',{name:page.name,target:target.name})))return;
+    const order=pageIds(place),wasActive=activePage(place).id===id;
+    try{commit(current=>{if(signature(M.pages(current,place).map(entry=>entry.id))!==signature(order))throw new Error('stale');return M.removePage(current,place,id);});if(wasActive)navigatePage(place,target.id);toast('deleted');}catch(error){showError(error);}
+  }
+  function nameTap(place,editMode,id){
+    const now=Date.now(),previous=lastNameTap;
+    if(previous?.place===place&&previous.id===id&&previous.mode===editMode&&now-previous.at<=450){lastNameTap=null;openPageEditor(place,id,editMode);return;}
+    lastNameTap={place,id,mode:editMode,at:now};if(editMode==='tab')navigatePage(place,id);
+  }
+  function onNameEdit(event){
+    const button=event.target.closest?.('[data-action="page-tab"],[data-action="heading-tap"]');
+    if(!button||(event.type==='keydown'&&event.key!=='F2')||suppressPageClick)return;
+    const place=button.dataset.place,tab=button.dataset.action==='page-tab';if(!PLACES.includes(place))return;
+    event.preventDefault();lastNameTap=null;openPageEditor(place,tab?button.dataset.id:activePage(place).id,tab?'tab':'heading');
+  }
+  function startPagePress(event){
+    if(!pagePress)suppressPageClick=false;
+    const node=event.target.closest?.('[data-action="page-tab"]');if(!node||pagePress||event.button!==0||unreadable||!linkReady)return;
+    const {place,id}=node.dataset;if(!PLACES.includes(place))return;
+    const nav=$(prefix(place)+'Tabs'),press=pagePress={place,id,pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,scroll:nav.scrollLeft||0,order:pageIds(place),held:false,moved:false};
+    press.timer=setTimeout(()=>{
+      if(pagePress!==press||press.moved)return;
+      press.held=true;lastNameTap=null;arrangingPlace=place;pageOrder=press.order.slice();
+      try{nav.setPointerCapture?.(press.pointerId);}catch{}
+      for(const key of PLACES)renderPageTabs(key);
+    },460);
+  }
+  function movePagePress(event){
+    const press=pagePress;if(!press||press.pointerId!==event.pointerId)return;
+    const dx=event.clientX-press.startX,dy=event.clientY-press.startY,nav=$(prefix(press.place)+'Tabs');
+    if(!press.held){if(Math.hypot(dx,dy)>8){press.moved=true;clearTimeout(press.timer);lastNameTap=null;}if(press.moved&&Math.abs(dx)>Math.abs(dy)){nav.scrollLeft=press.scroll-dx;event.preventDefault();}return;}
+    if(Math.abs(dx)>4||Math.abs(dy)>4)press.moved=true;if(!press.moved)return;
+    event.preventDefault();const bounds=nav.getBoundingClientRect();
+    if(event.clientX>bounds.right-20)nav.scrollLeft+=16;else if(event.clientX<bounds.left+20)nav.scrollLeft-=16;
+    const others=Array.from($(prefix(press.place)+'CustomTabs').querySelectorAll('[data-category]')).filter(node=>node.dataset.category!==press.id);
+    const before=others.find(node=>{const rect=node.getBoundingClientRect();return event.clientX<rect.left+rect.width/2;});
+    const order=others.map(node=>node.dataset.category);order.splice(before?order.indexOf(before.dataset.category):order.length,0,press.id);
+    if(order.length===press.order.length&&signature(pageOrder)!==signature(order)){pageOrder=order;renderPageTabs(press.place);}
+  }
+  function finishPagePress(event,cancelled=false){
+    const press=pagePress;if(!press||press.pointerId!==event.pointerId)return;
+    clearTimeout(press.timer);const order=pageOrder;pagePress=null;pageOrder=null;
+    if(press.held||press.moved){suppressPageClick=true;lastNameTap=null;}
+    const nav=$(prefix(press.place)+'Tabs');try{if(nav.hasPointerCapture?.(press.pointerId))nav.releasePointerCapture(press.pointerId);}catch{}
+    if(press.held&&!cancelled&&order&&signature(order)!==signature(press.order)){try{commit(current=>M.reorderPages(current,press.place,order,press.order));}catch(error){showError(error);}}
+    else if(press.held)renderPageTabs(press.place);
   }
   const sortChildren=list=>Array.from(list.children||[]).filter(node=>typeof node.dataset?.ivSortKey==='string');
   const displayedSortKeys=list=>sortChildren(list).map(node=>node.dataset.ivSortKey);
@@ -381,7 +521,7 @@
     if(sortPress||!linkReady||unreadable)return;
     const handle=target.closest?.('[data-iv-sort-handle]'),row=handle?.closest?.('[data-iv-sort-key]'),list=row?.parentElement;
     if(!row||!list?.dataset?.ivSortScope)return;
-    const spec={scope:list.dataset.ivSortScope,kind:list.dataset.ivSortKind||'',category:list.dataset.ivSortCategory||'',groupId:list.dataset.ivSortGroup||''};
+    const spec={scope:list.dataset.ivSortScope,pageId:list.dataset.ivSortPage||'',groupId:list.dataset.ivSortGroup||''};
     let expected;
     try{expected=M.sortKeys(state,spec);}catch{return;}
     if(expected.length<2||signature(displayedSortKeys(list))!==signature(expected))return;
@@ -446,17 +586,17 @@
   }
   function installSorting(){
     for(const surface of [$('viewInventory'),$('viewSystem')]){
-      surface.addEventListener('contextmenu',event=>{if(event.target.closest?.('[data-iv-sort-handle]'))event.preventDefault();});
-      surface.addEventListener('pointerdown',startSortPointer);
+      surface.addEventListener('contextmenu',event=>{if(event.target.closest?.('[data-iv-sort-handle],[data-action="page-tab"]'))event.preventDefault();});
+      surface.addEventListener('pointerdown',event=>{startPagePress(event);startSortPointer(event);});
       surface.addEventListener('touchstart',startSortTouch,{passive:true});
       surface.addEventListener('touchmove',moveSortTouch,{passive:false});
       surface.addEventListener('touchend',event=>finishSortTouch(event),{passive:false});
       surface.addEventListener('touchcancel',event=>finishSortTouch(event,true),{passive:false});
     }
-    global.addEventListener('pointermove',event=>moveSortPress('pointer',event.pointerId,event.clientX,event.clientY,event),{passive:false});
-    global.addEventListener('pointerup',event=>finishSortPress('pointer',event.pointerId));
-    global.addEventListener('pointercancel',event=>finishSortPress('pointer',event.pointerId,true));
-    global.addEventListener('blur',()=>{if(sortPress)finishSortPress(sortPress.kind,sortPress.id,true);});
+    global.addEventListener('pointermove',event=>{movePagePress(event);moveSortPress('pointer',event.pointerId,event.clientX,event.clientY,event);},{passive:false});
+    global.addEventListener('pointerup',event=>{finishPagePress(event);finishSortPress('pointer',event.pointerId);});
+    global.addEventListener('pointercancel',event=>{finishPagePress(event,true);finishSortPress('pointer',event.pointerId,true);});
+    global.addEventListener('blur',()=>{if(pagePress)finishPagePress({pointerId:pagePress.pointerId},true);if(sortPress)finishSortPress(sortPress.kind,sortPress.id,true);});
   }
   function initStickyNav(){
     const bar=document.querySelector?.('.top-bar');if(!bar)return;
@@ -467,15 +607,20 @@
   function onClick(event){
     if(suppressSortClick){suppressSortClick=false;event.preventDefault();return;}
     const button=event.target.closest('[data-action]');if(!button||button.disabled)return;
-    const {action,id,kind,category,status:nextStatus,active}=button.dataset;
-    if(action==='stock-kind'&&M.KINDS.includes(kind)){setStockKind(kind);render();}
-    else if(action==='toggle-stock-category'){const key=stockKey(kind,category);expandedStock.has(key)?expandedStock.delete(key):expandedStock.add(key);render();}
+    const {action,id,active,stockGroup,systemGroup}=button.dataset,place=PLACES.includes(button.dataset.place)?button.dataset.place:mode();
+    if(action!=='page-tab'&&action!=='heading-tap')lastNameTap=null;
+    if(action==='page-tab'){if(!suppressPageClick)nameTap(place,'tab',id);suppressPageClick=false;}
+    else if(action==='heading-tap')nameTap(place,'heading',activePage(place).id);
+    else if(action==='new-page')openPageEditor(place);
+    else if(action==='close-page')closePage();
+    else if(action==='delete-page')deletePage(place,id);
+    else if(action==='toggle-stock-group'){expandedStock.has(id)?expandedStock.delete(id):expandedStock.add(id);render();}
     else if(action==='toggle-system'){expandedSystems.has(id)?expandedSystems.delete(id):expandedSystems.add(id);render();}
-    else if(action==='toggle-system-section'){expandedSections.has(id)?expandedSections.delete(id):expandedSections.add(id);render();}
-    else if(action==='add-item')openItem(null,'',kind,category||'',active==='true');
+    else if(action==='toggle-system-section'){const page=activePage('system').id;setSectionOpen(page,id,!sectionOpen(page,id));render();}
+    else if(action==='add-item')openItem(null,{stockGroup,systemGroup,active:active==='true'});
     else if(action==='edit-item')openItem(id);
-    else if(action==='add-group')openGroup();
-    else if(action==='edit-group')openGroup(id);
+    else if(action==='add-group')openGroup(place);
+    else if(action==='edit-group')openGroup(place,id);
     else if(action==='close-item')closeItem();
     else if(action==='close-group')closeGroup();
     else if(action==='select-image')$('ivItemPhoto').click();
@@ -483,33 +628,32 @@
     else if(action==='delete-item')deleteItem();
     else if(action==='delete-group')deleteGroup();
     else if(action==='toggle-use')toggleUse(id);
-    else if(action==='open-status')openStatus(id);
-    else if(action==='close-status')closeStatus();
-    else if(action==='set-remaining')setRemaining(nextStatus);
+    else if(action==='cycle-progress')cycleProgress(id);
+    else if(action==='cycle-draft-progress'&&itemDraft&&$('ivItemKind').value==='consumable'){$('ivItemRemaining').value=M.nextLevel($('ivItemRemaining').value);updateUsageFields();}
     else if(action==='toggle-member'&&groupDraft){if(groupDraft.primary===id)return;groupDraft.selected.has(id)?groupDraft.selected.delete(id):groupDraft.selected.add(id);renderPicker();}
-    else if(action==='set-primary'&&groupDraft){groupDraft.primary=id;groupDraft.selected.add(id);const item=groupDraft.items.find(item=>item.id===id);if(item&&!$('ivGroupName').value.trim())$('ivGroupName').value=item.name;renderPicker();}
+    else if(action==='set-primary'&&groupDraft?.place==='system'){groupDraft.primary=id;groupDraft.selected.add(id);const item=groupDraft.items.find(item=>item.id===id);if(item&&!$('ivGroupName').value.trim())$('ivGroupName').value=item.name;renderPicker();}
     else if(action==='clear-primary'&&groupDraft){groupDraft.primary='';renderPicker();}
   }
   function onChange(event){
-    if(['ivItemKind','ivItemRemaining'].includes(event.target.id))updateUsageFields();
+    if(['ivItemKind','ivItemRemaining','ivItemUse','ivItemGroup'].includes(event.target.id))updateUsageFields();
+    else if(event.target.id==='ivItemStockPage')stockGroupOptions();
     else if(event.target.id==='ivItemPhoto')uploadPhoto();
   }
   function onInput(event){if(event.target.id==='ivMemberQuery')renderPicker();}
   function languageChange(){
     applyLabels();render();
     if(itemDraft){$('ivItemTitle').textContent=t(itemDraft.id?'editItem':'newItem');itemOptions();message('ivItemMessage',$('ivItemMessage').dataset.message,$('ivItemMessage').dataset.detail);}
-    if(groupDraft){$('ivGroupTitle').textContent=t(groupDraft.id?'editGroup':'newGroup');renderPicker();message('ivGroupMessage',$('ivGroupMessage').dataset.message);}
-    if(statusDraft)renderQuickStatus();
+    if(groupDraft){groupEditorLabels(groupDraft);pageOptions(groupDraft.place,'ivGroupPage',$('ivGroupPage').value);renderPicker();message('ivGroupMessage',$('ivGroupMessage').dataset.message);}
+    if(pageDraft){pageEditorLabels(pageDraft);message('ivPageMessage',$('ivPageMessage').dataset.message);}
   }
   let linkReady=typeof global.CloudSync?.whenReady!=='function';
   function openStoredItem(id){
-    if(!root||!linkReady||itemDraft||groupDraft||statusDraft)return false;refresh();
+    if(!root||!linkReady||itemDraft||groupDraft||pageDraft)return false;refresh();
     const item=M.itemById(state,id);if(unreadable||!item)return false;
     const fromEvents=$('viewEvents')?.classList.contains('active');
     const destination=M.placement(item);
     if(typeof global.switchTechoTab==='function')global.switchTechoTab(destination);
-    if(destination==='stock'){setStockKind(item.kind);expandedStock.add(stockKey(item.kind,item.category));}
-    else if(item.groupId)expandedSystems.add(item.groupId);else expandedSections.add(M.isFinished(item)?'finished':'using');
+    revealItem(item,true);
     linkedFromEvents=!!fromEvents;render();openItem(id);return true;
   }
   function openLinkedInventoryItem(){
@@ -521,13 +665,14 @@
   function mount(){
     if(root)return;const dialogs=$('ivDialogRoot'),stock=$('ivContent'),systems=$('ivSystemContent');if(!dialogs||!stock||!systems)return;
     root=dialogs;stockRoot=stock;systemRoot=systems;
-    root.innerHTML=markup();applyLabels();initStickyNav();
+    root.innerHTML=markup();stockRoot.innerHTML=pageMarkup('stock');systemRoot.innerHTML=pageMarkup('system');applyLabels();initStickyNav();
     for(const surface of [root,$('viewInventory'),$('viewSystem')]){surface.addEventListener('click',onClick);surface.addEventListener('change',onChange);surface.addEventListener('input',onInput);}
+    for(const surface of [$('viewInventory'),$('viewSystem')]){surface.addEventListener('dblclick',onNameEdit);surface.addEventListener('keydown',onNameEdit);}
     installSorting();
-    $('ivItemForm').addEventListener('submit',saveItem);$('ivGroupForm').addEventListener('submit',saveGroup);
+    $('ivItemForm').addEventListener('submit',saveItem);$('ivGroupForm').addEventListener('submit',saveGroup);$('ivPageForm').addEventListener('submit',savePage);
     $('ivItemDialog').addEventListener('close',()=>{if(!$('ivItemDialog').open){++uploadSequence;itemDraft=null;}});
     $('ivGroupDialog').addEventListener('close',()=>{if(!$('ivGroupDialog').open)groupDraft=null;});
-    $('ivStatusDialog').addEventListener('close',()=>{if(!$('ivStatusDialog').open)statusDraft=null;});
+    $('ivPageDialog').addEventListener('close',()=>{if(!$('ivPageDialog').open)pageDraft=null;});
     global.addEventListener('storage',event=>{if(event.key===M.KEY||event.key===null)refreshLinkedInventory();});
     const releaseLink=()=>{linkReady=true;refreshLinkedInventory();};
     global.addEventListener('liminal-cloud-ready',releaseLink);

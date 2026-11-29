@@ -10,9 +10,9 @@ test('Techo flows from EVENT to STOCK to SYSTEM while preserving the hidden orig
   assert.match(html,/if\(key==='catalog'\)key='list'/);
   assert.match(html,/tab==='items'\?'viewItems'/,'original Item grid remains available through its explicit legacy route');
   assert.match(html,/const DB_KEY='techo_archive_db'/,'series data keeps the existing key');
-  assert.match(inventory,/M\.stockCategories\(state,stockKind\)/);
-  assert.match(inventory,/M\.activeItems\(state\)/);
-  assert.match(inventory,/state\.groups\.map\(systemRow\)/);
+  assert.match(inventory,/M\.stockGroupsInPage\(state,page\.id\)/);
+  assert.match(inventory,/M\.activeItems\(state,page\.id\)/);
+  assert.match(inventory,/M\.systemsInPage\(state,page\.id\)/);
   assert.match(inventory,/se-event-list/);
   assert.match(inventory,/se-event-expanded/);
   assert.doesNotMatch(inventory,/class="iv-grid"|class="iv-stats"|class="iv-filters"|<select\b|<datalist\b/);
@@ -20,6 +20,21 @@ test('Techo flows from EVENT to STOCK to SYSTEM while preserving the hidden orig
   assert.doesNotMatch(event,/<input type="search"|seLogSearch|seCartSearch|<select\b|<datalist\b/);
   assert.doesNotMatch(html,/<select\b|<datalist\b/);
   assert.match(read('app-back.js'),/view\.id === 'viewInventory' \|\| view\.id === 'viewSystem'.*TechoInventoryPage\?\.back/);
+});
+test('STOCK and SYSTEM share EVENT headings, tabs, and the nutrition-style circular progress',()=>{
+  const js=read('techo-inventory.js'),css=read('techo-inventory.css'),diet=read('diet.html');
+  for(const cls of ['se-subnav','se-custom-tab','se-list-toolbar','se-heading','se-event-card','se-event-expanded'])assert.ok(js.includes(cls));
+  assert.match(js,/function pageMarkup\(place\)/);
+  assert.match(js,/data-action="heading-tap"/);
+  assert.match(js,/data-action="delete-page"/);
+  assert.match(js,/M\.reorderPages/);
+  assert.doesNotMatch(js,/data-action="stock-kind"|ivStatusDialog|data-action="open-status"/);
+  assert.match(css,/\.iv-progress-dot\{[^}]*width:18px;height:18px;[^}]*border-radius:50%;border:1px solid #d8d4ca;background:transparent/);
+  assert.match(diet,/\.nutrition-state\.s1\{background:linear-gradient\(90deg,#D9B86F 50%,transparent 50%\);border-color:#D9B86F\}/);
+  assert.match(css,/\.iv-progress-dot\.s2\{background:linear-gradient\(90deg,#D9B86F 50%,transparent 50%\);border-color:#D9B86F\}/);
+  assert.match(css,/\.iv-progress-dot\.s4\{background:#C69A42;border-color:#C69A42\}/);
+  assert.match(css,/\.iv-progress-dot\.s1\{background:conic-gradient\(from 180deg,#D9B86F 0 25%,transparent 25% 100%\)/);
+  assert.match(css,/\.iv-progress-dot\.s3\{background:conic-gradient\(from 180deg,#D9B86F 0 75%,transparent 75% 100%\)/);
 });
 test('shared tag selections preserve exact custom text and dispatch the original field change',()=>{
   const subscribers=new Map(),events=[];
