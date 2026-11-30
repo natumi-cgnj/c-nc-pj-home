@@ -46,7 +46,7 @@ test('three retained categories preserve their six slots and have no dead links'
       }
     }
   }
-  assert.deepEqual(groups.daily.filter(c=>c.href).map(c=>c.href),['ledger.html','diet.html']);
+  assert.deepEqual(groups.daily.filter(c=>c.href).map(c=>c.href),['ledger.html','diet.html','earn.html','learn.html']);
   assert.deepEqual(groups.collect.filter(c=>c.href).map(c=>c.href),['reading.html','bjd.html','etc.html','cinema.html','techo.html','fandom.html']);
   assert.doesNotMatch(html,/id="pageEvents"|data-section="events"|data-entry-id="(?:stationery-events-slot|screen-events-slot|observe-events-1|doll-events-slot|collab-events-slot|observe-events-2)"/);
   assert.deepEqual([...html.matchAll(/class="db-block db-category" onclick="openCategoryPopup\('([^']+)'\)"/g)].map(match=>match[1]),['daily','collect','rewards']);
@@ -97,7 +97,7 @@ test('shortcut picker includes only real entries, including Tools, regardless of
   vm.createContext(context);
   vm.runInContext(src,context);
   const entries=Array.from(context.getAllDSEntries());
-  assert.equal(entries.length,15);
+  assert.equal(entries.length,17);
   assert.ok(entries.every(entry=>entry.href));
   assert.ok(entries.some(entry=>entry.href==='backup.html'&&entry.category==='system'));
   assert.ok(entries.some(entry=>entry.href==='techo.html'&&entry.category==='collect'));

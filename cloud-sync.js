@@ -36,7 +36,7 @@
     'home_skin_daily', 'home_cg_library', 'home_cg_period', 'shortcut-order', 'home_custom_shortcuts',
     'home_character_runtime', 'home_character_action_packs', 'shared_diary_db',
     'omniverse_world_context', 'cbi_db', 'cbi_contact_db', 'jane_world_files_v1',
-    'memo_db', 'study_db', 'organize_db', 'artist_db', 'music_db', 'reading_db', 'reading_archive_v1',
+    'memo_db', 'study_db', 'earn_topics_v1', 'learn_topics_v1', 'organize_db', 'artist_db', 'music_db', 'reading_db', 'reading_archive_v1',
     'schedule_packs', 'schedule_user_events', 'omn_terminal_language_v1'
   ];
   const PAGE_KEYS = {
@@ -69,6 +69,8 @@
     'meals.html': ['meal_log_db', 'meal_companion_db', 'recipe_salad_db', 'recipe_project_config', 'recipe_salad_db__world__cbi', 'recipe_project_config__world__cbi', 'omniverse_world_context'],
     'recipe.html': ['recipe_salad_db', 'recipe_project_config', 'recipe_salad_db__world__cbi', 'recipe_project_config__world__cbi', 'omniverse_world_context'],
     'study.html': ['study_db'],
+    'earn.html': ['earn_topics_v1'],
+    'learn.html': ['learn_topics_v1'],
     'organize.html': ['organize_db'],
     'artist.html': ['artist_db'],
     'music.html': ['music_db'],
@@ -588,7 +590,7 @@
       wallet_db: '记账', home_modules: '房间连接', home_lines: '首页台词',
       home_skins: '衣柜候选', home_skin_custom: '衣柜衣装', home_wardrobe_tabs: '衣柜分类', home_skin_daily: '今日衣装',
       home_cg_library: '首页 CG 库', home_cg_period: '当前时段 CG',
-      memo_db: '备忘录', study_db: '学习', organize_db: '整理',
+      memo_db: '备忘录', study_db: '学习', earn_topics_v1: 'Earn', learn_topics_v1: 'Learn', organize_db: '整理',
       artist_db: '艺人', music_db: '音乐', reading_db: '读书'
     };
     return labels[key] || key;
