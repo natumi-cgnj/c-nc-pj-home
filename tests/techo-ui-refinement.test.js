@@ -44,16 +44,16 @@ test('STOCK and SYSTEM use compact square collection covers without changing EVE
   assert.match(css,/@media\(min-width:900px\)\{\.iv-system-cover\{width:84px;flex-basis:84px\}/);
   assert.match(css,/@media\(max-width:599px\)\{\s*\.iv-system-cover\{width:66px;flex-basis:66px\}/);
   assert.match(event,/\.se-poster\{[^}]*aspect-ratio:3\/4/);
-  assert.match(html,/techo-inventory\.css\?v=20261201-held-stock2/);
+  assert.match(html,/techo-inventory\.css\?v=20261201-collection-layout1/);
 });
 test('expanded collection details use the light shopping bundle treatment rather than full-width sections',()=>{
   const css=read('techo-inventory.css'),event=read('stationery-events.css'),js=read('techo-inventory.js'),html=read('techo.html');
-  assert.match(js,/function detailGroup\(label,action,rows,attrs=''\)/);
+  assert.match(js,/function detailGroup\(label,action,rows,attrs='',layout='list'\)/);
   assert.match(js,/class="se-bundle-items se-item-list"/);
   assert.match(css,/\.iv-detail-heading\{[^}]*min-height:34px;[^}]*padding-left:13px;border-left:1px solid var\(--se-section-rule\)/);
   assert.match(css,/\.iv-detail-group \.se-bundle-items>\.se-item-row\{padding-block:8px\}/);
   assert.match(event,/\.se-bundle-items\{padding-left:13px;border-left:1px solid var\(--se-section-rule\)\}/);
-  assert.match(html,/techo-inventory\.js\?v=20261201-held-stock2/);
+  assert.match(html,/techo-inventory\.js\?v=20261201-collection-layout1/);
 });
 test('shared tag selections preserve exact custom text and dispatch the original field change',()=>{
   const subscribers=new Map(),events=[];
@@ -89,4 +89,12 @@ test('the concurrently released embedded-image renderer remains available',()=>{
     assert.match(source,/data:image/);
     assert.match(source,/value\.length<=500000/);
   }
+});
+
+test('physical photo cards wrap without stretching, and the group editor uses tags rather than a dropdown',()=>{
+  const js=read('techo-inventory.js'),css=read('techo-inventory.css');
+  assert.match(js,/fieldTags\('ivGroupLayout'\)/);
+  assert.match(js,/data-iv-sort-layout="grid"/);
+  assert.match(css,/\.iv-photo-grid\{[^}]*flex-flow:row wrap;[^}]*justify-content:flex-start/);
+  assert.match(css,/\.iv-photo-card\{[^}]*flex:0 0 var\(--iv-photo-tile\);width:var\(--iv-photo-tile\);height:var\(--iv-photo-tile\)/);
 });

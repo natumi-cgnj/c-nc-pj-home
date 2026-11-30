@@ -9,6 +9,9 @@
   const TITLE = ({techo:'Techo',doll:'Doll',fandom:'Fandom',etc:'Etc.'})[ARCHIVE];
   const COLLECTION = ARCHIVE==='fandom'||ARCHIVE==='etc';
   const STOCK_IS_HOLDINGS = true;
+  const GROUP_LAYOUTS = Object.freeze(['list','grid']);
+  const DEFAULT_GROUP_LAYOUT = ARCHIVE==='fandom'?'grid':'list';
+  const groupLayout = value => GROUP_LAYOUTS.includes(value)?value:DEFAULT_GROUP_LAYOUT;
   const DEFAULT_KIND = ARCHIVE === 'techo' ? 'consumable' : 'durable';
   const KINDS = Object.freeze(['consumable', 'retained', 'durable', 'undecided']);
   const LEVELS = Object.freeze(['new', 'light', 'half', 'low', 'finished']);
@@ -75,7 +78,7 @@
     return item;
   }
   function normalizeGroup(input, id) {
-    const group = {id, name: text(input.name), primaryId: text(input.primaryId) || null,pageId:text(input.pageId)||null,image:text(input.image)};
+    const group = {id, name: text(input.name), primaryId: text(input.primaryId) || null,pageId:text(input.pageId)||null,image:text(input.image),layout:groupLayout(input.layout)};
     if (!group.id || !group.name) throw new Error('invalid-group');
     if(COLLECTION)group.catalogGroups=Catalog.normalizeGroups(input.catalogGroups);
     return group;
@@ -85,7 +88,7 @@
     if(!page.id||!page.name)throw new Error('invalid-page');return page;
   }
   function normalizeStockGroup(input,id){
-    const group={id,name:text(input?.name),pageId:text(input?.pageId)||null,manual:input?.manual===true,image:text(input?.image)};
+    const group={id,name:text(input?.name),pageId:text(input?.pageId)||null,manual:input?.manual===true,image:text(input?.image),layout:groupLayout(input?.layout)};
     if(!group.id||!group.name)throw new Error('invalid-stock-group');return group;
   }
   function historyDate(value){
@@ -119,7 +122,7 @@
     if(matching)return matching.id;
     const base='stock_auto_'+encodeURIComponent(JSON.stringify([destination,name]));let id=base;
     for(let i=2;stockGroupById(state,id);i++)id=base+'_'+i;
-    state.stockGroups.push({id,name,pageId:destination,manual:false,image:''});return id;
+    state.stockGroups.push({id,name,pageId:destination,manual:false,image:'',layout:DEFAULT_GROUP_LAYOUT});return id;
   }
   function normalize(value) {
     if (!value || value.version !== 1 || !Array.isArray(value.items) || !Array.isArray(value.groups)) {
@@ -258,7 +261,7 @@
     if (id && !groupById(next, id)) throw new Error('missing-group');
     if (!id && groupById(next, newId)) throw new Error('duplicate-id');
     const old=groupById(next,id);
-    const group = normalizeGroup({...fields,pageId:fields.pageId||old?.pageId||firstPage(next,'system'),image:fields.image===undefined?old?.image:fields.image,catalogGroups:fields.catalogGroups===undefined?old?.catalogGroups:fields.catalogGroups}, id || newId);
+    const group = normalizeGroup({...fields,pageId:fields.pageId||old?.pageId||firstPage(next,'system'),image:fields.image===undefined?old?.image:fields.image,catalogGroups:fields.catalogGroups===undefined?old?.catalogGroups:fields.catalogGroups,layout:fields.layout===undefined?old?.layout:fields.layout}, id || newId);
     requirePage(next,'system',group.pageId);
     // One physical object, one current group. The primary is also a member.
     const desired = new Set([...(fields.memberIds || []), ...(group.primaryId ? [group.primaryId] : [])]);
@@ -309,7 +312,7 @@
   function saveStockGroup(state,fields,id=null,newId=makeId('stock_group')){
     const next=copy(state),old=id?stockGroupById(next,id):null;
     if(id&&!old)throw new Error('missing-stock-group');if(!id&&stockGroupById(next,newId))throw new Error('duplicate-id');
-    const group=normalizeStockGroup({name:fields.name,pageId:fields.pageId||old?.pageId||firstPage(next,'stock'),manual:true,image:fields.image===undefined?old?.image:fields.image},id||newId);
+    const group=normalizeStockGroup({name:fields.name,pageId:fields.pageId||old?.pageId||firstPage(next,'stock'),manual:true,image:fields.image===undefined?old?.image:fields.image,layout:fields.layout===undefined?old?.layout:fields.layout},id||newId);
     requirePage(next,'stock',group.pageId);
     if(id)next.stockGroups[next.stockGroups.findIndex(entry=>entry.id===id)]=group;else next.stockGroups.unshift(group);
     if(Array.isArray(fields.memberIds)){
@@ -409,5 +412,5 @@
     const term = text(query).toLocaleLowerCase();
     return state.groups.filter(group => !term || searchable([group.name, ...members(state, group.id).flatMap(item => [item.name, item.category, item.note])]).includes(term));
   }
-  return Object.freeze({KEY,ARCHIVE,TITLE,COLLECTION,STOCK_IS_HOLDINGS,DEFAULT_KIND,KINDS,LEVELS,empty,normalize,read,makeId,itemById,groupById,stockGroupById,historyById,pages,pageById,firstPage,progressKind,hasProgress,isFinished,isConsumed,isPresent,isUsing,light,levelBars,progressLevel,nextLevel,priceText,parseYen,spending,itemPrice,collectionSpending,createItem,updateItem,setRemaining,cycleRemaining,setUsing,removeItem,saveGroup,removeGroup,logCompletion,historyInPage,removeHistory,addPage,renamePage,setPageHeading,reorderPages,removePage,saveStockGroup,removeStockGroup,members,categories,placement,stockItems,activeItems,completedItems,stockGroupItems,stockGroupsInPage,systemsInPage,sortKeys,reorder,stats,filterItems,filterGroups});
+  return Object.freeze({KEY,ARCHIVE,TITLE,COLLECTION,STOCK_IS_HOLDINGS,GROUP_LAYOUTS,DEFAULT_GROUP_LAYOUT,DEFAULT_KIND,KINDS,LEVELS,empty,normalize,read,makeId,itemById,groupById,stockGroupById,historyById,pages,pageById,firstPage,progressKind,hasProgress,isFinished,isConsumed,isPresent,isUsing,light,levelBars,progressLevel,nextLevel,priceText,parseYen,spending,itemPrice,collectionSpending,createItem,updateItem,setRemaining,cycleRemaining,setUsing,removeItem,saveGroup,removeGroup,logCompletion,historyInPage,removeHistory,addPage,renamePage,setPageHeading,reorderPages,removePage,saveStockGroup,removeStockGroup,members,categories,placement,stockItems,activeItems,completedItems,stockGroupItems,stockGroupsInPage,systemsInPage,sortKeys,reorder,stats,filterItems,filterGroups});
 });

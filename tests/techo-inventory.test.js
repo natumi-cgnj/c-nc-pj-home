@@ -234,7 +234,7 @@ test('the stock collections, sets and individual items support isolated persiste
   assert.throws(()=>inv.reorder(state,systemSpec,systems,systems),/stale/);
 });
 
-function workView(seed,initial='system',priorSession=null){
+function workView(seed,initial='system',priorSession=null,model=inv,catalog=null){
   const vm=require('node:vm'),nodes=new Map(),handlers=new Map(),listeners=new Map(),timers=new Map(),switches=[];
   let seq=0,capture=null;
   function node(id){
@@ -248,11 +248,11 @@ function workView(seed,initial='system',priorSession=null){
       focus(){},showModal(){this.open=true;},close(){this.open=false;handlers.get(id+':close')?.();}};
     nodes.set(id,el);return el;
   }
-  const storage={data:new Map([[inv.KEY,JSON.stringify(seed)]]),writes:0,getItem(key){return this.data.get(key)??null;},setItem(key,value){this.data.set(key,value);this.writes++;}};
+  const storage={data:new Map([[model.KEY,JSON.stringify(seed)]]),writes:0,getItem(key){return this.data.get(key)??null;},setItem(key,value){this.data.set(key,value);this.writes++;}};
   const sessionStorage=priorSession||{data:new Map(),getItem(key){return this.data.get(key)??null;},setItem(key,value){this.data.set(key,value);}};
   function setMode(key){node('viewSystem').classList.toggle('active',key==='system');node('viewInventory').classList.toggle('active',key==='stock');node('viewEvents').classList.toggle('active',key==='events');}
   setMode(initial);
-  const window={TechoInventoryModel:inv,localStorage:storage,sessionStorage,AppLanguage:{uiLanguage:'zh'},location:{search:''},
+  const window={TechoInventoryModel:model,CollectionCatalogModel:catalog,localStorage:storage,sessionStorage,AppLanguage:{uiLanguage:'zh'},location:{search:''},
     TechoTags:{render(id,choices,value){node(id).value=String(value??'');node(id+'Tags').choices=choices;}},
     scrollTo(){},addEventListener(type,fn){listeners.set(type,fn);},toast(){},confirm(){return true;},
     switchTechoTab(key){switches.push(key);setMode(key);window.TechoInventoryPage.refresh();}};
@@ -263,19 +263,19 @@ function workView(seed,initial='system',priorSession=null){
   const click=(action,extra={},surface='ivDialogRoot')=>handlers.get(surface+':click')({target:{closest:()=>({dataset:{action,...extra}})},preventDefault(){}});
   const submit=id=>handlers.get(id+':submit')({preventDefault(){}});
   const change=id=>handlers.get('ivDialogRoot:change')({target:{id}});
-  function drag(spec,key,surface='viewSystem'){
-    const list={dataset:{ivSortScope:spec.scope,ivSortPage:spec.pageId||'',ivSortGroup:spec.groupId||''},children:[],isConnected:true,
+  function drag(spec,key,surface='viewSystem',grid=false){
+    const list={dataset:{ivSortScope:spec.scope,ivSortPage:spec.pageId||'',ivSortGroup:spec.groupId||'',ivSortLayout:grid?'grid':'list'},children:[],isConnected:true,
       insertBefore(row,before){this.children.splice(this.children.indexOf(row),1);this.children.splice(before?this.children.indexOf(before):this.children.length,0,row);}};
-    for(const id of inv.sortKeys(inv.read(storage),spec)){
+    for(const id of model.sortKeys(model.read(storage),spec)){
       const classes=new Set();
-      const row={dataset:{ivSortKey:id},parentElement:list,classList:{toggle(k,on){on?classes.add(k):classes.delete(k);},contains(k){return classes.has(k);}},getBoundingClientRect(){return {top:list.children.indexOf(row)*80,height:80};}};
+      const row={dataset:{ivSortKey:id},parentElement:list,classList:{toggle(k,on){on?classes.add(k):classes.delete(k);},contains(k){return classes.has(k);}},getBoundingClientRect(){const index=list.children.indexOf(row);return grid?{top:Math.floor(index/2)*90,left:(index%2)*90,width:80,height:80}:{top:index*80,left:0,width:400,height:80};}};
       list.children.push(row);
     }
     const row=list.children.find(n=>n.dataset.ivSortKey===key),handle={closest:()=>row},target={closest:selector=>selector==='[data-iv-sort-handle]'?handle:null};
-    const y=row.getBoundingClientRect().top+20,ev=pos=>({target,pointerType:'mouse',pointerId:1,button:0,clientX:30,clientY:pos,preventDefault(){}});
+    const rect=row.getBoundingClientRect(),y=rect.top+20,x=grid?rect.left+20:30,ev=(pos,px=x)=>({target,pointerType:'mouse',pointerId:1,button:0,clientX:px,clientY:pos,preventDefault(){}});
     handlers.get(surface+':pointerdown')(ev(y));
     const hold=Array.from(timers).find(([_,t])=>t.ms===460);assert.ok(hold);timers.delete(hold[0]);hold[1].fn();
-    return {move(pos){listeners.get('pointermove')(ev(pos));},finish(){listeners.get('pointerup')(ev(y));},cancel(){listeners.get('pointercancel')(ev(y));}};
+    return {move(pos,px=x){listeners.get('pointermove')(ev(pos,px));},finish(){listeners.get('pointerup')(ev(y));},cancel(){listeners.get('pointercancel')(ev(y));}};
   }
   function dragPage(place,id){
     const p=place==='stock'?'ivStock':'ivSystem',surface=place==='stock'?'viewInventory':'viewSystem';
@@ -286,7 +286,7 @@ function workView(seed,initial='system',priorSession=null){
     handlers.get(surface+':pointerdown')(ev(x));const hold=Array.from(timers).find(([_,t])=>t.ms===460);assert.ok(hold);timers.delete(hold[0]);hold[1].fn();
     return {move(pos){listeners.get('pointermove')(ev(pos));},finish(){listeners.get('pointerup')(ev(x));}};
   }
-  return {node,click,submit,change,read:()=>inv.read(storage),setMode,storage,window,switches,drag,dragPage,storageEvent:key=>listeners.get('storage')?.({key})};
+  return {node,click,submit,change,read:()=>model.read(storage),setMode,storage,window,switches,drag,dragPage,storageEvent:key=>listeners.get('storage')?.({key})};
 }
 
 test('the same grouped and active items stay in STOCK while SYSTEM adds or removes its active view',()=>{
@@ -697,7 +697,98 @@ test('Doll, Fandom and Etc use the same complete physical holdings view, preserv
     assert.equal(state.items.length,5,'a record stays unique across views');
     assert.equal(M.isPresent(M.itemById(state,'spent')),false);
     const page=readModulePage(module);
-    for(const script of ['techo-inventory-model.js','techo-inventory.js','techo-inventory.css'])assert.ok(page.includes(script+'?v=20261201-held-stock2'));
+    for(const script of ['techo-inventory-model.js','techo-inventory.js','techo-inventory.css'])assert.ok(page.includes(script+'?v=20261201-collection-layout1'));
   }
   function readModulePage(module){return fs.readFileSync(path.join(__dirname,'..',module==='doll'?'bjd.html':module+'.html'),'utf8');}
+});
+
+test('group layout has archive-specific defaults, persists per column, and preserves all held records',()=>{
+  const vm=require('node:vm');
+  for(const module of ['techo','doll','fandom','etc']){
+    const ctx=vm.createContext({PhysicalArchiveModule:module});
+    for(const script of ['collection-catalog-model.js','techo-inventory-model.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,'..',script),'utf8'),ctx);
+    const M=ctx.TechoInventoryModel,defaultLayout=module==='fandom'?'grid':'list';
+    let state=M.createItem(M.empty(),{name:'Physical record',category:'Series'},'held');
+    const stockId=M.itemById(state,'held').stockGroupId;
+    assert.equal(M.stockGroupById(state,stockId).layout,defaultLayout);
+    state=M.saveGroup(state,{name:'Set',memberIds:['held']},null,'collection');
+    assert.equal(M.groupById(state,'collection').layout,defaultLayout);
+    const before=JSON.stringify(state.items);
+    state=M.saveStockGroup(state,{name:'Stock column',memberIds:['held'],layout:'grid'},stockId);
+    state=M.saveGroup(state,{name:'Set',memberIds:['held'],layout:'list'},'collection');
+    assert.equal(M.stockGroupById(state,stockId).layout,'grid');
+    assert.equal(M.groupById(state,'collection').layout,'list');
+    assert.equal(JSON.stringify(state.items),before,'layout never duplicates or moves the physical record');
+    state=M.saveGroup(state,{name:'Renamed',memberIds:['held']},'collection');
+    assert.equal(M.groupById(state,'collection').layout,'list','other edits preserve the chosen layout');
+    const old=JSON.parse(JSON.stringify(state));
+    for(const group of [...old.groups,...old.stockGroups])delete group.layout;
+    const migrated=M.normalize(old);
+    assert.equal(M.groupById(migrated,'collection').layout,defaultLayout);
+    assert.equal(M.stockGroupById(migrated,stockId).layout,defaultLayout);
+    assert.equal(JSON.stringify(M.normalize(migrated)),JSON.stringify(migrated));
+  }
+});
+test('Edit changes each column between LIST and GRID without altering memberships or item details',()=>{
+  let seed=fixture();
+  seed=inv.saveStockGroup(seed,{name:'Four objects',memberIds:['notebook-a','notebook-b','tape','refill']},null,'stock-four');
+  seed=inv.saveGroup(seed,{name:'Set',primaryId:'notebook-a',memberIds:['tape','refill']},null,'system-set');
+  const v=workView(seed,'stock'),before=JSON.stringify(v.read().items);
+  v.click('edit-group',{place:'stock',id:'stock-four'},'viewInventory');
+  assert.deepEqual(Array.from(v.node('ivGroupLayoutTags').choices,choice=>choice.label),['LIST','GRID']);
+  assert.equal(v.node('ivGroupLayout').value,'list');
+  v.node('ivGroupLayout').value='grid';v.submit('ivGroupForm');
+  assert.equal(inv.stockGroupById(v.read(),'stock-four').layout,'grid');
+  assert.equal(inv.groupById(v.read(),'system-set').layout,'list');
+  assert.equal(JSON.stringify(v.read().items),before);
+  const stock=()=>v.node('ivStockList').innerHTML,system=()=>v.node('ivSystemList').innerHTML;
+  assert.match(stock(),/class="se-bundle-items iv-photo-grid" data-iv-sort-layout="grid"/);
+  assert.match(stock(),/iv-photo-main[^>]*data-id="tape"[^>]*title="mt 纸胶带"/);
+  assert.match(stock(),/data-action="cycle-progress" data-id="tape"/);
+  v.click('edit-item',{id:'tape'},'viewInventory');assert.equal(v.node('ivItemName').value,'mt 纸胶带');
+  v.click('close-item');
+  v.setMode('system');v.click('edit-group',{place:'system',id:'system-set'},'viewSystem');
+  v.node('ivGroupLayout').value='grid';v.submit('ivGroupForm');
+  assert.match(system(),/<h3>PRIMARY<\/h3>[\s\S]*?iv-photo-grid/);
+  assert.match(system(),/<h3>MEMBERS<\/h3>[\s\S]*?iv-photo-grid/);
+  assert.equal(JSON.stringify(v.read().items),before);
+  v.setMode('stock');v.click('edit-group',{place:'stock',id:'stock-four'},'viewInventory');
+  v.node('ivGroupLayout').value='list';v.submit('ivGroupForm');
+  assert.match(stock(),/class="se-bundle-items se-item-list" data-iv-sort-scope="stock-items"/);
+  assert.match(stock(),/mt 纸胶带/);
+  assert.equal(inv.groupById(v.read(),'system-set').layout,'grid');
+  assert.equal(JSON.stringify(v.read().items),before);
+});
+test('a photo grid supports horizontal and cross-row long-press sorting without changing the item records',()=>{
+  let seed=fixture();
+  seed=inv.saveStockGroup(seed,{name:'Grid',memberIds:['notebook-a','notebook-b','tape','refill'],layout:'grid'},null,'grid');
+  const v=workView(seed,'stock'),spec={scope:'stock-items',groupId:'grid',pageId:inv.firstPage(seed,'stock')};
+  const before=inv.sortKeys(v.read(),spec),count=v.read().items.length;
+  let drag=v.drag(spec,before[0],'viewInventory',true);drag.move(110,180);drag.finish();
+  assert.deepEqual(inv.sortKeys(v.read(),spec),[...before.slice(1),before[0]]);
+  const order=inv.sortKeys(v.read(),spec);
+  drag=v.drag(spec,order[1],'viewInventory',true);drag.move(20,0);drag.finish();
+  assert.deepEqual(inv.sortKeys(v.read(),spec),[order[1],order[0],...order.slice(2)]);
+  assert.equal(v.read().items.length,count);
+  assert.equal(inv.itemById(v.read(),'tape').stockGroupId,'grid');
+});
+
+test('existing Fandom physical collections default to GRID and may individually switch back to LIST',()=>{
+  const vm=require('node:vm'),ctx=vm.createContext({PhysicalArchiveModule:'fandom'});
+  for(const script of ['collection-catalog-model.js','techo-inventory-model.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,'..',script),'utf8'),ctx);
+  const M=ctx.TechoInventoryModel;
+  let state=M.createItem(M.empty(),{name:'Kitty pick',category:'Picks',image:'https://example.test/pick.png',note:'keep my note'},'pick');
+  state=M.saveGroup(state,{name:'Picks',memberIds:['pick']},null,'picks');
+  const legacy=JSON.parse(JSON.stringify(state));delete legacy.groups[0].layout;
+  const v=workView(legacy,'system',null,M,ctx.CollectionCatalogModel);
+  v.click('toggle-system',{id:'picks'},'viewSystem');
+  assert.match(v.node('ivSystemList').innerHTML,/iv-photo-grid/);
+  assert.match(v.node('ivSystemList').innerHTML,/src="https:\/\/example\.test\/pick\.png"/);
+  assert.doesNotMatch(v.node('ivSystemList').innerHTML,/keep my note/);
+  assert.equal(v.storage.writes,0,'default layout is a read-time projection');
+  v.click('edit-item',{id:'pick'},'viewSystem');assert.equal(v.node('ivItemNote').value,'keep my note');v.click('close-item');
+  v.click('edit-group',{place:'system',id:'picks'},'viewSystem');assert.equal(v.node('ivGroupLayout').value,'grid');
+  v.node('ivGroupLayout').value='list';v.submit('ivGroupForm');
+  assert.equal(M.groupById(v.read(),'picks').layout,'list');assert.match(v.node('ivSystemList').innerHTML,/keep my note/);
+  assert.equal(M.stockItems(v.read()).length,1);
 });

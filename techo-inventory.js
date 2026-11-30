@@ -29,6 +29,9 @@
     kind: ['持有方式', '保有方法', 'Management type'],
     remaining: ['使用进度', '使用進捗', 'Progress'],
     usage: ['使用状态', '使用状態', 'Usage'],
+    layout: ['排版', 'レイアウト', 'Layout'],
+    layoutList: ['LIST', 'LIST', 'LIST'],
+    layoutGrid: ['GRID', 'GRID', 'GRID'],
     name: ['名称', '名前', 'Name'],
     note: ['备注', 'メモ', 'Notes'],
     image: ['照片', '写真', 'Photo'],
@@ -184,6 +187,7 @@
         <div class="iv-label">${mark('cover')}</div>
         <div class="iv-image-field"><img id="ivGroupEditPhoto" alt="" hidden><div class="iv-image-actions"><button type="button" class="iv-text-action" data-action="select-group-image" data-iv-text="selectImage"></button><button type="button" class="iv-text-action muted" id="ivGroupRemovePhoto" data-action="remove-group-image" data-iv-text="removeImage" hidden></button><input type="file" id="ivGroupPhoto" accept="image/*" hidden></div></div>
         <div class="iv-label">${mark('page')}</div>${fieldTags('ivGroupPage',true)}
+        <div class="iv-label">${mark('layout')}</div>${fieldTags('ivGroupLayout')}
         <div id="ivGroupPrimaryField"><div class="iv-label">${mark('primary')}</div><input type="hidden" id="ivGroupPrimary"><div class="iv-primary-selection" id="ivPrimarySelection"></div></div>
         <div class="iv-picker-heading"><div class="iv-label" id="ivGroupMembersLabel"></div><span class="iv-member-count" id="ivMemberCount"></span></div>
         <input type="search" id="ivMemberQuery" data-iv-placeholder="searchMembers" autocomplete="off" hidden>
@@ -243,15 +247,27 @@
       (M.hasProgress(item)?progressButton(item.remaining,'cycle-progress',item.id,item.name,item.kind):'')+
       usage+'</div></div>';
   }
+  function photoItem(item,sortable=true,place='system'){
+    const finished=M.isFinished(item),used=M.isUsing(item),grouped=!!item.groupId&&!finished;
+    const image=imageURL(item.image),name=esc(item.name),handle=sortable?' data-iv-sort-handle':'';
+    const usageLabel=h(used||grouped?'using':'idle');
+    const status=!finished&&!item.groupId?'<button type="button" class="iv-photo-use" data-action="toggle-use" data-id="'+dataValue(item.id)+'" aria-pressed="'+used+'" aria-label="'+usageLabel+'" title="'+usageLabel+'"></button>':place==='stock'&&grouped?'<span class="iv-photo-use is-active" aria-label="'+usageLabel+'" title="'+usageLabel+'"></span>':'';
+    const progress=M.hasProgress(item)?progressButton(item.remaining,'cycle-progress',item.id,item.name,item.kind):'';
+    return '<div class="iv-photo-card is-'+M.light(item)+(grouped?' is-grouped':'')+'"'+(sortable?sortKeyAttr(item.id):'')+'><button type="button" class="iv-photo-main" data-action="edit-item" data-id="'+dataValue(item.id)+'"'+handle+' aria-label="'+name+'" title="'+name+'">'+(image?'<img class="iv-photo-img" loading="lazy" draggable="false" alt="" src="'+esc(image)+'">':'<span class="iv-photo-fallback">'+name+'</span>')+'</button>'+((progress||status)?'<div class="iv-photo-actions">'+progress+status+'</div>':'')+'</div>';
+  }
+  function physicalRows(items,layout,place='system',sortable=true,emptyKey='noItems'){
+    return items.length?items.map(item=>layout==='grid'?photoItem(item,sortable,place):itemRow(item,false,sortable,place)).join(''):emptyView(emptyKey);
+  }
   const panelId=(place,id)=>'ivPanel-'+encodeURIComponent(JSON.stringify([place,id]));
   function stockRow(group){
     const items=M.stockGroupItems(state,group.id),open=expandedStock.has(group.id),cover=collectionCover(group,coverFor(items)),panel=panelId('stock',group.id);
     const attrs='data-place="stock" data-id="'+dataValue(group.id)+'"';
-    const detail='<div class="se-expanded-tools">'+actionButton('edit-group','edit',attrs)+'</div>'+detailGroup('itemsHeading',plus('add-item','data-stock-group="'+dataValue(group.id)+'"'),items.length?items.map(item=>itemRow(item,false,true,'stock')).join(''):emptyView('noItems'),sortAttrs('stock-items',group.pageId,group.id));
+    const detail='<div class="se-expanded-tools">'+actionButton('edit-group','edit',attrs)+'</div>'+detailGroup('itemsHeading',plus('add-item','data-stock-group="'+dataValue(group.id)+'"'),physicalRows(items,group.layout,'stock'),sortAttrs('stock-items',group.pageId,group.id),group.layout);
     return '<article class="se-event-entry iv-stock-entry"'+sortKeyAttr(group.id)+'><button type="button" class="se-event-card iv-system-card" data-iv-sort-handle data-action="toggle-stock-group" data-id="'+dataValue(group.id)+'" aria-expanded="'+open+'" aria-controls="'+dataValue(panel)+'"><span class="iv-system-cover">'+media(cover)+'</span><span class="se-event-info"><strong class="se-event-name">'+esc(group.name)+'</strong></span>'+collectionSpend(items)+'</button><div class="se-event-expanded" id="'+dataValue(panel)+'"'+(open?'':' hidden')+'>'+(open?detail:'')+'</div></article>';
   }
-  function detailGroup(label,action,rows,attrs=''){
-    return '<section class="iv-detail-group"><div class="iv-detail-heading"><h3>'+h(label)+'</h3>'+action+'</div><div class="se-bundle-items se-item-list"'+attrs+'>'+rows+'</div></section>';
+  function detailGroup(label,action,rows,attrs='',layout='list'){
+    const body=layout==='grid'?'<div class="se-bundle-items iv-photo-grid" data-iv-sort-layout="grid"':'<div class="se-bundle-items se-item-list"';
+    return '<section class="iv-detail-group"><div class="iv-detail-heading"><h3>'+h(label)+'</h3>'+action+'</div>'+body+attrs+'>'+rows+'</div></section>';
   }
   function systemRow(group){
     const items=M.members(state,group.id),primary=items.find(item=>item.id===group.primaryId),others=items.filter(item=>item.id!==group.primaryId),open=expandedSystems.has(group.id),cover=collectionCover(group,primary||coverFor(items)),panel=panelId('system',group.id);
@@ -260,8 +276,8 @@
     const hasCatalog=M.COLLECTION&&global.CollectionCatalogPage&&(group.catalogGroups?.length||M.ARCHIVE==='etc'||!items.length);
     const detail='<div class="se-expanded-tools iv-system-tools">'+(hasCompletion?actionButton('log-completion','log','data-id="'+dataValue(group.id)+'"'):'')+actionButton('edit-group','edit','data-place="system" data-id="'+dataValue(group.id)+'"')+'</div>'+
       (hasCatalog?global.CollectionCatalogPage.render('collection',group.id,group.catalogGroups,state):'')+
-      (primary?detailGroup('primaryHeading','',itemRow(primary,false,false)):'')+
-      (!hasCatalog||items.length||!group.catalogGroups?.length?detailGroup('membersHeading',plus('add-item','data-system-group="'+dataValue(group.id)+'"'),others.length?others.map(item=>itemRow(item)).join(''):emptyView('noMembers'),sortAttrs('members',group.pageId,group.id)):'');
+      (primary?detailGroup('primaryHeading','',physicalRows([primary],group.layout,'system',false),'',group.layout):'')+
+      (!hasCatalog||items.length||!group.catalogGroups?.length?detailGroup('membersHeading',plus('add-item','data-system-group="'+dataValue(group.id)+'"'),physicalRows(others,group.layout,'system',true,'noMembers'),sortAttrs('members',group.pageId,group.id),group.layout):'');
     return '<article class="se-event-entry iv-system-entry"'+sortKeyAttr(group.id)+'><button type="button" class="se-event-card iv-system-card" data-iv-sort-handle data-action="toggle-system" data-id="'+dataValue(group.id)+'" aria-expanded="'+open+'" aria-controls="'+dataValue(panel)+'"><span class="iv-system-cover">'+media(cover)+'</span><span class="se-event-info"><strong class="se-event-name">'+esc(group.name)+'</strong>'+note+'</span>'+(M.COLLECTION&&group.catalogGroups?.length&&!items.length?'':collectionSpend(items))+'</button>'+
       '<div class="se-event-expanded" id="'+dataValue(panel)+'"'+(open?'':' hidden')+'>'+(open?detail:'')+'</div></article>';
   }
@@ -475,18 +491,19 @@
     $('ivGroupTitle').textContent=t(stock?(draft.id?'editCollection':'newCollectionTitle'):(draft.id?'editGroup':'newGroup'));
     $('ivGroupNameLabel').textContent=t(stock?'collectionName':'groupName');$('ivGroupMembersLabel').textContent=t(stock?'chooseMembers':'members');$('ivDeleteGroup').textContent=t(stock?'deleteCollection':'deleteGroup');
   }
+  function groupLayoutOptions(value){renderTags('ivGroupLayout',M.GROUP_LAYOUTS.map(layout=>tag(layout,t(layout==='grid'?'layoutGrid':'layoutList'))),M.GROUP_LAYOUTS.includes(value)?value:M.DEFAULT_GROUP_LAYOUT);}
   function openGroup(place=mode(),id=null){
     if(!linkReady)return toast('syncing');if(unreadable)return;const group=id?groupRecord(state,place,id):null;if(id&&!group)return toast('stale');
     const items=place==='stock'?M.stockItems(state):state.items,groups=place==='stock'?state.stockGroups:state.groups;
     groupDraft={place,id,original:id?groupSignature(state,place,id):null,primary:group?.primaryId||'',items:items.map(item=>({...item})),assignments:new Map(items.map(item=>[item.id,assignment(item,place)])),groupNames:new Map(groups.map(group=>[group.id,group.name])),selected:new Set(id?groupItems(state,place,id).map(item=>item.id):[]),image:group?.image||'',uploading:false,token:++uploadSequence};
-    groupEditorLabels(groupDraft);$('ivGroupName').value=group?.name||'';pageOptions(place,'ivGroupPage',group?.pageId||activePage(place).id);
+    groupEditorLabels(groupDraft);$('ivGroupName').value=group?.name||'';pageOptions(place,'ivGroupPage',group?.pageId||activePage(place).id);groupLayoutOptions(group?.layout);
     $('ivMemberQuery').value='';$('ivMemberQuery').hidden=groupDraft.items.length<=12;$('ivDeleteGroup').hidden=!id;$('ivGroupPhoto').value='';message('ivGroupMessage');renderEditPhoto('group');renderPicker();$('ivGroupDialog').showModal();
   }
   function closeGroup(){++uploadSequence;groupDraft=null;$('ivGroupDialog').close();}
   function saveGroup(event){
     event.preventDefault();const draft=groupDraft;if(!draft)return;
     if(draft.uploading)return message('ivGroupMessage','waitUpload');
-    const fields={name:$('ivGroupName').value.trim(),pageId:$('ivGroupPage').value,primaryId:draft.primary||null,memberIds:[...draft.selected],image:draft.image};
+    const fields={name:$('ivGroupName').value.trim(),pageId:$('ivGroupPage').value,primaryId:draft.primary||null,memberIds:[...draft.selected],image:draft.image,layout:$('ivGroupLayout').value};
     if(!fields.name){$('ivGroupName').focus();return;}
     try{
       const stock=draft.place==='stock',groupId=draft.id||M.makeId(stock?'stock_group':'group');
@@ -621,9 +638,10 @@
   }
   const sortChildren=list=>Array.from(list.children||[]).filter(node=>typeof node.dataset?.ivSortKey==='string');
   const displayedSortKeys=list=>sortChildren(list).map(node=>node.dataset.ivSortKey);
-  function reorderSortAt(press,y){
+  function reorderSortAt(press,y,x=press.lastX){
     const others=sortChildren(press.list).filter(node=>node!==press.row);
-    const before=others.find(node=>{const rect=node.getBoundingClientRect();return y<rect.top+rect.height/2;})||null;
+    const grid=press.list.dataset.ivSortLayout==='grid';
+    const before=others.find(node=>{const rect=node.getBoundingClientRect();return grid?(y<rect.top||(y<rect.top+rect.height&&x<rect.left+rect.width/2)):y<rect.top+rect.height/2;})||null;
     const order=others.map(node=>node.dataset.ivSortKey);
     order.splice(before?order.indexOf(before.dataset.ivSortKey):order.length,0,press.row.dataset.ivSortKey);
     if(signature(order)!==signature(displayedSortKeys(press.list)))press.list.insertBefore(press.row,before);
@@ -648,7 +666,7 @@
     try{expected=M.sortKeys(state,spec);}catch{return;}
     if(expected.length<2||signature(displayedSortKeys(list))!==signature(expected))return;
     const surface=mode()==='system'?systemRoot:stockRoot;
-    const press=sortPress={kind,id,row,list,surface,spec,expected,startX:x,startY:y,lastY:y,held:false,moved:false};
+    const press=sortPress={kind,id,row,list,surface,spec,expected,startX:x,startY:y,lastX:x,lastY:y,held:false,moved:false};
     press.timer=setTimeout(()=>{
       if(sortPress!==press||list.isConnected===false)return;
       press.held=true;row.classList.toggle('iv-sort-dragging',true);press.surface.classList.toggle('iv-sorting',true);
@@ -671,9 +689,9 @@
     const distance=Math.hypot(x-press.startX,y-press.startY);
     if(!press.held){if(distance>8)clearSortPress();return;}
     if(kind==='touch'&&ev.cancelable===false){finishSortPress(kind,id,true);return;}
-    ev.preventDefault();press.lastY=y;
+    ev.preventDefault();press.lastX=x;press.lastY=y;
     if(distance>4)press.moved=true;
-    if(press.moved)reorderSortAt(press,y);
+    if(press.moved)reorderSortAt(press,y,x);
   }
   function finishSortPress(kind,id,cancelled=false){
     const press=sortPress;if(!press||press.kind!==kind||press.id!==id)return;
@@ -773,7 +791,7 @@
   function languageChange(){
     applyLabels();render();
     if(itemDraft){$('ivItemTitle').textContent=t(itemDraft.id?'editItem':'newItem');itemOptions();message('ivItemMessage',$('ivItemMessage').dataset.message,$('ivItemMessage').dataset.detail);}
-    if(groupDraft){groupEditorLabels(groupDraft);pageOptions(groupDraft.place,'ivGroupPage',$('ivGroupPage').value);renderPicker();message('ivGroupMessage',$('ivGroupMessage').dataset.message);}
+    if(groupDraft){groupEditorLabels(groupDraft);pageOptions(groupDraft.place,'ivGroupPage',$('ivGroupPage').value);groupLayoutOptions($('ivGroupLayout').value);renderPicker();message('ivGroupMessage',$('ivGroupMessage').dataset.message);}
     if(pageDraft){pageEditorLabels(pageDraft);message('ivPageMessage',$('ivPageMessage').dataset.message);}
     if(historyDraft){historyOptions();message('ivHistoryMessage',$('ivHistoryMessage').dataset.message);}
   }
