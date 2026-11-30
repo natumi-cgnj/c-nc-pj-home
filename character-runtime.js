@@ -11,6 +11,10 @@
 (function () {
   'use strict';
 
+  // The companion scheduler uses the same presence rules without a browser.
+  // Storage, clock timezone and window are request-local; init() is never run there.
+  function createCharacterRuntime(window, localStorage, Date) {
+
   const RUNTIME_KEY = 'home_character_runtime';
   const PACKS_KEY = 'home_character_action_packs';
   const DIARY_KEY = 'shared_diary_db';
@@ -1097,7 +1101,7 @@
   ];
 
   function activeScheduleWorldId() {
-    return window.WorldContext && WorldContext.getActiveWorldId ? WorldContext.getActiveWorldId() : 'liminal';
+    return window.WorldContext && window.WorldContext.getActiveWorldId ? window.WorldContext.getActiveWorldId() : 'liminal';
   }
 
   function normalizeScheduleStore(raw) {
@@ -1766,7 +1770,7 @@
     return roster.assignments[charId] || null;
   }
 
-  window.CharacterRuntime = {
+  return {
     init: function (options) {
       const opts = options || {};
       if (opts.nowFn) _nowFn = opts.nowFn;
@@ -1897,4 +1901,12 @@
       getCbiShortErrandBlocks: getCbiShortErrandBlocks
     }
   };
+  }
+
+  if (typeof Deno === 'undefined' && typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+    window.CharacterRuntime = createCharacterRuntime(window, localStorage, Date);
+  } else {
+    // This is a factory, not a singleton containing an account's state.
+    globalThis.createCharacterRuntime = createCharacterRuntime;
+  }
 })();

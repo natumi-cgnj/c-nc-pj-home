@@ -5,3 +5,7 @@ verify_jwt = false
 [functions.claude-result]
 verify_jwt = false
 # claude-result validates its expiring per-run callback token itself.
+
+[functions.companion-scheduler]
+verify_jwt = false
+# companion-scheduler atomically claims a short-lived database-minted token.

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
-import { createBridgeHandler, createResultHandler, createRestStore } from '../supabase/functions/_shared/claude-routine.mjs';
+import { createBridgeHandler, createResultHandler, createRestStore, digest } from '../supabase/functions/_shared/claude-routine.mjs';
+import { createCompanionSchedulerHandler, scheduledCompanionContext } from '../supabase/functions/_shared/companion-scheduler.mjs';
 import { recentCompanionRecords, companionDay, validateCompanionReply } from '../jane-companion-content.mjs';
 import { CBI_CONTINUITY } from '../cbi-current-canon.mjs';
 import { CompanionMailbox } from '../jane-companion-mailbox.mjs';
@@ -11,6 +12,7 @@ const copy=x=>structuredClone(x), active=['starting','running','uncertain'];
 const env={SUPABASE_URL:'https://lbxjshaiffklmalcxiif.supabase.co'};
 function fixture(fire, getWeather = async () => null) {
   let at=Date.parse('2026-11-10T14:00:00+09:00'); const runs=[],messages=[],calls=[];
+  const ticks=new Map();
   const inputs={calorie_log_db:{records:[{id:'meal',date:'2026-11-10',type:'intake',detail:'测试晚饭',kcal:500}]},wallet_accounts_v1:{expenseBooks:Array.from({length:6},(_,i)=>({id:'book'+(i+1),title:'测试账本'+i,records:[{id:'txn'+i,date:'2026-11-10',type:'expense',amount:100+i,note:'测试记录'+i}]}))}};
   const conflict=()=>{const e=Error('unique');e.dbCode='23505';throw e;};
   const store={
@@ -33,12 +35,21 @@ function fixture(fire, getWeather = async () => null) {
     async update(id,value){const row=runs.find(x=>x.id===id&&active.includes(x.status));if(!row)return [];Object.assign(row,copy(value));return [copy(row)];}
   };
   const result=createResultHandler({env,store,cryptoApi:webcrypto,now:()=>at});
-  const bridge=createBridgeHandler({env,store,cryptoApi:webcrypto,now:()=>at,weather:getWeather,fetcher:async(url,options)=>{calls.push({url,options,payload:JSON.parse(JSON.parse(options.body).text)});return fire?fire(calls.at(-1),result):Response.json({claude_code_session_url:'https://claude.ai/code/session_test'});}});
+  const fetcher=async(url,options)=>{calls.push({url,options,payload:JSON.parse(JSON.parse(options.body).text)});return fire?fire(calls.at(-1),result):Response.json({claude_code_session_url:'https://claude.ai/code/session_test'});};
+  const bridge=createBridgeHandler({env,store,cryptoApi:webcrypto,now:()=>at,weather:getWeather,fetcher});
+  const scheduler=createCompanionSchedulerHandler({env,store:{...store,
+    async claimTick(id,hash,time){const t=ticks.get(id);if(!t||t.claimed_at||t.expires_at<=time||t.token_hash!==hash)return null;t.claimed_at=time;return copy(t);},
+    async deleteTick(id){if(ticks.get(id)?.claimed_at)ticks.delete(id);}
+  },cryptoApi:webcrypto,now:()=>at,weather:getWeather,fetcher});
+  async function makeTick(owner=A,extra={}) {const id=webcrypto.randomUUID(),token=Array.from(webcrypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,'0')).join('');
+    ticks.set(id,{user_id:owner,token_hash:await digest(token,webcrypto),expires_at:new Date(at+5*60000).toISOString(),inputs:copy(inputs),...extra});return {id,token};}
+  async function requestTick({id,token},extraHeaders={},body={}) {const response=await scheduler(new Request('https://test.invalid',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token,'X-Companion-Tick':id,...extraHeaders},body:JSON.stringify(body)}));return {status:response.status,data:await response.json()};}
+  async function tick(owner=A){return requestTick(await makeTick(owner));}
   const context=()=>({scene:'home',startAt:at-3600000,endAt:at+3600000,restDay:false});
   async function send(action,extra={},token='a') {const response=await bridge(new Request('https://test.invalid',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Origin:'https://natumi-cgnj.github.io'},body:JSON.stringify({action,owner_id:token==='a'?A:B,context:context(),...extra})}));return {status:response.status,data:await response.json()};}
   async function reply(index=0,edit=x=>x){const payload=calls[index].payload,binding=JSON.parse(runs.find(x=>x.id===payload.run_id).result);const value=edit({format:'jane-companion-reply',version:1,continuity:CBI_CONTINUITY,canon_revision:binding.canon_revision,message_id:binding.message_id,reply:'我看到了。等手边这点事结束，再慢慢听你说。',used_record_keys:(binding.record_keys||binding.used_record_keys||[]).slice(0,1)});const response=await result(new Request('https://test.invalid',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,result:JSON.stringify(value)})}));return {status:response.status,data:await response.json()};}
   async function ready(){await send('companion_poll');at=Math.max(at,...messages.filter(x=>x.status==='queued').map(x=>Date.parse(x.reply_not_before)||at))+1;return send('companion_poll');}
-  return {store,runs,messages,calls,inputs,send,reply,context,ready,setTime(value){at=Date.parse(value);},advance(ms){at+=ms;}};
+  return {store,runs,messages,calls,inputs,ticks,makeTick,requestTick,tick,send,reply,context,ready,time(){return at;},setTime(value){at=Date.parse(value);},advance(ms){at+=ms;}};
 }
 test('a sleeping/away message persists, wakes into one run, replies and keeps owner-only history',async()=>{
   const f=fixture(); const queued=await f.send('companion_send',{request_id:ID,text:'我今天把事情忙完了。',context:null,away:true});
@@ -199,4 +210,66 @@ test('client retries the same uncertain draft, clears account views, and rejects
   model.client.functions.invoke=()=>new Promise(r=>resolve=r);const pending=model.call('companion_list');user='';model.identity();user=A;model.identity();resolve({data:{messages:[{id:ID,status:'completed',reply:'late'}]}});await pending;assert.equal(model.items.length,0);
   model.items=[{id:ID,status:'completed',reply:'one',replied_at:'2026-11-10T12:00:00Z'}];model.markRead();
   model.items.push({id:B,status:'completed',reply:'two',replied_at:'2026-11-10T12:00:01Z'});assert.equal(model.unread,1,'read markers follow server timestamps instead of a device clock');
+});
+
+
+test('cloud ticks alone deliver several real-time letters; reconnect reads them without generating a backlog',async()=>{
+  const f=fixture();f.setTime('2026-11-20T04:00:00+09:00');
+  const start=f.time(),limit=companionProactiveWindow(A,start,[]).limit;
+  for(let i=0;i<24*30;i++){
+    const calls=f.calls.length;
+    assert.equal((await f.tick()).status,200);
+    if(f.calls.length>calls){
+      assert.ok(scheduledCompanionContext(f.inputs,f.time()).context,'Jane must be awake and available');
+      assert.equal((await f.reply(calls)).status,200);
+    }
+    if(i<24*30-1)f.advance(2*60000);
+  }
+  assert.equal(f.messages.length,limit);
+  assert.ok(f.messages.length>=3&&f.messages.length<=5);
+  assert.ok(f.messages.every(x=>x.kind==='letter'&&x.status==='completed'&&Date.parse(x.replied_at)>=start));
+  for(let i=1;i<f.messages.length;i++)assert.ok(Date.parse(f.messages[i].created_at)-Date.parse(f.messages[i-1].replied_at)>=3600000);
+  const calls=f.calls.length, opened=await f.send('companion_list');
+  assert.equal(f.calls.length,calls);assert.equal(opened.data.messages.length,limit);
+  assert.equal(f.ticks.size,0,'claimed inputs are deleted immediately');
+});
+
+test('the private tick authenticates only a live one-use database token and cannot override its enrolled account',async()=>{
+  const f=fixture();f.setTime('2026-11-20T14:00:00+09:00');
+  const registered=await f.makeTick(A);
+  assert.equal((await f.requestTick({...registered,token:'a'.repeat(64)})).status,401);
+  assert.equal((await f.requestTick(registered,{Origin:'https://natumi-cgnj.github.io'})).status,403);
+  const stale=await f.makeTick(A,{expires_at:new Date(f.time()-1).toISOString()});
+  assert.equal((await f.requestTick(stale)).status,401);
+  const allowed=await f.requestTick(registered,{}, {owner_id:B,action:'companion_send',text:'must not be read'});
+  assert.equal(allowed.status,200);
+  assert.deepEqual(Object.keys(allowed.data).sort(),['ok','waiting']);
+  assert.equal((await f.requestTick(registered)).status,401);
+  assert.ok(f.messages.every(x=>x.user_id===A));
+  assert.ok(f.calls.every(x=>!x.payload.prompt.includes('must not be read')));
+  assert.equal((await f.send('companion_list',{},'b')).data.messages.length,0);
+});
+
+test('offline queue waits for Jane and then replies without any client poll or proactive quota use',async()=>{
+  const f=fixture();f.setTime('2026-11-20T04:00:00+09:00');
+  assert.equal(scheduledCompanionContext(f.inputs,f.time()).context,null);
+  await f.send('companion_send',{request_id:ID,text:'晚一点回我就好。',context:null});
+  await f.tick();assert.equal(f.calls.length,0);assert.equal(f.messages[0].status,'queued');
+  for(let i=0;i<30*24&&f.calls.length===0;i++){f.advance(2*60000);await f.tick();}
+  assert.equal(f.calls.length,1);
+  assert.equal(f.messages[0].kind,'message');
+  assert.ok(f.messages[0].reply_not_before);
+  assert.ok(Date.parse(f.messages[0].reply_not_before)<=f.time());
+  assert.equal((await f.reply()).status,200);
+  assert.equal(companionProactiveWindow(A,f.time(),f.messages).count,0);
+  assert.equal((await f.send('companion_list')).data.messages[0].status,'completed');
+});
+
+test('a cloud tick and two online companions share one atomic run and one delivery',async()=>{
+  const f=fixture();f.setTime('2026-11-20T08:00:00+09:00');
+  while(!scheduledCompanionContext(f.inputs,f.time()).context)f.advance(2*60000);
+  await Promise.all([f.tick(),f.send('companion_auto'),f.send('companion_auto')]);
+  assert.equal(f.calls.length,1);assert.equal(f.messages.length,1);
+  await f.reply();
+  assert.equal((await f.send('companion_list')).data.messages.length,1);
 });
