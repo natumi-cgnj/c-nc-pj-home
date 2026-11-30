@@ -6,10 +6,10 @@
 })(globalThis, function () {
   'use strict';
   const KEY = 'techo_inventory_v1';
-  const KINDS = Object.freeze(['consumable', 'durable', 'undecided']);
+  const KINDS = Object.freeze(['consumable', 'retained', 'durable', 'undecided']);
   const LEVELS = Object.freeze(['new', 'light', 'half', 'low', 'finished']);
   const defaultPage = place => ({id:place+'_page_default',name:place.toUpperCase(),heading:place==='stock'?'Stock':'System'});
-  const empty = () => ({version:1,layoutVersion:1,stockPages:[defaultPage('stock')],systemPages:[defaultPage('system')],stockGroups:[],items:[],groups:[]});
+  const empty = () => ({version:1,layoutVersion:1,stockPages:[defaultPage('stock')],systemPages:[defaultPage('system')],stockGroups:[],items:[],groups:[],history:[]});
   const text = value => typeof value === 'string' ? value.trim() : '';
   const priceText = value => typeof value==='number'&&Number.isFinite(value)&&value>=0?String(value):text(value);
   // Both EVENT and the physical collections use the same exact yen/unknown semantics.
@@ -29,16 +29,21 @@
   const collectionSpending=(items,purchasePrices)=>spending([...new Map(items.map(item=>[item.id,item])).values()],item=>itemPrice(item,purchasePrices));
   const itemById = (state, id) => state.items.find(item => item.id === id);
   const groupById = (state, id) => state.groups.find(group => group.id === id);
+  const historyById = (state,id) => (state.history||[]).find(entry=>entry.id===id);
   const stockGroupById = (state,id) => state.stockGroups.find(group=>group.id===id);
   const pageField = place => {if(place==='stock')return 'stockPages';if(place==='system')return 'systemPages';throw new Error('invalid-page');};
   const pages = (state,place) => state[pageField(place)];
   const pageById = (state,place,id) => pages(state,place).find(page=>page.id===id);
   const firstPage = (state,place) => pages(state,place)[0].id;
-  const isFinished = item => item.kind === 'consumable' && item.remaining === 'finished';
+  const progressKind = kind => kind==='consumable'||kind==='retained';
+  const hasProgress = item => progressKind(item.kind);
+  const isFinished = item => hasProgress(item)&&item.remaining==='finished';
+  const isConsumed = item => item.kind==='consumable'&&isFinished(item);
+  const isPresent = item => !isConsumed(item);
   const isUsing = item => Boolean(item.inUse && !isFinished(item));
-  const light = item => isFinished(item) ? 'finished' : isUsing(item) ? 'using' : 'unlit';
-  const levelBars = item => item.kind === 'consumable' ? LEVELS.length - 1 - LEVELS.indexOf(item.remaining) : null;
-  const progressLevel = item => item.kind==='consumable'?Math.max(0,LEVELS.indexOf(item.remaining)):null;
+  const light = item => isConsumed(item)?'consumed':isFinished(item)?'finished':isUsing(item)?'using':'unlit';
+  const levelBars = item => hasProgress(item)?LEVELS.length-1-LEVELS.indexOf(item.remaining):null;
+  const progressLevel = item => hasProgress(item)?Math.max(0,LEVELS.indexOf(item.remaining)):null;
   const nextLevel = level => LEVELS[(LEVELS.indexOf(level)+1)%LEVELS.length];
   function makeId(prefix) {
     const uuid = globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 12);
@@ -52,7 +57,7 @@
       name: text(input.name),
       category: text(input.category),
       kind,
-      remaining, // Kept when management type changes; visible only for consumables.
+      remaining, // Kept when management type changes; shown for consumption and retained books.
       inUse: input.inUse === true,
       image: text(input.image),
       price: priceText(input.price),
@@ -77,6 +82,21 @@
   function normalizeStockGroup(input,id){
     const group={id,name:text(input?.name),pageId:text(input?.pageId)||null,manual:input?.manual===true,image:text(input?.image)};
     if(!group.id||!group.name)throw new Error('invalid-stock-group');return group;
+  }
+  function historyDate(value){
+    const date=text(value),parsed=new Date(date+'T00:00:00Z');
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,10)!==date)throw new Error('invalid-history-date');return date;
+  }
+  function snapshotItem(value){
+    const {id,name,category,kind,remaining,inUse,image,price,note}=normalizeItem(value,text(value?.id));
+    return {id,name,category,kind,remaining,inUse,image,price,note};
+  }
+  function normalizeHistory(value){
+    if(!Array.isArray(value?.items))throw new Error('invalid-history');
+    const entry={id:text(value.id),groupId:text(value.groupId),pageId:text(value.pageId),name:text(value.name),image:text(value.image),date:historyDate(value.date),primaryId:text(value.primaryId)||null,completedId:text(value.completedId),items:value.items.map(snapshotItem)};
+    if(!entry.id||!entry.groupId||!entry.name||new Set(entry.items.map(item=>item.id)).size!==entry.items.length||!entry.items.some(item=>item.id===entry.completedId&&isFinished(item)))throw new Error('invalid-history');
+    if(!entry.items.some(item=>item.id===entry.primaryId))entry.primaryId=null;
+    return entry;
   }
   function requirePage(state,place,id){if(!pageById(state,place,id))throw new Error('missing-page');return id;}
   function checkPageName(state,place,value,excludeId=null){
@@ -103,19 +123,22 @@
     if(value.layoutVersion!==undefined&&value.layoutVersion!==1)throw new Error('invalid-inventory-layout');
     const legacy=value.layoutVersion===undefined;
     if(!legacy&&(!Array.isArray(value.stockPages)||!value.stockPages.length||!Array.isArray(value.systemPages)||!value.systemPages.length||!Array.isArray(value.stockGroups)))throw new Error('invalid-inventory-layout');
+    if(value.history!==undefined&&!Array.isArray(value.history))throw new Error('invalid-history');
     const result = {
       version:1,layoutVersion:1,
       stockPages:legacy?[defaultPage('stock')]:value.stockPages.map(normalizePage),
       systemPages:legacy?[defaultPage('system')]:value.systemPages.map(normalizePage),
       stockGroups:legacy?[]:value.stockGroups.map(group=>normalizeStockGroup(group,text(group.id))),
       items: value.items.map(item => normalizeItem(item, text(item.id))),
-      groups: value.groups.map(group => normalizeGroup(group, text(group.id)))
+      groups: value.groups.map(group => normalizeGroup(group, text(group.id))),
+      history: (value.history||[]).map(normalizeHistory)
     };
-    for (const records of [result.items,result.groups,result.stockPages,result.systemPages,result.stockGroups]) {
+    for (const records of [result.items,result.groups,result.stockPages,result.systemPages,result.stockGroups,result.history]) {
       if (new Set(records.map(record => record.id)).size !== records.length) throw new Error('duplicate-id');
     }
     for(const group of result.stockGroups)if(!pageById(result,'stock',group.pageId))group.pageId=firstPage(result,'stock');
     for(const group of result.groups)if(!pageById(result,'system',group.pageId))group.pageId=firstPage(result,'system');
+    for(const entry of result.history)if(!pageById(result,'system',entry.pageId))entry.pageId=firstPage(result,'system');
     const groupIds = new Set(result.groups.map(group => group.id));
     for (const item of result.items) {
       if (!groupIds.has(item.groupId)) item.groupId = null;
@@ -167,10 +190,10 @@
   }
   function setRemaining(state, id, remaining) {
     const item = itemById(state, id);
-    if (!item || item.kind !== 'consumable' || !LEVELS.includes(remaining)) throw new Error('invalid-status');
+    if (!item || !hasProgress(item) || !LEVELS.includes(remaining)) throw new Error('invalid-status');
     return updateItem(state, id, {remaining});
   }
-  function cycleRemaining(state,id){const item=itemById(state,id);if(!item||item.kind!=='consumable')throw new Error('invalid-status');return setRemaining(state,id,nextLevel(item.remaining));}
+  function cycleRemaining(state,id){const item=itemById(state,id);if(!item||!hasProgress(item))throw new Error('invalid-status');return setRemaining(state,id,nextLevel(item.remaining));}
   function setUsing(state, id, inUse) {
     const item = itemById(state, id);
     if (!item || (inUse && isFinished(item))) throw new Error('invalid-status');
@@ -209,6 +232,18 @@
     for (const item of next.items) if (item.groupId === id) item.groupId = null;
     return next;
   }
+  // A completion is a frozen composition, never a second physical inventory record.
+  function logCompletion(state,groupId,fields,id=makeId('history'),purchasePrices=null){
+    const next=copy(state),group=groupById(next,groupId);if(!group)throw new Error('missing-group');
+    if(historyById(next,id))throw new Error('duplicate-id');
+    const completedId=text(fields?.completedId),items=members(next,groupId);
+    if(!items.some(item=>item.id===completedId&&isFinished(item)))throw new Error('invalid-status');
+    if(next.history.some(entry=>entry.completedId===completedId))throw new Error('duplicate-history');
+    const entry=normalizeHistory({id,groupId,pageId:group.pageId,name:group.name,image:group.image,date:fields.date,primaryId:group.primaryId,completedId,items:items.map(item=>({...item,price:itemPrice(item,purchasePrices)}))});
+    next.history.unshift(entry);return next;
+  }
+  const historyInPage=(state,pageId)=>(state.history||[]).filter(entry=>entry.pageId===pageId).slice().sort((a,b)=>b.date.localeCompare(a.date));
+  function removeHistory(state,id){const next=copy(state);if(!historyById(next,id))throw new Error('missing-history');next.history=next.history.filter(entry=>entry.id!==id);return next;}
   function addPage(state,place,name,id=makeId(place+'_page')){
     const next=copy(state),label=checkPageName(next,place,name);if(!text(id)||pageById(next,place,id))throw new Error('duplicate-id');
     pages(next,place).push({id,name:label,heading:label});return next;
@@ -221,7 +256,7 @@
     const next=copy(state);requirePage(next,place,id);if(pages(next,place).length===1)throw new Error('last-page');
     next[pageField(place)]=pages(next,place).filter(page=>page.id!==id);const target=firstPage(next,place);
     if(place==='stock')for(const group of next.stockGroups){if(group.pageId===id)group.pageId=target;}
-    else {for(const group of next.groups){if(group.pageId===id)group.pageId=target;}for(const item of next.items){if(item.systemPageId===id)item.systemPageId=target;}}
+    else {for(const group of next.groups){if(group.pageId===id)group.pageId=target;}for(const item of next.items){if(item.systemPageId===id)item.systemPageId=target;}for(const entry of next.history){if(entry.pageId===id)entry.pageId=target;}}
     return next;
   }
   function saveStockGroup(state,fields,id=null,newId=makeId('stock_group')){
@@ -286,13 +321,13 @@
     return next;
   }
   function stats(state) {
-    const result = {total: state.items.length, consumables: 0, durables: 0, undecided: 0, unfinished: 0, low: 0, finished: 0, using: 0, groups: state.groups.length};
+    const result = {total: state.items.length, consumables: 0, retained: 0, durables: 0, undecided: 0, unfinished: 0, low: 0, finished: 0, using: 0, groups: state.groups.length};
     for (const item of state.items) {
       if (isUsing(item)) result.using++;
       if (item.kind === 'durable') result.durables++;
       else if (item.kind === 'undecided') result.undecided++;
-      else if (item.kind === 'consumable') {
-        result.consumables++;
+      else if (hasProgress(item)) {
+        if(item.kind==='retained')result.retained++;else result.consumables++;
         if (isFinished(item)) result.finished++;
         else {
           result.unfinished++;
@@ -306,8 +341,8 @@
     if (!status || status === 'all') return true;
     if (status === 'using') return isUsing(item);
     if (status === 'idle') return !isFinished(item) && !isUsing(item);
-    if (status === 'unfinished') return item.kind === 'consumable' && !isFinished(item);
-    return item.kind === 'consumable' && item.remaining === status;
+    if (status === 'unfinished') return hasProgress(item)&&!isFinished(item);
+    return hasProgress(item)&&item.remaining===status;
   }
   const searchable = values => values.join(' ').toLocaleLowerCase();
   function filterItems(state, filters = {}) {
@@ -324,5 +359,5 @@
     const term = text(query).toLocaleLowerCase();
     return state.groups.filter(group => !term || searchable([group.name, ...members(state, group.id).flatMap(item => [item.name, item.category, item.note])]).includes(term));
   }
-  return Object.freeze({KEY,KINDS,LEVELS,empty,normalize,read,makeId,itemById,groupById,stockGroupById,pages,pageById,firstPage,isFinished,isUsing,light,levelBars,progressLevel,nextLevel,priceText,parseYen,spending,itemPrice,collectionSpending,createItem,updateItem,setRemaining,cycleRemaining,setUsing,removeItem,saveGroup,removeGroup,addPage,renamePage,setPageHeading,reorderPages,removePage,saveStockGroup,removeStockGroup,members,categories,placement,stockItems,activeItems,completedItems,stockGroupItems,stockGroupsInPage,systemsInPage,sortKeys,reorder,stats,filterItems,filterGroups});
+  return Object.freeze({KEY,KINDS,LEVELS,empty,normalize,read,makeId,itemById,groupById,stockGroupById,historyById,pages,pageById,firstPage,progressKind,hasProgress,isFinished,isConsumed,isPresent,isUsing,light,levelBars,progressLevel,nextLevel,priceText,parseYen,spending,itemPrice,collectionSpending,createItem,updateItem,setRemaining,cycleRemaining,setUsing,removeItem,saveGroup,removeGroup,logCompletion,historyInPage,removeHistory,addPage,renamePage,setPageHeading,reorderPages,removePage,saveStockGroup,removeStockGroup,members,categories,placement,stockItems,activeItems,completedItems,stockGroupItems,stockGroupsInPage,systemsInPage,sortKeys,reorder,stats,filterItems,filterGroups});
 });

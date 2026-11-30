@@ -631,8 +631,9 @@ async function testTechoInventorySyncAndBackupKeepReferenceArchiveSeparate() {
   const key = M.KEY;
   const archive = {version:4, items:[{id:'reference',name:'Original reference card'}], lists:[]};
   let original = M.createItem(M.empty(),{name:'mt',kind:'consumable'},'tape');
-  original = M.createItem(original,{name:'Rollbahn',kind:'durable'},'notebook');
+  original = M.createItem(original,{name:'Rollbahn',kind:'retained',remaining:'finished'},'notebook');
   original = M.saveGroup(original,{name:'My set',primaryId:'notebook',memberIds:['tape']},null,'set');
+  original = M.logCompletion(original,'set',{completedId:'notebook',date:'2026-11-30'},'completion');
   const env = makeEnvironment({pathname:'/techo.html',remoteValue:{},localValue:{},
     localStates:{techo_archive_db:archive},remoteStates:{techo_archive_db:archive,[key]:original},alreadyReloaded:true});
   await env.window.CloudSync.whenReady();
@@ -645,6 +646,7 @@ async function testTechoInventorySyncAndBackupKeepReferenceArchiveSeparate() {
   const snapshotKey = await env.window.CloudSync.createSnapshot('manual');
   const backup = currentRow(env,snapshotKey).state_data.states;
   assert.deepEqual(backup[key],changed,'a full snapshot contains inventory and its memberships');
+  assert.equal(backup[key].history[0].items.find(item=>item.id==='tape').remaining,'new','archived combination is retained independently of later usage');
   assert.deepEqual(backup.techo_archive_db,archive);
 }
 

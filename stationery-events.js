@@ -26,7 +26,7 @@
     bought:['SHOPPING','SHOPPING','SHOPPING'],missedShort:['WISH LIST','WISH LIST','WISH LIST'],missed:['心动但未入手','気になったもの（未入手）','Liked but not acquired'],
     addBought:['Add shopping item','Add shopping item','Add shopping item'],addMissed:['Add wish list item','Add wish list item','Add wish list item'],
     itemName:['物品名称','アイテム名','Item name'],category:['物品类别','カテゴリ','Category'],kind:['持有方式','保有方法','Management type'],
-    consumable:['消耗','消耗','Consume'],durable:['持有','保有','Keep'],undecided:['未定','未定','Undecided'],
+    consumable:['消耗','消耗','Consume'],retained:['留存','保存','Retain'],durable:['持有','保有','Keep'],undecided:['未定','未定','Undecided'],
     existing:['关联已有 Techo 物品','既存の Techo アイテムを関連付ける','Link an existing Techo item'],
     newInventory:['新建 Techo 物品','Techo に新規追加','Create a new Techo item'],
     price:['价格（选填）','価格（任意）','Price (optional)'],reason:['未入手原因','入手しなかった理由','Reason not acquired'],

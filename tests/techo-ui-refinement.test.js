@@ -33,6 +33,7 @@ test('STOCK and SYSTEM share EVENT headings, tabs, and the nutrition-style circu
   assert.match(diet,/\.nutrition-state\.s1\{background:linear-gradient\(90deg,#D9B86F 50%,transparent 50%\);border-color:#D9B86F\}/);
   assert.match(css,/\.iv-progress-dot\.s2\{background:linear-gradient\(90deg,#D9B86F 50%,transparent 50%\);border-color:#D9B86F\}/);
   assert.match(css,/\.iv-progress-dot\.s4\{background:#C69A42;border-color:#C69A42\}/);
+  assert.match(css,/\.iv-progress-dot\.s4\.iv-consumed\{background:#c5c3bf;border-color:#c5c3bf\}/);
   assert.match(css,/\.iv-progress-dot\.s1\{background:conic-gradient\(from 180deg,#D9B86F 0 25%,transparent 25% 100%\)/);
   assert.match(css,/\.iv-progress-dot\.s3\{background:conic-gradient\(from 180deg,#D9B86F 0 75%,transparent 75% 100%\)/);
 });
@@ -43,7 +44,7 @@ test('STOCK and SYSTEM use compact square collection covers without changing EVE
   assert.match(css,/@media\(min-width:900px\)\{\.iv-system-cover\{width:84px;flex-basis:84px\}/);
   assert.match(css,/@media\(max-width:599px\)\{\s*\.iv-system-cover\{width:66px;flex-basis:66px\}/);
   assert.match(event,/\.se-poster\{[^}]*aspect-ratio:3\/4/);
-  assert.match(html,/techo-inventory\.css\?v=20261130-cover-price1/);
+  assert.match(html,/techo-inventory\.css\?v=20261130-retain-history1/);
 });
 test('expanded collection details use the light shopping bundle treatment rather than full-width sections',()=>{
   const css=read('techo-inventory.css'),event=read('stationery-events.css'),js=read('techo-inventory.js'),html=read('techo.html');
@@ -52,7 +53,7 @@ test('expanded collection details use the light shopping bundle treatment rather
   assert.match(css,/\.iv-detail-heading\{[^}]*min-height:34px;[^}]*padding-left:13px;border-left:1px solid var\(--se-section-rule\)/);
   assert.match(css,/\.iv-detail-group \.se-bundle-items>\.se-item-row\{padding-block:8px\}/);
   assert.match(event,/\.se-bundle-items\{padding-left:13px;border-left:1px solid var\(--se-section-rule\)\}/);
-  assert.match(html,/techo-inventory\.js\?v=20261130-cover-price1/);
+  assert.match(html,/techo-inventory\.js\?v=20261130-retain-history1/);
 });
 test('shared tag selections preserve exact custom text and dispatch the original field change',()=>{
   const subscribers=new Map(),events=[];
@@ -74,6 +75,7 @@ test('shared tag selections preserve exact custom text and dispatch the original
 test('all Techo physical-item editors expose Consume, Keep and Undecided consistently',()=>{
   for(const source of [read('techo-inventory.js'),read('stationery-events.js')]){
     assert.match(source,/consumable:\s*\['消耗',\s*'消耗',\s*'Consume'\]/);
+    assert.match(source,/retained:\s*\['留存',\s*'保存',\s*'Retain'\]/);
     assert.match(source,/durable:\s*\['持有',\s*'保有',\s*'Keep'\]/);
     assert.match(source,/undecided:\s*\['未定',\s*'未定',\s*'Undecided'\]/);
     assert.match(source,/uploadDetail\(error\)/);

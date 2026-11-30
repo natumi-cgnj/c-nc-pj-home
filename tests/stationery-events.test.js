@@ -461,6 +461,13 @@ test('an undecided acquisition keeps its category in both the event history and 
   assert.equal(T.stats(r.inventory).undecided,1);
   assert.equal(T.stats(r.inventory).consumables,0);
 });
+test('a retained notebook acquisition preserves the new type in both EVENT and physical inventory',()=>{
+  const r=M.addPurchase(base(),T.empty(),'a',{name:'Rollbahn',kind:'retained',price:'880円'},{id:'retained-purchase',inventoryId:'retained-book'});
+  assert.equal(M.purchaseById(M.normalize(r.state),'a','retained-purchase').kind,'retained');
+  const finished=T.setRemaining(r.inventory,'retained-book','finished');
+  assert.equal(T.light(T.itemById(finished,'retained-book')),'finished');assert.equal(T.isPresent(T.itemById(finished,'retained-book')),true);
+  assert.equal(T.stats(finished).retained,1);assert.equal(M.eventSpending(M.eventById(r.state,'a')).amount,880);
+});
 
 test('the combined journal is a peer fold, retains legacy text, and supports long multiline editing',()=>{
   const {element,click,submit,read}=eventView(base());

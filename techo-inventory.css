@@ -44,9 +44,18 @@
 .iv-progress-dot.s2{background:linear-gradient(90deg,#D9B86F 50%,transparent 50%);border-color:#D9B86F}
 .iv-progress-dot.s3{background:conic-gradient(from 180deg,#D9B86F 0 75%,transparent 75% 100%);border-color:#D9B86F}
 .iv-progress-dot.s4{background:#C69A42;border-color:#C69A42}
+.iv-progress-dot.s4.iv-consumed{background:#c5c3bf;border-color:#c5c3bf}
+.iv-progress-static{display:grid;place-items:center;width:34px;height:34px;flex:0 0 34px}
 .iv-draft-progress{display:flex;align-items:center;gap:7px;color:#999;font-size:12px;min-height:34px}
 .iv-draft-progress .iv-progress{margin-left:-8px}
 .iv-item-row.is-using .iv-media,.iv-item-row.is-finished .iv-media{outline:1px solid #e8c98f;outline-offset:-1px}
+.iv-item-row.is-consumed .iv-media{filter:grayscale(1);opacity:.65;outline:none}
+.iv-system-tools{gap:16px}
+.iv-history-section{min-width:0;margin-top:12px;border-top:1px solid var(--se-section-rule)}
+.iv-history-heading{display:flex;align-items:center;gap:9px;width:100%;min-height:40px;padding:8px 0;border:0;background:none;color:var(--se-muted);font:inherit;font-size:12px;font-weight:400;letter-spacing:.4px;text-align:left;touch-action:manipulation}
+.iv-history-heading:hover{color:var(--se-accent)}
+.iv-history-list{min-width:0;border-top:1px solid var(--se-line)}
+.iv-history-entry .se-event-date{font-size:10px}
 #viewInventory [data-iv-sort-handle],#viewSystem [data-iv-sort-handle]{touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .iv-sorting [data-iv-sort-handle]{cursor:grabbing!important}
 .iv-sort-dragging{background:#fcf8ef;outline:1px solid rgba(176,138,90,.45);outline-offset:-1px}
