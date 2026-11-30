@@ -1,9 +1,9 @@
 /* Attended stationery events. Purchases link to physical Techo records; missed items keep their historical snapshot. */
 (function (root, factory) {
-  const api = factory(typeof module === 'object' && module.exports ? require('./techo-inventory-model.js') : root.TechoInventoryModel);
+  const api = factory(typeof module === 'object' && module.exports ? require('./techo-inventory-model.js') : root.TechoInventoryModel,typeof module==='object'&&module.exports?require('./collection-catalog-model.js'):root.CollectionCatalogModel);
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.StationeryEventsModel = api;
-})(globalThis, function (Techo) {
+})(globalThis, function (Techo,Catalog) {
   'use strict';
   const KEY = Techo.ARCHIVE === 'techo' ? 'stationery_event_log_v1' : Techo.ARCHIVE + '_event_log_v1';
   const REASONS = Object.freeze(['sold-out','expensive','unusable','hesitated']);
@@ -15,7 +15,8 @@
   const lines = values => (Array.isArray(values) ? values : []).map(text).filter(Boolean);
   const {priceText,parseYen,spending}=Techo;
   // Prices are the source of truth; legacy acquisition types must not change totals.
-  const eventSpending = event => spending(event.purchases);
+  const eventCopies=event=>Techo.COLLECTION?Catalog.allCopies(event.catalogGroups):[];
+  const eventSpending = event => spending([...event.purchases,...eventCopies(event)]);
   const makeId = prefix => Techo.makeId(prefix);
   const eventById = (state,id) => state.events.find(event=>event.id===id);
   const categoryById = (state,id) => (state.categories||[]).find(category=>category.id===id);
@@ -28,8 +29,9 @@
     return date;
   }
   function metadata(input) {
-    const result = {name:text(input.name),date:dateValue(input.date),location:text(input.location),poster:text(input.poster),categoryId:text(input.categoryId)||null,ticket:priceText(input.ticket),note:text(input.note),memory:Array.isArray(input.memory)?lines(input.memory):[...lines(input.happy),...lines(input.interesting)],happy:lines(input.happy),interesting:lines(input.interesting)};
+    const result = {name:text(input.name),date:Techo.COLLECTION&&!text(input.date)?'':dateValue(input.date),location:text(input.location),poster:text(input.poster),categoryId:text(input.categoryId)||null,ticket:priceText(input.ticket),note:text(input.note),memory:Array.isArray(input.memory)?lines(input.memory):[...lines(input.happy),...lines(input.interesting)],happy:lines(input.happy),interesting:lines(input.interesting)};
     if (!result.name) throw new Error('invalid-event');
+    if(Techo.COLLECTION)result.period=text(input.period);
     return result;
   }
   function itemFields(input) {
@@ -47,9 +49,11 @@
   }
   function eventRecord(input,id) {
     if (!id) throw new Error('invalid-event');
-    return {id,...metadata(input),
+    const event={id,...metadata(input),
       purchases:(Array.isArray(input.purchases)?input.purchases:[]).map(p=>purchaseRecord(p,text(p.id),text(p.inventoryId))),
       missed:(Array.isArray(input.missed)?input.missed:[]).map(w=>wishRecord(w,text(w.id)))};
+    if(Techo.COLLECTION)event.catalogGroups=Catalog.normalizeGroups(input.catalogGroups);
+    return event;
   }
   function categoryRecord(input) {
     const category={id:text(input?.id),name:text(input?.name),heading:text(input?.heading)||text(input?.name)};
@@ -82,7 +86,7 @@
     for(const e of events) {
       const recordIds = [...e.purchases,...e.missed].map(item=>item.id);
       if(new Set(recordIds).size!==recordIds.length)throw new Error('duplicate-id');
-      for(const p of e.purchases) {
+      for(const p of [...e.purchases,...eventCopies(e).filter(record=>record.inventoryId)]) {
         if(inventoryIds.has(p.inventoryId))throw new Error('duplicate-inventory-link');
         inventoryIds.add(p.inventoryId);
       }
@@ -93,7 +97,7 @@
       const eventId=text(ref?.eventId),wishId=text(ref?.wishId),key=cartKey(eventId,wishId);
       if(wishKeys.has(key)&&!seen.has(key)){seen.add(key);cart.push({eventId,wishId});}
     }
-    return {version:1,categoryLayout:1,categories,events,cart};
+    return {version:1,categoryLayout:1,categories,events,cart,...(Techo.COLLECTION&&value.activityImported===true?{activityImported:true}:{})};
   }
   function read(storage) {
     const raw=storage.getItem(KEY);
@@ -171,14 +175,14 @@
     if([...event.purchases,...event.missed].some(item=>item.id===id))throw new Error('duplicate-id');
   }
   function linkedInventoryIds(state) {
-    return new Set(state.events.flatMap(e=>e.purchases.map(p=>p.inventoryId)));
+    return new Set(state.events.flatMap(e=>[...e.purchases,...eventCopies(e)].map(p=>p.inventoryId).filter(Boolean)));
   }
-  const purchasePrices=state=>new Map(state.events.flatMap(event=>event.purchases.map(record=>[record.inventoryId,record.price])));
+  const purchasePrices=state=>new Map(state.events.flatMap(event=>[...event.purchases,...eventCopies(event)].filter(record=>record.inventoryId).map(record=>[record.inventoryId,record.price])));
   function addPurchase(state,inventory,eventId,fields,options={}) {
     const next=copy(state),event=requireEvent(next,eventId),id=options.id||makeId('purchase');
     assertFreeRecordId(event,id);
     const existingId=text(options.existingItemId), inventoryId=existingId||options.inventoryId||makeId('event_item');
-    if(linkedInventoryIds(next).has(inventoryId))throw new Error('duplicate-inventory-link');
+    if(linkedInventoryIds(next).has(inventoryId)||(Techo.COLLECTION&&inventory.groups.some(group=>Catalog.links(group.catalogGroups).some(record=>record.inventoryId===inventoryId))))throw new Error('duplicate-inventory-link');
     let nextInventory=inventory,record;
     if(existingId) {
       const item=Techo.itemById(inventory,existingId);

@@ -14,8 +14,8 @@ class Storage{
 }
 function models(module){
   const ctx=vm.createContext({PhysicalArchiveModule:module});
-  for(const script of ['techo-inventory-model.js','stationery-events-model.js'])vm.runInContext(read(script),ctx);
-  return {I:ctx.TechoInventoryModel,E:ctx.StationeryEventsModel};
+  for(const script of ['collection-catalog-model.js','techo-inventory-model.js','stationery-events-model.js'])vm.runInContext(read(script),ctx);
+  return {I:ctx.TechoInventoryModel,E:ctx.StationeryEventsModel,C:ctx.CollectionCatalogModel};
 }
 test('Fandom and Etc. are independent configurable collection archives with their own synchronized keys',()=>{
   const fandom=models('fandom'),etc=models('etc'),techo=models('techo'),doll=models('doll');
@@ -120,4 +120,206 @@ test('read-only Activity plan splits mixed campaigns by section and preserves al
   assert.ok(plan.parts.find(p=>p.sourceId==='empty').empty);
   assert.ok(plan.parts.find(p=>p.sourceId==='unallocated'&&p.sectionIndex===-1).needsReview);
   assert.equal(plan.byModule.fandom.slots+plan.byModule.etc.slots,plan.totals.slots);
+});
+
+const Migration=require('../collection-archive-migration.js'),Catalog=require('../collection-catalog-model.js');
+function activityFixture(){
+  const food=(name,checked=false,entries=[])=>({name,itemType:'food',img:'https://example.test/'+encodeURIComponent(name)+'.png',collected:checked,collectedDate:checked?'2026-08-21':'',checkinHistory:entries});
+  const bonus={name:'',itemType:'merch',collected:true,img:'cloud://owner/catalog/card.png',note:'Original note',records:[
+    {id:'old-pending',date:'2026-08-21',status:'keeping',processStatus:'pending',img:'https://example.test/copy.jpg',note:'first copy',cost:120},
+    {id:'old-processed',date:'2026-08-22',status:'keeping',processStatus:'processed',cost:0},
+    {id:'old-gifted',date:'2026-08-23',status:'gifted',processStatus:'processed',note:'gift'}
+  ]};
+  return [
+    {id:'sushi',name:'スシローｘハローキティ',category:'サンリオ',icon:'cloud://owner/catalog/poster.png',sections:[
+      {name:'2026|10.07~11.08',tagText:'布丁狗',count:1,subsections:[{name:'寿司',count:1,itemType:'food'}]},
+      {name:'2026|07.29~09.06',tagText:'Hello Kitty',count:3,subsections:[{name:'寿司&甜点',count:1,itemType:'food'},{name:'第一弹|ピック',count:2,itemType:'merch'}]}
+    ],items:[food('Purin'),food('Sushi',true,[{date:'2026-08-21',note:'one',img:'https://example.test/check1.jpg'},{date:'2026-08-22',note:'two'}]),bonus,{name:'Unacquired',itemType:'merch',img:'https://example.test/missing.jpg',collected:false}]},
+    {id:'duplicate',name:'スシローｘプリン',category:'サンリオ',sections:[{name:'2026|07.29~09.06',count:0}],items:[]},
+    {id:'subway',name:"サブウェイ's サンドイッチ",category:'サンリオ',sections:[{name:'常规款',tagText:'定番',count:1},{name:'はぴだんぶい',tagText:'联名',count:1}],items:[food('Ordinary menu',true,[]),food('Collab menu',false)]},
+    {id:'chiikawa',name:'ちいかわ｜人魚の島のひみつ',category:'ちいかわ',sections:[{name:'７１１｜コラボ商品',count:1},{name:'ちいかわレストラン',count:1}],items:[food('Candy'),food('Cake')]},
+    {id:'etc',name:'カプリチョーザ',category:'その他',sections:[{name:'常规',count:1}],items:[food('Pasta')]}
+  ];
+}
+test('real migration preserves every slot, groups, photos, repeat check-ins and per-copy status without inventing visits',()=>{
+  const source=activityFixture(),raw=JSON.stringify(source),fandom=models('fandom'),etc=models('etc');
+  const store=new Storage({kitchen_db:raw,activity_db:JSON.stringify([{id:'already-merged'}])});
+  for(const {I,E} of [fandom,etc]){
+    const before=store.writes.length,result=Migration.ensure(store,I,E);
+    assert.equal(result.changed,true);
+    assert.deepEqual(store.writes.slice(before),[I.KEY,E.KEY]);
+    assert.equal(store.getItem('kitchen_db'),raw);
+    assert.equal(Migration.ensure(store,I,E).changed,false);
+    assert.equal(store.writes.length,before+2);
+    assert.equal(I.read(store).activityImported,true);
+    assert.equal(E.read(store).activityImported,true);
+  }
+  const {I,E}=fandom,inv=I.read(store),events=E.read(store);
+  assert.equal(events.events.length,4); // two Sushiro campaigns, Subway collab, Chiikawa umbrella
+  assert.equal(inv.items.length,2,'two retained copies, not three acquired records or all design slots');
+  assert.equal(I.stockItems(inv).length,1);
+  assert.equal(inv.items.filter(i=>I.placement(i)==='system').length,1);
+  const kitty=events.events.find(e=>e.name.includes('ハローキティ')),purin=events.events.find(e=>e.name.includes('ポムポムプリン'));
+  assert.equal(kitty.period,'2026|07.29~09.06');
+  assert.equal(purin.date,'','unattended campaigns must not fabricate a visit date');
+  assert.equal(kitty.poster,'cloud://owner/catalog/poster.png');
+  assert.deepEqual(clone(kitty.catalogGroups.map(g=>g.name)),['寿司&甜点','第一弹|ピック']);
+  assert.equal(kitty.catalogGroups[0].slots[0].checkins.length,2);
+  const bonus=kitty.catalogGroups[1].slots[0],missing=kitty.catalogGroups[1].slots[1];
+  assert.equal(bonus.image,'cloud://owner/catalog/card.png');
+  assert.equal(bonus.name,'','image-only slots keep blank names');
+  assert.equal(bonus.note,'Original note');
+  assert.equal(bonus.copies.length,3);
+  assert.equal(bonus.copies[0].price,'120');
+  assert.equal(bonus.copies[1].price,'0');
+  assert.equal(bonus.copies[2].inventoryId,null);
+  assert.equal(missing.copies.length,0);
+  assert.equal(Catalog.slotState(bonus,inv,I).dot,'mixed');
+  assert.equal(Catalog.slotState(bonus,inv,I).completed,false);
+  assert.equal(Catalog.slotState(missing,inv,I).recorded,false);
+  assert.equal(E.eventSpending(kitty).amount,120);
+  assert.equal(E.linkedInventoryIds(events).size,2);
+  assert.equal(events.cart.length,0);
+  const etcInv=etc.I.read(store),etcEvents=etc.E.read(store);
+  assert.equal(etcInv.items.length,0);
+  assert.equal(etcEvents.events.length,0);
+  const menu=etcInv.groups.find(g=>g.name.includes('サブウェイ')).catalogGroups[0].slots[0];
+  assert.equal(menu.legacyMark,true);
+  assert.equal(menu.last.date,'2026-08-21');
+  assert.equal(Catalog.slotState(menu,etcInv,etc.I).completed,true);
+  const allF=events.events.flatMap(e=>e.catalogGroups).reduce((n,g)=>n+g.slots.length,0),allEtc=etcInv.groups.flatMap(g=>g.catalogGroups).reduce((n,g)=>n+g.slots.length,0);
+  assert.equal(allF+allEtc,source.reduce((n,p)=>n+p.items.length,0));
+  // Metadata and physical collection edits cannot erase embedded catalogs.
+  const updated=E.updateEvent(events,kitty.id,{location:'Osaka'});
+  assert.equal(E.eventById(updated,kitty.id).catalogGroups[1].slots[0].copies.length,3);
+  const exp=etcInv.groups[0],ext=etc.I.saveGroup(etcInv,{name:'Renamed menu',memberIds:[]},exp.id);
+  assert.equal(etc.I.groupById(ext,exp.id).catalogGroups[0].slots.length,exp.catalogGroups[0].slots.length);
+  assert.equal(ext.activityImported,true);
+});
+test('one-time migration merges existing new records and rolls back both keys after a failed local write',()=>{
+  const {I,E}=models('fandom'),raw=JSON.stringify(activityFixture());
+  let inv=I.createItem(I.empty(),{name:'User created',kind:'durable'},'user-item');
+  const own=E.newEvent(E.empty(),{name:'Manual event',date:'2026-12-01'},'manual');
+  const store=new Storage({kitchen_db:raw,[I.KEY]:JSON.stringify(inv),[E.KEY]:JSON.stringify(own)});
+  const previous=store.getItem(I.KEY),previousEvent=store.getItem(E.KEY),write=store.setItem.bind(store);
+  store.setItem=(key,value)=>{if(key===E.KEY)throw new Error('quota');write(key,value);};
+  assert.throws(()=>Migration.ensure(store,I,E),/quota/);
+  assert.equal(store.getItem(I.KEY),previous);
+  assert.equal(store.getItem(E.KEY),previousEvent);
+  assert.equal(store.getItem('kitchen_db'),raw);
+  store.setItem=write;
+  Migration.ensure(store,I,E);
+  assert.ok(I.itemById(I.read(store),'user-item'));
+  assert.ok(E.eventById(E.read(store),'manual'));
+  const item=I.read(store).items.find(i=>i.id.startsWith('activity_item'));
+  store.setItem(I.KEY,JSON.stringify(I.removeItem(I.read(store),item.id)));
+  assert.equal(Migration.ensure(store,I,E).changed,false);
+  assert.equal(I.itemById(I.read(store),item.id),undefined,'deleted items must not be resurrected by migration');
+});
+test('catalog copy edits follow physical placement, preserve historical gifts, and do not duplicate stock',()=>{
+  const {I,E}=models('fandom');let {inventory:inv,eventLog}=Migration.project(activityFixture(),'fandom',I,E);
+  const event=eventLog.events.find(e=>e.name.includes('ハローキティ')),lane=event.catalogGroups[1],slot=lane.slots[0];
+  const record=slot.copies[0],ctx={owner:event,ownerType:'event',category:'サンリオ'};
+  const total=inv.items.length,stock=I.stockItems(inv).length;
+  const sorted=Catalog.applyCopy(inv,I,ctx,lane,slot,{...record,processStatus:'processed'},record);
+  assert.equal(sorted.inventoryId,record.inventoryId);
+  inv=I.normalize(inv);
+  assert.equal(inv.items.length,total);
+  assert.equal(I.stockItems(inv).length,stock-1);
+  assert.equal(Catalog.copyView(sorted,inv,I).processStatus,'processed');
+  const given=Catalog.applyCopy(inv,I,ctx,lane,slot,{...sorted,status:'gifted'},sorted);
+  inv=I.normalize(inv);
+  assert.equal(inv.items.length,total-1);
+  assert.equal(given.inventoryId,record.inventoryId);
+  assert.equal(Catalog.copyView(given,inv,I).status,'gifted');
+  const fresh=Catalog.applyCopy(inv,I,ctx,lane,slot,{id:'new-record',date:'2026-12-01',status:'keeping',processStatus:'pending',price:'無料',image:'',note:''});
+  assert.ok(fresh.inventoryId);
+  assert.equal(I.normalize(inv).items.length,total);
+});
+test('photo lanes render one horizontal row, image-only tiles, gray/bright badges and accessible labels without verbose item text',()=>{
+  const {I,E,C}=models('fandom');
+  const {inventory,eventLog}=Migration.project(activityFixture(),'fandom',I,E);
+  const window={TechoInventoryModel:I,StationeryEventsModel:E,CollectionCatalogModel:C,AppLanguage:{uiLanguage:'zh'}};
+  vm.runInNewContext(read('collection-catalog.js'),{window});
+  const kitty=eventLog.events.find(e=>e.name.includes('ハローキティ'));
+  const html=window.CollectionCatalogPage.render('event',kitty.id,kitty.catalogGroups,inventory);
+  assert.match(html,/第一弹\|ピック/);assert.match(html,/寿司&amp;甜点/);
+  assert.equal([...html.matchAll(/class="ca-lane" data-ca-scroll=/g)].length,2);
+  assert.equal([...html.matchAll(/class="ca-tile(?: |")/g)].length,3);
+  assert.match(html,/×3/);assert.match(html,/×2/);assert.match(html,/ca-status mixed/);assert.match(html,/ca-badge check/);
+  assert.match(html,/src="cloud:\/\/owner\/catalog\/card.png"/);
+  assert.doesNotMatch(html,/se-row-meta/);
+  assert.match(read('collection-catalog.css'),/\.ca-lane\{[^}]*flex-flow:row nowrap[^}]*overflow-x:auto/);
+  assert.match(read('collection-catalog.css'),/filter:grayscale\(100%\)/);
+  assert.match(read('stationery-events.js'),/CollectionCatalogPage\.render\('event'/);
+  assert.match(read('techo-inventory.js'),/CollectionCatalogPage\.render\('collection'/);
+  assert.equal(C.imageURL('javascript:alert(1)'),'');
+});
+
+function catalogSurface(module,source=activityFixture()){
+  const {I,E,C}=models(module),storage=new Storage({kitchen_db:JSON.stringify(source)});
+  Migration.ensure(storage,I,E);
+  const listeners={},dialogListeners={},nodes=new Map();let body='',refreshes=0;
+  function fieldNode(id,value=''){
+    const node={id,value,hidden:false,textContent:'',focus(){},click(){},setAttribute(k,v){this[k]=v;},removeAttribute(k){delete this[k];}};
+    nodes.set(id,node);return node;
+  }
+  const dialog={open:false,setAttribute(){},addEventListener(type,fn){dialogListeners[type]=fn;},showModal(){this.open=true;},close(){this.open=false;dialogListeners.close?.();},
+    get innerHTML(){return body;},
+    set innerHTML(html){body=html;nodes.clear();
+      for(const match of html.matchAll(/<(?:input|img|button|p|div)\b[^>]*\bid="([^"]+)"[^>]*>/g)){const value=match[0].match(/\bvalue="([^"]*)"/)?.[1]||'';fieldNode(match[1],value);}
+      for(const match of html.matchAll(/<textarea[^>]*id="([^"]+)"[^>]*>([\s\S]*?)<\/textarea>/g))fieldNode(match[1],match[2]);
+    }
+  };
+  const document={getElementById:id=>nodes.get(id)||null,createElement:()=>dialog,body:{appendChild(){}},addEventListener(type,fn){listeners[type]=fn;},querySelectorAll:()=>[]};
+  const window={TechoInventoryModel:I,StationeryEventsModel:E,CollectionCatalogModel:C,AppLanguage:{uiLanguage:'zh'},localStorage:storage,
+    TechoTags:{render(id,choices,value){nodes.get(id).value=value;}},
+    StationeryEventsPage:{refresh(){refreshes++;}},TechoInventoryPage:{refresh(){refreshes++;}},
+    CloudinaryAssets:{async uploadImage(){return 'https://example.test/new-upload.png';}},
+    confirm:()=>true,toast(){},console:{warn(){}}};
+  vm.runInNewContext(read('collection-catalog.js'),{window,document,console,Date});
+  window.CollectionCatalogPage.mount();window.CollectionCatalogPage.setReady(true);
+  function click(action,ref={}){
+    const dataset={caAction:action,caOwner:ref.ownerType,caId:ref.ownerId,caLane:ref.laneId,caSlot:ref.slotId,caRecord:ref.recordId};
+    listeners.click({target:{closest(){return {dataset};}}});
+  }
+  function submit(){dialogListeners.submit({preventDefault(){}});}
+  function set(id,value){assert.ok(nodes.has(id),id);nodes.get(id).value=value;}
+  return {I,E,storage,dialog,click,submit,set,body:()=>body,refreshes:()=>refreshes,
+    event:id=>E.eventById(E.read(storage),id),inventory:()=>I.read(storage),
+    upload:()=>dialogListeners.change({target:{id:'caFile',files:[{}],value:'fake'}}),
+    error:()=>nodes.get('caMessage')?.textContent||''};
+}
+test('catalog dialogs accept photo-only slots and repeat check-ins, including real submit handlers',async()=>{
+  const s=catalogSurface('fandom'),event=s.E.read(s.storage).events.find(e=>e.name.includes('ハローキティ'));
+  const food=event.catalogGroups[0],ref={ownerType:'event',ownerId:event.id,laneId:food.id};
+  const before=s.inventory().items.length;
+  s.click('open-slot',{...ref,slotId:food.slots[0].id});
+  assert.match(s.body(),/CHECK-IN/);assert.match(s.body(),/2026\.08\.21/);
+  s.click('add-record',{...ref,slotId:food.slots[0].id});s.set('caDate','2026-12-01');s.set('caNote','another visit');s.submit();
+  assert.equal(s.error(),'');assert.match(s.body(),/another visit/);
+  const latest=s.event(event.id).catalogGroups[0];
+  assert.equal(latest.slots[0].checkins.length,3);assert.equal(s.inventory().items.length,before);
+  s.click('add-slot',ref);await s.upload();s.set('caName','');s.submit();
+  const newSlot=s.event(event.id).catalogGroups[0].slots.at(-1);
+  assert.equal(newSlot.name,'');assert.equal(newSlot.image,'https://example.test/new-upload.png');
+  assert.equal(newSlot.checkins.length,0);
+  assert.ok(s.refreshes()>=4);
+});
+test('catalog record UI sorts an acquired copy in place and keeps gift history without owning it',()=>{
+  const s=catalogSurface('fandom'),event=s.E.read(s.storage).events.find(e=>e.name.includes('ハローキティ'));
+  const lane=event.catalogGroups[1],slot=lane.slots[0],ref={ownerType:'event',ownerId:event.id,laneId:lane.id,slotId:slot.id};
+  const before=s.inventory().items.length;
+  s.click('add-record',ref);s.set('caDate','2026-12-01');s.set('caPrice','無料');s.set('caNote','another');s.submit();
+  assert.equal(s.error(),'');let saved=s.event(event.id).catalogGroups[1].slots[0].copies.at(-1);
+  assert.equal(s.inventory().items.length,before+1);assert.equal(saved.status,'keeping');
+  const id=saved.inventoryId,recordRef={...ref,recordId:saved.id};
+  s.click('edit-record',recordRef);s.set('caProcessing','processed');s.submit();
+  assert.equal(s.error(),'');assert.equal(s.inventory().items.length,before+1);
+  assert.equal(s.I.placement(s.I.itemById(s.inventory(),id)),'system');
+  s.click('edit-record',recordRef);s.set('caStatus','gifted');s.submit();
+  assert.equal(s.error(),'');saved=s.event(event.id).catalogGroups[1].slots[0].copies.at(-1);
+  assert.equal(saved.status,'gifted');assert.equal(saved.inventoryId,id);
+  assert.equal(s.inventory().items.length,before);
+  assert.equal(s.event(event.id).catalogGroups[1].slots[0].copies.length,4);
 });

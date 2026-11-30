@@ -70,6 +70,7 @@
     for(const key of Object.keys(L))L[key]=L[key].map(value=>value.replaceAll('Techo',T.TITLE));
     Object.assign(L,{
       title:[T.TITLE+' 活动',T.TITLE+' イベント',T.TITLE+' events'],
+      period:['活动期间（选填）','開催期間（任意）','Campaign period (optional)'],
       eventName:['活动名称','イベント名','Event name'],
       newEventTitle:['添加活动记录','イベント記録を追加','New event record'],
       deleteEvent:['删除这个活动记录和对应的暂存条目？'+T.TITLE+' 物品会保留。','イベント記録と対応するリスト項目を削除しますか？'+T.TITLE+' のアイテムは残ります。','Delete this event and its saved-list entries? '+T.TITLE+' items will be kept.'],
@@ -89,7 +90,7 @@
   const tag=(value,label)=>({value,label});
   const renderTags=(field,choices,value)=>global.TechoTags.render(field,choices,value);
   const fieldTags=(id,scroll=false)=>'<input type="hidden" id="'+id+'"><div class="techo-tags'+(scroll?' techo-tags-scroll':'')+'" id="'+id+'Tags" role="group"></div>';
-  const imageURL=value=>typeof value==='string'&&(/^https:\/\//i.test(value)||(/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/i.test(value)&&value.length<=500000))?value:'';
+  const imageURL=value=>T.COLLECTION?global.CollectionCatalogModel?.imageURL(value)||'':typeof value==='string'&&(/^https:\/\//i.test(value)||(/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/i.test(value)&&value.length<=500000))?value:'';
   const signature=value=>JSON.stringify(value??null);
   const today=()=>{
     const p=new Intl.DateTimeFormat('en',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
@@ -126,7 +127,7 @@
   let arranging=false,tabPress=null,tabOrder=null,lastNameTap=null,suppressTabClick=false,tabsMarkup='';
   let productPress=null,suppressProductClick=false;
   let eventDraft=null,summaryDraft=null,itemDraft=null,categoryDraft=null,uploadSequence=0,toastTimer=null;
-  const basicSnapshot=record=>record&&({name:record.name,date:record.date,location:record.location,poster:record.poster,ticket:record.ticket||'',categoryId:record.categoryId||null});
+  const basicSnapshot=record=>record&&({name:record.name,date:record.date,location:record.location,poster:record.poster,ticket:record.ticket||'',categoryId:record.categoryId||null,...(T.COLLECTION?{period:record.period||''}:{})});
   const summarySnapshot=record=>record&&({note:record.note,memory:record.memory});
   const journalText=record=>[record.note,record.memory.join('\n')].filter(Boolean).join('\n\n');
   function translate(scope=root){
@@ -164,7 +165,8 @@
           <div class="se-dialog-header"><h2 id="seEventTitle"></h2><button type="button" class="se-close" data-action="close-event" data-close data-se-aria="cancel">×</button></div>
           <label class="se-label" for="seEventName">${mark('eventName')}</label>
           <input id="seEventName" type="text" maxlength="150" required autofocus>
-          <div class="se-fields"><div><label class="se-label" for="seEventDate">${mark('date')}</label><input type="date" id="seEventDate" required></div><div><label class="se-label" for="seEventLocation">${mark('location')}</label><input type="text" id="seEventLocation" maxlength="120"></div></div>
+          <div class="se-fields"><div><label class="se-label" for="seEventDate">${mark('date')}</label><input type="date" id="seEventDate"${T.COLLECTION?'':' required'}></div><div><label class="se-label" for="seEventLocation">${mark('location')}</label><input type="text" id="seEventLocation" maxlength="120"></div></div>
+          ${T.COLLECTION?'<label class="se-label" for="seEventPeriod">'+h('period')+'</label><input id="seEventPeriod" type="text" maxlength="100">':''}
           <label class="se-label" for="seEventTicket">${mark('ticket')}</label><input id="seEventTicket" type="text" maxlength="60">
           <div class="se-label">${mark('poster')}</div>${imageEditor('Event',true)}
           <div id="seEventCategoryField" hidden><div class="se-label">${mark('belongsTo')}</div>${fieldTags('seEventCategory')}</div>
@@ -216,13 +218,15 @@
     return amount?(/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(amount)?amount+'円':amount):'—';
   }
   function eventInfo(event){
-    return `<span class="se-event-info"><span class="se-event-date">${formatDate(event.date)}</span><strong class="se-event-name">${e(event.name)}</strong>${event.location?'<span class="se-event-location">'+e(event.location)+'</span>':''}<span class="se-event-ticket"><span>${h('ticket')}</span><span class="se-ticket-amount">${e(ticketAmount(event.ticket))}</span></span></span>`;
+    const date=T.COLLECTION?(event.period?e(event.period):formatDate(event.date)):formatDate(event.date);
+    return `<span class="se-event-info">${date?'<span class="se-event-date">'+date+'</span>':''}<strong class="se-event-name">${e(event.name)}</strong>${event.location?'<span class="se-event-location">'+e(event.location)+'</span>':''}${!T.COLLECTION||event.ticket?'<span class="se-event-ticket"><span>'+h('ticket')+'</span><span class="se-ticket-amount">'+e(ticketAmount(event.ticket))+'</span></span>':''}</span>`;
   }
   function totalAmount(total){
     return total.unknown&&!total.known?'—':'¥'+total.amount.toLocaleString('ja-JP')+(total.unknown?'+':'');
   }
   function eventSpend(event){
-    const amount=totalAmount(M.eventSpending(event));
+    const spending=M.eventSpending(event);if(T.COLLECTION&&!spending.known)return '';
+    const amount=totalAmount(spending);
     return `<span class="se-event-spend" aria-label="${h('spend')} ${e(amount)}" title="${h('spend')}">${e(amount)}</span>`;
   }
   const rowId=id=>'seEventRow-'+encodeURIComponent(id);
@@ -292,6 +296,7 @@
   function renderExpanded(event){
     return `
       <div class="se-expanded-tools"><button type="button" class="se-btn" data-action="edit-event" data-event="${e(event.id)}">${h('editEventTitle')}</button></div>
+      ${T.COLLECTION&&global.CollectionCatalogPage?global.CollectionCatalogPage.render('event',event.id,event.catalogGroups,inventoryError?null:inventory):''}
       ${foldSection(event,'bought','bought','add-purchase','addBought',()=>acquisitions(event))}
       ${foldSection(event,'missed','missedShort','add-wish','addMissed',()=>'<div class="se-item-list"'+sortAttrs('wish',event.id)+'>'+(event.missed.length?event.missed.map(item=>wishRow(item,event)).join(''):empty('noMissed',true))+'</div>')}
       ${foldSection(event,'journal','journal','edit-summary','edit',()=>renderJournal(event),false)}`;
@@ -329,7 +334,7 @@
       root.querySelectorAll('[data-action]').forEach(node=>{if(mutations.has(node.dataset.action))node.disabled=true;});
       if(syncPending){$('seLogCount').textContent=t('syncing');$('seCartCount').textContent=t('syncing');}
     }
-    rememberView();
+    rememberView();global.CollectionCatalogPage?.restoreScroll();
   }
   function navigate(next,categoryId=activeCategoryId){restoringView=false;view=next;activeCategoryId=categoryId||firstCategory();cartOrigin=null;arranging=false;render();global.scrollTo(0,0);}
   function revealRow(id){
@@ -530,7 +535,8 @@
     if(id&&!record)return toast('stale');
     eventDraft={id,newId:M.makeId('event'),original:signature(basicSnapshot(record)),full:signature(record),categoryId:id?record.categoryId:activeCategoryId,image:record?.poster||'',uploading:false,token:++uploadSequence};
     $('seEventTitle').textContent=t(id?'editEventTitle':'newEventTitle');
-    $('seEventName').value=record?.name||'';$('seEventDate').max=today();$('seEventDate').value=record?.date||today();
+    $('seEventName').value=record?.name||'';$('seEventDate').max=today();$('seEventDate').value=T.COLLECTION&&record?record.date:record?.date||today();
+    if(T.COLLECTION)$('seEventPeriod').value=record?.period||'';
     $('seEventLocation').value=record?.location||'';$('seEventTicket').value=record?.ticket||'';
     $('seEventCategoryField').hidden=!id;eventCategoryOptions(eventDraft.categoryId);
     $('seEventFile').value='';$('seDeleteEvent').hidden=!id;message('Event');photoControls('Event');
@@ -541,6 +547,7 @@
     ev.preventDefault();const draft=eventDraft;if(!draft)return;
     if(draft.uploading)return message('Event','waitUpload');
     const fields={name:$('seEventName').value,date:$('seEventDate').value,location:$('seEventLocation').value,poster:draft.image,ticket:$('seEventTicket').value,categoryId:draft.id?$('seEventCategory').value:draft.categoryId};
+    if(T.COLLECTION)fields.period=$('seEventPeriod').value;
     if(!fields.name.trim())return $('seEventName').focus();
     try{
       commit(current=>{
@@ -614,6 +621,7 @@
     const item=id?(type==='purchase'?M.purchaseById(state,ownerId,id):M.wishById(state,ownerId,id)):null;
     if(id&&!item)return toast('stale');
     const linked=M.linkedInventoryIds(state);
+    if(T.COLLECTION)for(const group of inventory.groups)for(const record of global.CollectionCatalogModel.links(group.catalogGroups))linked.add(record.inventoryId);
     itemDraft={type,eventId:ownerId,id,newId:M.makeId(type),inventoryId:M.makeId('event_item'),original:signature(item),kind:item?.kind||T.DEFAULT_KIND,reason:item?.reason||'other',image:item?.image||'',uploading:false,token:++uploadSequence,available:type==='purchase'&&!id?inventory.items.filter(item=>!linked.has(item.id)).map(item=>({...item})):[]};
     $('seItemTitle').textContent=t(type==='purchase'?(id?'editPurchase':'newPurchase'):(id?'editWish':'newWish'));
     $('seItemName').value=item?.name||'';$('seItemCategory').value=item?.category||'';$('seItemPrice').value=item?.price||'';$('seItemNote').value=item?.note||'';

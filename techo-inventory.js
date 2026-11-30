@@ -85,7 +85,7 @@
   const h = (key, values) => esc(t(key, values));
   const $ = id => document.getElementById(id);
   const mark = key => '<span data-iv-text="' + key + '">' + h(key) + '</span>';
-  const imageURL = value => typeof value==='string'&&(/^https:\/\//i.test(value)||(/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/i.test(value)&&value.length<=500000)) ? value : '';
+  const imageURL = value => M.COLLECTION?global.CollectionCatalogModel?.imageURL(value)||'':typeof value==='string'&&(/^https:\/\//i.test(value)||(/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/i.test(value)&&value.length<=500000)) ? value : '';
   const extraLabels={
     uncategorized:['未分类','未分類','Uncategorized'], back:['← 栏目','← カテゴリ','← Categories'],
     shortNew:['未用','未使用','Unused'],shortLight:['稍用','少し使用','Light'],shortHalf:['一半','半分','Half'],
@@ -117,6 +117,7 @@
     activeHeading:['SORTED','SORTED','SORTED'],
     systemPage:['COLLECTION 分类','COLLECTION カテゴリ','Collection category'],
     dissolved:['已删除栏目','コレクションを削除しました','Collection removed'],
+    deleteCatalogCollection:['删除「{name}」及其图鉴记录？实体库存保留。','「{name}」と図鑑記録を削除しますか？現物は残ります。','Remove “{name}” and its catalog records? Physical items will be kept.'],
     dissolveConfirm:['删除「{name}」？其中的物品记录会保留。','「{name}」を削除しますか？中のアイテムは残ります。','Remove “{name}”? Its item records will be kept.']
   });
   Object.assign(labels,{
@@ -254,10 +255,12 @@
     const items=M.members(state,group.id),primary=items.find(item=>item.id===group.primaryId),others=items.filter(item=>item.id!==group.primaryId),open=expandedSystems.has(group.id),cover=collectionCover(group,primary||coverFor(items)),panel=panelId('system',group.id);
     const note=primary&&primary.name!==group.name?'<span class="se-event-location">'+esc(primary.name)+'</span>':'';
     const hasCompletion=loggableItems(state,group.id).length>0;
+    const hasCatalog=M.COLLECTION&&global.CollectionCatalogPage&&(group.catalogGroups?.length||M.ARCHIVE==='etc'||!items.length);
     const detail='<div class="se-expanded-tools iv-system-tools">'+(hasCompletion?actionButton('log-completion','log','data-id="'+dataValue(group.id)+'"'):'')+actionButton('edit-group','edit','data-place="system" data-id="'+dataValue(group.id)+'"')+'</div>'+
+      (hasCatalog?global.CollectionCatalogPage.render('collection',group.id,group.catalogGroups,state):'')+
       (primary?detailGroup('primaryHeading','',itemRow(primary,false,false)):'')+
-      detailGroup('membersHeading',plus('add-item','data-system-group="'+dataValue(group.id)+'"'),others.length?others.map(item=>itemRow(item)).join(''):emptyView('noMembers'),sortAttrs('members',group.pageId,group.id));
-    return '<article class="se-event-entry iv-system-entry"'+sortKeyAttr(group.id)+'><button type="button" class="se-event-card iv-system-card" data-iv-sort-handle data-action="toggle-system" data-id="'+dataValue(group.id)+'" aria-expanded="'+open+'" aria-controls="'+dataValue(panel)+'"><span class="iv-system-cover">'+media(cover)+'</span><span class="se-event-info"><strong class="se-event-name">'+esc(group.name)+'</strong>'+note+'</span>'+collectionSpend(items)+'</button>'+
+      (!hasCatalog||items.length||!group.catalogGroups?.length?detailGroup('membersHeading',plus('add-item','data-system-group="'+dataValue(group.id)+'"'),others.length?others.map(item=>itemRow(item)).join(''):emptyView('noMembers'),sortAttrs('members',group.pageId,group.id)):'');
+    return '<article class="se-event-entry iv-system-entry"'+sortKeyAttr(group.id)+'><button type="button" class="se-event-card iv-system-card" data-iv-sort-handle data-action="toggle-system" data-id="'+dataValue(group.id)+'" aria-expanded="'+open+'" aria-controls="'+dataValue(panel)+'"><span class="iv-system-cover">'+media(cover)+'</span><span class="se-event-info"><strong class="se-event-name">'+esc(group.name)+'</strong>'+note+'</span>'+(M.COLLECTION&&group.catalogGroups?.length&&!items.length?'':collectionSpend(items))+'</button>'+
       '<div class="se-event-expanded" id="'+dataValue(panel)+'"'+(open?'':' hidden')+'>'+(open?detail:'')+'</div></article>';
   }
   function systemSection(pageId,key,title,items){
@@ -315,6 +318,7 @@
     for(const id of expandedHistory)if(!M.historyById(state,id))expandedHistory.delete(id);
     for(const id of openHistoryPages)if(!M.historyInPage(state,id).length)openHistoryPages.delete(id);
     for(const place of PLACES){if(linkReady&&!unreadable&&!M.pageById(state,place,selectedPages[place]))setPage(place,activePage(place).id);renderPlace(place);}
+    global.CollectionCatalogPage?.restoreScroll();
   }
   function refresh(){
     if(!root)return;
@@ -324,7 +328,7 @@
   }
   function refreshPurchasePrices(){
     const E=global.StationeryEventsModel;
-    try{purchasePrices=E?E.purchasePrices(E.read(global.localStorage)):new Map();}catch(error){purchasePrices=new Map();console.warn('Techo purchase prices could not be read:',error);}
+    try{purchasePrices=E?E.purchasePrices(E.read(global.localStorage)):new Map();if(M.COLLECTION)for(const group of state.groups)for(const record of global.CollectionCatalogModel.links(group.catalogGroups))if(!purchasePrices.has(record.inventoryId))purchasePrices.set(record.inventoryId,record.price);}catch(error){purchasePrices=new Map();console.warn('Techo purchase prices could not be read:',error);}
   }
   function back(){
     if(sortPress?.held){finishSortPress(sortPress.kind,sortPress.id,true);return true;}
@@ -486,7 +490,8 @@
     }catch(error){showError(error,'ivGroupMessage');}
   }
   function deleteGroup(){
-    const draft=groupDraft;if(!draft)return;const stock=draft.place==='stock',group=groupRecord(state,draft.place,draft.id);if(!group||!global.confirm(t(stock?'deleteCollectionConfirm':'dissolveConfirm',{name:group.name})))return;
+    const draft=groupDraft;if(!draft)return;const stock=draft.place==='stock',group=groupRecord(state,draft.place,draft.id);if(!group)return;
+    const warning=M.COLLECTION&&group.catalogGroups?.length?t('deleteCatalogCollection',{name:group.name}):t(stock?'deleteCollectionConfirm':'dissolveConfirm',{name:group.name});if(!global.confirm(warning))return;
     try{commit(current=>{if(groupSignature(current,draft.place,draft.id)!==draft.original)throw new Error('stale');return (stock?M.removeStockGroup:M.removeGroup)(current,draft.id);});closeGroup();(stock?expandedStock:expandedSystems).delete(group.id);render();toast(stock?'deleted':'dissolved');}catch(error){showError(error,'ivGroupMessage');}
   }
   const historySignature=(data,id)=>signature([M.groupById(data,id),M.members(data,id)]);

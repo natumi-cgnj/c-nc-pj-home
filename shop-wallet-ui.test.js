@@ -154,7 +154,7 @@ test('cloud sync keeps running everywhere while its status badge stays on Home',
       assert.match(html,/location\.replace\('techo\.html'/);
       return; // The former stationery event entrance opens the merged Techo.
     }
-    const version = ['index.html','backup.html','techo.html','bjd.html','bjd-legacy.html','fandom.html','etc.html'].includes(page) ? '20261130-collections1' : ['reading.html','cinema.html'].includes(page) ? '20261130-media-archive1' : '20261125-language1';
+    const version = ['index.html','backup.html','techo.html','bjd.html','bjd-legacy.html','fandom.html','etc.html'].includes(page) ? '20261130-photo-lanes1' : ['reading.html','cinema.html'].includes(page) ? '20261130-media-archive1' : '20261125-language1';
     assert.ok(html.includes('cloud-sync.js?v='+version), page);
   });
   assert.match(cloudSync, /function showsCloudBadge\(\)[\s\S]*?=== 'index\.html'/);

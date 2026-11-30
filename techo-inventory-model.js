@@ -1,9 +1,9 @@
 /* Shared physical inventory model. Each archive has independent records and reference history. */
 (function (root, factory) {
-  const api = factory(['doll','fandom','etc'].includes(root.PhysicalArchiveModule) ? root.PhysicalArchiveModule : 'techo');
+  const api = factory(['doll','fandom','etc'].includes(root.PhysicalArchiveModule) ? root.PhysicalArchiveModule : 'techo',typeof module==='object'&&module.exports?require('./collection-catalog-model.js'):root.CollectionCatalogModel);
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.TechoInventoryModel = api;
-})(globalThis, function (ARCHIVE) {
+})(globalThis, function (ARCHIVE,Catalog) {
   'use strict';
   const KEY = ARCHIVE + '_inventory_v1';
   const TITLE = ({techo:'Techo',doll:'Doll',fandom:'Fandom',etc:'Etc.'})[ARCHIVE];
@@ -76,6 +76,7 @@
   function normalizeGroup(input, id) {
     const group = {id, name: text(input.name), primaryId: text(input.primaryId) || null,pageId:text(input.pageId)||null,image:text(input.image)};
     if (!group.id || !group.name) throw new Error('invalid-group');
+    if(COLLECTION)group.catalogGroups=Catalog.normalizeGroups(input.catalogGroups);
     return group;
   }
   function normalizePage(input){
@@ -136,6 +137,7 @@
       groups: value.groups.map(group => normalizeGroup(group, text(group.id))),
       history: (value.history||[]).map(normalizeHistory)
     };
+    if(COLLECTION&&value.activityImported===true)result.activityImported=true;
     for (const records of [result.items,result.groups,result.stockPages,result.systemPages,result.stockGroups,result.history]) {
       if (new Set(records.map(record => record.id)).size !== records.length) throw new Error('duplicate-id');
     }
@@ -255,7 +257,7 @@
     if (id && !groupById(next, id)) throw new Error('missing-group');
     if (!id && groupById(next, newId)) throw new Error('duplicate-id');
     const old=groupById(next,id);
-    const group = normalizeGroup({...fields,pageId:fields.pageId||old?.pageId||firstPage(next,'system'),image:fields.image===undefined?old?.image:fields.image}, id || newId);
+    const group = normalizeGroup({...fields,pageId:fields.pageId||old?.pageId||firstPage(next,'system'),image:fields.image===undefined?old?.image:fields.image,catalogGroups:fields.catalogGroups===undefined?old?.catalogGroups:fields.catalogGroups}, id || newId);
     requirePage(next,'system',group.pageId);
     // One physical object, one current group. The primary is also a member.
     const desired = new Set([...(fields.memberIds || []), ...(group.primaryId ? [group.primaryId] : [])]);

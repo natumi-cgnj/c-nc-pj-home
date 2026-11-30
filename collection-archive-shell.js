@@ -30,4 +30,21 @@ function switchTechoTab(key){showView(collectionViews[collectionTabFrom(key)],{p
   const params=new URLSearchParams(window.location.search);
   switchTechoTab(params.has('inventoryItem')?'stock':collectionTabFrom(params.get('tab')));
   window.TechoInventoryPage?.mount();
+  if(window.CollectionArchiveMigration&&window.CollectionCatalogPage){
+    window.CollectionCatalogPage.mount();
+    const migrate=()=>{
+      try{
+        window.CollectionArchiveMigration.ensure(window.localStorage,window.TechoInventoryModel,window.StationeryEventsModel);
+        window.CollectionCatalogPage.setReady(true);
+        window.StationeryEventsPage?.refresh();window.TechoInventoryPage?.refresh();
+      }catch(error){
+        console.warn('Activity migration failed:',error);
+        toast(window.AppLanguage?.uiLanguage==='en'?'Migration not saved. The Legacy archive is intact.':'旧图鉴迁移未保存，Legacy 数据仍保留。',3500);
+      }
+    };
+    if(typeof window.CloudSync?.whenReady==='function')Promise.resolve().then(()=>window.CloudSync.whenReady()).then(migrate,()=>{
+      toast(window.AppLanguage?.uiLanguage==='en'?'Cloud sync unavailable. Legacy archive is intact.':'云同步暂不可用，Legacy 数据仍保留。',3500);
+    });
+    else migrate();
+  }
 })();
