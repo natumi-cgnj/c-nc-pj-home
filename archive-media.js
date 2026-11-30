@@ -1,0 +1,300 @@
+// Shared Book/Cinema home: three read-only projections of the existing title
+// lists, plus an independent event log. No title is copied or migrated.
+(function(root,factory){
+  'use strict';
+  const api=factory();
+  if(typeof module==='object'&&module.exports)module.exports=api;
+  if(root)root.ArchiveMedia=api;
+})(typeof window==='object'?window:null,function(){
+  'use strict';
+  const esc=value=>String(value??'').replace(/[&<>"']/g,s=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+  const clean=value=>String(value??'').trim();
+  const arr=value=>Array.isArray(value)?value:[];
+  const copy=value=>JSON.parse(JSON.stringify(value));
+  const id=()=>globalThis.crypto?.randomUUID?.()||'m_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2);
+  const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');};
+  const unique=values=>[...new Set(values.map(clean).filter(Boolean))];
+  const SHELF='shelf:',ALL='all',FOLLOW='follow',DEFAULT='default';
+  const defaults=()=>({version:1,eventCategories:[{id:DEFAULT,label:'LOG'}],shelves:[],headings:{},events:[]});
+  function metadata(raw){
+    const input=raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{};
+    const categories=arr(input.eventCategories).filter(c=>c&&clean(c.id)&&clean(c.label));
+    const eventCategories=categories.length?categories:defaults().eventCategories;
+    return {...input,version:1,eventCategories,shelves:unique(arr(input.shelves)),
+      headings:input.headings&&typeof input.headings==='object'&&!Array.isArray(input.headings)?input.headings:{},events:arr(input.events)};
+  }
+  function read(storage,key){try{return metadata(JSON.parse(storage.getItem(key)));}catch{return defaults();}}
+  function ordered(projects){return arr(projects).slice().filter(p=>p&&typeof p==='object').sort((a,b)=>(Number(a.order)||0)-(Number(b.order)||0));}
+  function shelves(projects,extra=[]){return unique([...arr(extra),...ordered(projects).map(p=>p.shelf)]);}
+  function sectionAt(project,index){
+    let offset=0;
+    for(const [i,section] of arr(project.sections).entries()){
+      const n=Math.max(0,parseInt(section?.count,10)||0);
+      if(index>=offset&&index<offset+n)return {index:i,name:clean(section.name)};
+      offset+=n;
+    }
+    return {index:-1,name:''};
+  }
+  function groups(projects,tab,category=ALL){
+    const shelf=category.startsWith(SHELF)?category.slice(SHELF.length):null;
+    return ordered(projects).filter(p=>shelf===null||clean(p.shelf)===shelf).map(project=>{
+      const items=arr(project.items);
+      const rows=items.flatMap((item,index)=>item&&((tab==='log')===!!item.collected)?[{item,index,section:sectionAt(project,index)}]:[]);
+      return {project,rows,total:items.length,done:items.filter(item=>item?.collected).length};
+    }).filter(group=>group.rows.length||(tab==='queue'&&group.total===0));
+  }
+  function eventRows(meta,category){
+    const first=meta.eventCategories[0]?.id||DEFAULT;
+    const ids=new Set(meta.eventCategories.map(c=>c.id));
+    return arr(meta.events).filter(event=>event&&((ids.has(event.categoryId)?event.categoryId:first)===category))
+      .slice().sort((a,b)=>clean(b.date).localeCompare(clean(a.date))||clean(b.createdAt).localeCompare(clean(a.createdAt)));
+  }
+  function tabFrom(value,kind){
+    if(['event','events'].includes(value))return 'event';
+    if(['queue','stock','watch','watchlist'].includes(value))return 'queue';
+    return 'log';
+  }
+  function imageMarkup(value,placeholder,kind=''){
+    const src=clean(value),safe=/^(?:https?:\/\/|cloud:\/\/|data:image\/(?:png|jpe?g|webp|gif);|(?:\.?\.?\/)?[\w.-]+\/)/i.test(src);
+    return '<span class="ma-media '+kind+'">'+(safe?'<img src="'+esc(src)+'" alt="" loading="lazy">':'<span>'+esc(placeholder)+'</span>')+'</span>';
+  }
+  function mount(options){
+    const {kind,storage,root,nav}=options;
+    const cinema=kind==='cinema',key=kind+'_archive_v1';
+    const doc=root.ownerDocument,win=doc.defaultView;
+    const params=new URLSearchParams(win.location.search);
+    let tab=tabFrom(params.get('tab'),kind),category=params.get('category')||(tab==='event'?DEFAULT:ALL);
+    let expanded=new Set(),memory=new Set(),meta=read(storage,key);
+    const filterKey=()=>tab+':'+category;
+    const labels={event:'EVENT',queue:cinema?'WATCH LIST':'STOCK',log:'LOG'};
+    const titles={event:'Attended Events',queue:cinema?'Watch List':'Stock',log:cinema?'Viewing Log':'Reading Log'};
+    const dialog=doc.createElement('dialog');dialog.id='mediaArchiveDialog';dialog.className='ma-dialog';dialog.setAttribute?.('data-app-back-layer','');doc.body.append(dialog);
+    let working=false;
+    const getProjects=()=>arr(options.getProjects());
+    const fresh=()=>read(storage,key);
+    const saveMeta=value=>{storage.setItem(key,JSON.stringify(value));meta=value;};
+    function categories(){
+      if(tab==='event')return meta.eventCategories.map(c=>({id:c.id,label:c.label,editable:true}));
+      return [...(cinema&&tab==='queue'?[{id:FOLLOW,label:'FOLLOW'}]:[]),{id:ALL,label:'ALL'},
+        ...shelves(getProjects(),meta.shelves).map(name=>({id:SHELF+name,label:name,editable:true}))];
+    }
+    function ensureCategory(){
+      const valid=categories();
+      if(!valid.some(c=>c.id===category))category=tab==='event'?valid[0].id:ALL;
+    }
+    function remember(){
+      const url=new URL(win.location.href);
+      url.searchParams.set('tab',tab==='queue'?(cinema?'watch':'stock'):tab);
+      if(category===ALL||(tab==='event'&&category===meta.eventCategories[0]?.id))url.searchParams.delete('category');
+      else url.searchParams.set('category',category);
+      win.history.replaceState(win.history.state,'',url.href);
+    }
+    function navigate(next,selected){
+      if(!Object.hasOwn(labels,next))return;
+      clearTimeout(categoryDblclickTimer);
+      options.exitArrange?.();
+      if(tab!==next){tab=next;category=selected||(next==='event'?(meta.eventCategories[0]?.id||DEFAULT):ALL);}
+      else if(selected)category=selected;
+      render();remember();win.scrollTo(0,0);
+    }
+    function toolbar(title,count,action,label){
+      return '<div class="ma-toolbar"><div class="ma-heading"><h2 tabindex="0" title="Double-click to edit" data-ma-heading>'+esc(title)+'</h2><span class="ma-count">'+esc(count)+'</span></div>'+
+        (action?'<button type="button" class="ma-action" data-ma-action="'+action+'">'+esc(label)+'</button>':'')+'</div>';
+    }
+    function empty(text){return '<div class="ma-empty">'+esc(text)+'</div>';}
+    function eventCard(event){
+      const eid=esc(event.id),open=expanded.has('event:'+event.id),memo=memory.has(event.id);
+      return '<article class="ma-entry"><button type="button" class="ma-row ma-event" data-ma-action="toggle-event" data-id="'+eid+'" aria-expanded="'+open+'">'+
+        imageMarkup(event.poster,'POSTER','ma-event-cover')+'<span class="ma-copy"><small>'+esc(clean(event.date).replace(/-/g,'.'))+'</small><strong>'+esc(event.name)+'</strong>'+
+        (event.place?'<span>'+esc(event.place)+'</span>':'')+(event.ticket?'<small>チケット　'+esc(event.ticket)+'</small>':'')+'</span></button>'+
+        (open?'<div class="ma-expanded"><div class="ma-tools"><button class="ma-action" type="button" data-ma-action="edit-event" data-id="'+eid+'">Edit Event</button></div>'+
+          '<div class="ma-fold"><button class="ma-fold-title" type="button" data-ma-action="toggle-memory" data-id="'+eid+'" aria-expanded="'+memo+'">RECORD &amp; MEMORY</button>'+
+          (memo?'<div class="ma-memory"><div class="ma-notes">'+esc(event.notes||'—')+'</div><button class="ma-action" type="button" data-ma-action="edit-memory" data-id="'+eid+'">Edit</button></div>':'')+'</div></div>':'')+'</article>';
+    }
+    function titleRow(project,row){
+      const item=row.item,title=options.getTitle?.(project,item,row.index)||item.name||'—';
+      const info=cinema?[item.releaseDate,item.studio,item.duration]:[item.author,item.publisher,item.format];
+      const detail=(tab==='log'?[item.collectedDate,...info]:info).map(clean).filter(Boolean).join(' · ');
+      const rating=tab==='log'&&item.rating?'<span class="ma-rating" data-rating="'+esc(item.rating)+'">'+esc(item.rating)+'</span>':'';
+      return '<button class="ma-title-row" type="button" data-ma-action="open-title" data-id="'+esc(project.id)+'" data-index="'+row.index+'">'+
+        imageMarkup(item.img||item.checkinImg,'','ma-title-cover')+'<span class="ma-title-copy"><strong>'+esc(title)+'</strong>'+
+        (detail?'<small>'+esc(detail)+'</small>':'')+(item.note?'<small class="ma-item-note">'+esc(item.note)+'</small>':'')+'</span>'+rating+'</button>';
+    }
+    function collectionCard(group){
+      const {project,rows,total,done}=group,pid=esc(project.id),open=expanded.has(tab+':'+project.id),count=tab==='log'?done:total-done;
+      let contents='',previous=-2;
+      if(open){
+        for(const row of rows){
+          if(row.section.index!==previous){previous=row.section.index;if(row.section.name)contents+='<div class="ma-section-label">'+esc(row.section.name)+'</div>';}
+          contents+=titleRow(project,row);
+        }
+      }
+      return '<article class="ma-entry ma-collection"><div class="project-row ma-row ma-collection-row" role="button" tabindex="0" data-ma-action="toggle-project" data-id="'+pid+'" aria-expanded="'+open+'">'+
+        imageMarkup(project.icon,clean(project.name).slice(0,1),'ma-collection-cover')+'<span class="ma-copy"><strong>'+esc(project.name||'—')+'</strong>'+
+        (project.shelf?'<span>'+esc(project.shelf)+'</span>':'')+(project.note?'<small class="ma-item-note">'+esc(project.note)+'</small>':'')+'</span><span class="ma-total">'+esc(count)+'</span>'+
+        '<button class="project-delete-x" type="button" data-ma-action="delete-project" data-id="'+pid+'" aria-label="Delete">×</button></div>'+
+        (open?'<div class="ma-expanded ma-collection-expanded"><div class="ma-tools">'+
+          '<button type="button" class="ma-action" data-ma-action="manage-project" data-id="'+pid+'">Edit</button>'+
+          (tab==='queue'?'<button type="button" class="ma-action ma-plus" aria-label="Add title" data-ma-action="add-title" data-id="'+pid+'">+</button>':'')+
+          '</div><div class="ma-child-list">'+(contents||empty('—'))+'</div></div>':'')+'</article>';
+    }
+    function render(){
+      meta=fresh();ensureCategory();
+      nav.innerHTML=Object.entries(labels).map(([value,label])=>'<button type="button" data-ma-tab="'+value+'" '+(tab===value?'class="active" aria-current="page"':'aria-current="false"')+'>'+label+'</button>').join('');
+      const cats=categories();
+      const tabs=cats.map(c=>'<button type="button" class="'+(category===c.id?'active ':'')+'ma-category" data-ma-action="category" data-id="'+esc(c.id)+'" '+(c.editable?'data-ma-editable="true" title="Double-click to edit"':'')+' aria-pressed="'+(category===c.id)+'">'+esc(c.label)+'</button>').join('');
+      let title=meta.headings[filterKey()]||(category.startsWith(SHELF)?category.slice(SHELF.length):tab==='event'&&category!==(meta.eventCategories[0]?.id)?cats.find(c=>c.id===category)?.label:titles[tab]);
+      let inner;
+      if(tab==='event'){
+        const rows=eventRows(meta,category);
+        inner=toolbar(title,rows.length+' 场','new-event','+ Event')+'<div class="ma-list">'+(rows.map(eventCard).join('')||empty('暂无活动'))+'</div>';
+      }else if(cinema&&tab==='queue'&&category===FOLLOW){
+        inner=toolbar(meta.headings[filterKey()]||'Follow','',null,'')+'<div class="ma-list ma-follow" id="archiveFollowList"></div>';
+      }else{
+        const rows=groups(getProjects(),tab,category),count=rows.reduce((n,g)=>n+g.rows.length,0);
+        inner=toolbar(title,count+' '+(cinema?'部':'本'),'new-project','+ List')+'<div class="ma-list">'+
+          (rows.map(collectionCard).join('')||empty(tab==='log'?'暂无记录':cinema?'暂无待看':'暂无待读'))+'</div>';
+      }
+      root.innerHTML='<div class="ma-subnav"><div class="ma-categories" role="group">'+tabs+'</div><button type="button" class="ma-action" data-ma-action="new-category">+ Category</button></div><div class="ma-shell">'+inner+'</div>';
+      if(tab==='queue'&&category===FOLLOW)options.renderFollow?.();
+    }
+    function form(title,body,onSave,onDelete){
+      if(working)return;
+      dialog.innerHTML='<form class="ma-form"><div class="ma-form-head"><h2>'+esc(title)+'</h2><button type="button" class="ma-close" data-close aria-label="Close">×</button></div>'+
+        body+'<p class="ma-error" role="status"></p><div class="ma-form-actions">'+(onDelete?'<button type="button" class="ma-delete">Delete</button>':'')+
+        '<button type="button" class="ma-cancel" data-close>Cancel</button><button type="submit" class="ma-save">Save</button></div></form>';
+      const f=dialog.querySelector('form'),error=dialog.querySelector('.ma-error');
+      const close=()=>{if(!working)dialog.close();};
+      dialog.querySelector('.ma-close').onclick=close;dialog.querySelector('.ma-cancel').onclick=close;
+      f.onsubmit=async event=>{event.preventDefault();if(working)return;working=true;f.querySelector('.ma-save').disabled=true;error.textContent='';
+        try{await onSave(f);dialog.close();render();remember();}catch(e){error.textContent=e?.message||'保存失败，请重试';}
+        finally{working=false;const button=f.querySelector('.ma-save');if(button)button.disabled=false;}};
+      if(onDelete)dialog.querySelector('.ma-delete').onclick=()=>{
+        if(working)return;
+        const button=f.querySelector('.ma-delete');
+        if(button.dataset.armed!=='true'){button.dataset.armed='true';button.textContent='Confirm';error.textContent='再次点击确认删除。';return;}
+        try{onDelete();dialog.close();render();remember();}catch(e){error.textContent=e?.message||'保存失败，请重试';}
+      };
+      if(!dialog.open)dialog.showModal();win.requestAnimationFrame(()=>f.querySelector('input:not([type=hidden]):not([type=file]),textarea')?.focus());
+    }
+    const input=(name,label,value='',type='text',extra='')=>'<label>'+esc(label)+'<input name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+extra+'></label>';
+    function editCategory(categoryId){
+      const eventPage=tab==='event',current=categories().find(c=>c.id===categoryId&&c.editable);
+      const old=current?.label||'';
+      form(current?'Edit Category':'New Category',input('name','Name',old,'text','maxlength="60" required'),f=>{
+        const name=clean(f.elements.name.value);if(!name)throw Error('请输入名称');
+        const next=fresh();
+        if(eventPage){
+          if(next.eventCategories.some(c=>c.label===name&&c.id!==categoryId))throw Error('分类名称已存在');
+          if(current){const c=next.eventCategories.find(c=>c.id===categoryId);if(!c)throw Error('分类已更新');c.label=name;category=c.id;}
+          else{category=id();next.eventCategories.push({id:category,label:name});}
+        }else{
+          const existing=shelves(getProjects(),next.shelves);
+          if(existing.includes(name)&&name!==old)throw Error('分类名称已存在');
+          if(current&&old!==name){getProjects().forEach(p=>{if(clean(p.shelf)===old)p.shelf=name;});options.saveProjects?.();next.shelves=next.shelves.filter(s=>s!==old);
+            for(const part of ['queue','log']){const oldKey=part+':'+SHELF+old;if(Object.hasOwn(next.headings,oldKey)){next.headings[part+':'+SHELF+name]=next.headings[oldKey];delete next.headings[oldKey];}}}
+          next.shelves=unique([...next.shelves,name]);category=SHELF+name;
+        }
+        saveMeta(next);
+      },current&&(eventPage?meta.eventCategories.length>1:true)?()=>{
+        const next=fresh();
+        if(eventPage){
+          next.eventCategories=next.eventCategories.filter(c=>c.id!==categoryId);
+          const first=next.eventCategories[0]?.id||DEFAULT;
+          next.events.forEach(e=>{if(e.categoryId===categoryId)e.categoryId=first;});
+          delete next.headings['event:'+categoryId];category=first;
+        }else{
+          // A deleted category never deletes its lists or titles.
+          getProjects().forEach(p=>{if(clean(p.shelf)===old)p.shelf='';});options.saveProjects?.();
+          next.shelves=next.shelves.filter(s=>s!==old);delete next.headings['queue:'+SHELF+old];delete next.headings['log:'+SHELF+old];category=ALL;
+        }
+        saveMeta(next);
+      }:null);
+    }
+    function editHeading(){
+      const keyForHeading=filterKey(),value=root.querySelector('[data-ma-heading]')?.textContent||'';
+      form('Edit Title',input('name','Name',value,'text','maxlength="100" required'),f=>{const name=clean(f.elements.name.value);if(!name)throw Error('请输入名称');const next=fresh();next.headings[keyForHeading]=name;saveMeta(next);});
+    }
+    function editEvent(eventId){
+      const current=meta.events.find(e=>e.id===eventId),stable=eventId||id();
+      let poster=current?.poster||'',imagePending=false,draftGeneration=0;
+      const categoryId=current?.categoryId||category;
+      const tags=meta.eventCategories.map(c=>'<button class="ma-tag '+(c.id===categoryId?'active':'')+'" type="button" data-value="'+esc(c.id)+'" aria-pressed="'+(c.id===categoryId)+'">'+esc(c.label)+'</button>').join('');
+      form(current?'Edit Event':'New Event',input('name','活动名称',current?.name||'','text','required maxlength="200"')+
+        '<div class="ma-form-grid">'+input('date','参加日期',current?.date||today(),'date','required')+input('place','地点',current?.place||'')+'</div>'+
+        input('ticket','チケット',current?.ticket||'')+'<label>海报</label><div class="ma-image-field"><img class="ma-preview" alt="" '+(poster?'src="'+esc(poster)+'"':'hidden')+'><button type="button" class="ma-action ma-image-choose">Select image</button><button class="ma-action ma-image-clear" type="button" '+(poster?'':'hidden')+'>Clear</button><input type="file" accept="image/*" class="ma-image-input" hidden></div>'+
+        '<label>归属分类</label><input type="hidden" name="eventCategory" value="'+esc(categoryId)+'"><div class="ma-tags">'+tags+'</div>',async f=>{
+        if(imagePending)throw Error('图片仍在读取，请稍等');
+        const name=clean(f.elements.name.value);if(!name)throw Error('请输入活动名称');
+        let uploaded=poster;
+        if(poster.startsWith('data:')&&options.uploadImage)uploaded=await options.uploadImage(poster,stable);
+        const next=fresh(),index=next.events.findIndex(e=>e.id===stable);
+        if(current&&index<0)throw Error('该记录已更新，请重新打开');
+        const selected=f.elements.eventCategory.value,categoryId=next.eventCategories.some(c=>c.id===selected)?selected:next.eventCategories[0].id;
+        const record={...(index>=0?next.events[index]:{id:stable,createdAt:new Date().toISOString(),notes:''}),name,date:f.elements.date.value,place:clean(f.elements.place.value),
+          ticket:clean(f.elements.ticket.value),poster:uploaded,categoryId};
+        if(index>=0)next.events[index]=record;else next.events.push(record);
+        saveMeta(next);category=categoryId;expanded.add('event:'+stable);
+      },current?()=>{const next=fresh();next.events=next.events.filter(e=>e.id!==stable);saveMeta(next);expanded.delete('event:'+stable);memory.delete(stable);}:null);
+      const f=dialog.querySelector('form');
+      if(!f)return;
+      const file=f.querySelector('.ma-image-input'),pic=f.querySelector('.ma-preview'),clear=f.querySelector('.ma-image-clear');
+      const refresh=()=>{pic.hidden=!poster;clear.hidden=!poster;if(poster)pic.src=poster;else pic.removeAttribute('src');};
+      f.querySelector('.ma-image-choose').onclick=()=>file.click();
+      clear.onclick=()=>{draftGeneration++;imagePending=false;poster='';file.value='';refresh();};
+      file.onchange=async()=>{if(!file.files?.[0])return;const generation=++draftGeneration;imagePending=true;
+        try{const data=await options.readImage(file.files[0]);if(generation===draftGeneration){poster=data;refresh();}}
+        catch{f.querySelector('.ma-error').textContent='图片读取失败';}finally{if(generation===draftGeneration)imagePending=false;}};
+      f.querySelectorAll('.ma-tag').forEach(button=>{button.onclick=()=>{f.elements.eventCategory.value=button.dataset.value;f.querySelectorAll('.ma-tag').forEach(tag=>{tag.classList.toggle('active',tag===button);tag.setAttribute('aria-pressed',String(tag===button));});};});
+    }
+    function editMemory(eventId){
+      const current=meta.events.find(e=>e.id===eventId);if(!current)return;
+      form('RECORD & MEMORY','<textarea name="notes" rows="7">'+esc(current.notes||'')+'</textarea>',f=>{
+        const next=fresh(),event=next.events.find(e=>e.id===eventId);if(!event)throw Error('该记录已更新，请重新打开');
+        event.notes=clean(f.elements.notes.value);saveMeta(next);memory.add(eventId);
+      });
+    }
+    function toggle(set,key){if(set.has(key))set.delete(key);else set.add(key);render();}
+    function doAction(action,value,index,event){
+      if(action==='category'){category=value;render();remember();win.scrollTo(0,0);}
+      else if(action==='new-category')editCategory();
+      else if(action==='new-event')editEvent();
+      else if(action==='edit-event')editEvent(value);
+      else if(action==='toggle-event')toggle(expanded,'event:'+value);
+      else if(action==='toggle-memory')toggle(memory,value);
+      else if(action==='edit-memory')editMemory(value);
+      else if(action==='new-project')options.addProject?.(category.startsWith(SHELF)?category.slice(SHELF.length):'');
+      else if(action==='toggle-project'){if(options.canToggleProject?.()!==false)toggle(expanded,tab+':'+value);}
+      else if(action==='manage-project')options.manageProject?.(value);
+      else if(action==='add-title')options.addTitle?.(value);
+      else if(action==='open-title')options.openTitle?.(value,Number(index));
+      else if(action==='delete-project')options.deleteProject?.(event,value);
+    }
+    let categoryDblclickTimer=null;
+    root.addEventListener('click',event=>{
+      const element=event.target.closest('[data-ma-action]');if(!element||!root.contains(element))return;
+      const {maAction:action,id:value,index}=element.dataset;
+      if(action==='category'&&element.dataset.maEditable){
+        if(value===category)return;
+        if(event.detail>1){clearTimeout(categoryDblclickTimer);return;}
+        clearTimeout(categoryDblclickTimer);categoryDblclickTimer=setTimeout(()=>doAction(action,value,index,event),350);return;
+      }
+      doAction(action,value,index,event);
+    });
+    root.addEventListener('dblclick',event=>{
+      const button=event.target.closest('[data-ma-editable]');if(button){clearTimeout(categoryDblclickTimer);editCategory(button.dataset.id);}
+      else if(event.target.closest('[data-ma-heading]'))editHeading();
+    });
+    root.addEventListener('keydown',event=>{
+      if((event.key==='Enter'||event.key===' ')&&event.target.matches('[role=button]')){event.preventDefault();event.target.click();}
+    });
+    nav.addEventListener('click',event=>{const button=event.target.closest('[data-ma-tab]');if(button)navigate(button.dataset.maTab);});
+    dialog.addEventListener('cancel',e=>{if(working)e.preventDefault();});
+    root.closest('#viewHome')?.classList.add('ma-enabled');
+    render();
+    return {render,navigate,isFollowing:()=>tab==='queue'&&category===FOLLOW,
+      afterNewProject:shelf=>{navigate('queue',clean(shelf)?SHELF+clean(shelf):ALL);},
+      exportMetadata:()=>fresh()};
+  }
+  return {mount,defaults,metadata,groups,shelves,eventRows,sectionAt,tabFrom};
+});

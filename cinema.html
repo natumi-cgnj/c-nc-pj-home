@@ -223,6 +223,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
   .add-item-btn{max-width:600px;margin-left:auto;margin-right:auto;display:block}
 }
 </style>
+<link rel="stylesheet" href="archive-media.css?v=20261130-three-pages1">
 </head>
 <body>
 
@@ -237,6 +238,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
     <strong data-ui="追更">追更</strong><span class="follow-home-summary" id="cinemaFollowSummary"></span><span class="follow-home-arrow" aria-hidden="true">›</span>
   </button>
   <div class="project-list" id="projectList"></div>
+  <nav class="ma-bottom tab-bar" id="mediaArchiveNav" aria-label="Cinema sections"></nav>
 </div>
 
 <!-- FOLLOW VIEW -->
@@ -307,7 +309,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
     <h2 id="itemModalTitle">New Title</h2>
     <div id="itemSectionField" style="display:none">
       <label>Section</label>
-      <select id="inputItemSection"></select>
+      <select id="inputItemSection" hidden></select>
+      <div class="ma-tags" id="inputItemSectionTags" role="group" aria-label="Section"></div>
     </div>
     <label>Title</label>
     <input type="text" id="inputItemName">
@@ -339,13 +342,14 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
     <label for="followTitle" data-ui="下一季标题">下一季标题</label>
     <input type="text" id="followTitle" maxlength="160">
     <label for="followPrecision" data-ui="预计播出时间">预计播出时间</label>
-    <select id="followPrecision" onchange="changeFollowPrecision()">
+    <select id="followPrecision" onchange="changeFollowPrecision()" hidden>
       <option value="day" data-ui="具体日期">具体日期</option>
       <option value="month" data-ui="预计月份">预计月份</option>
       <option value="year" data-ui="预计年份">预计年份</option>
       <option value="window" data-ui="其他档期">其他档期</option>
       <option value="unknown" data-ui="日期未公布">日期未公布</option>
     </select>
+    <div class="ma-tags" id="followPrecisionTags" role="group" aria-label="Release date precision"></div>
     <div id="followDateWrap" style="margin-top:8px">
       <input type="text" id="followDate" aria-label="预计播出时间" data-ui-aria-label="预计播出时间">
     </div>
@@ -463,15 +467,17 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
   </div>
 </div>
 
-<script src="cloud-sync.js?v=20261125-language1"></script>
+<script src="cloud-sync.js?v=20261130-media-archive1"></script>
 <script src="app-back.js?v=20261010-home-return2"></script>
 <script src="cinema-follow.js?v=20261126-cinema-follow1"></script>
+<script src="archive-media.js?v=20261130-three-pages1"></script>
 <script>
 if(window.__LIMINAL_REDIRECTING) throw new Error('Redirecting to cloud login');
 
 /* ═══ DATA ═══ */
 const SK='cinema_db';
 let projects=[];
+let mediaArchive=null,archiveItemOrigin=false;
 try{projects=JSON.parse(localStorage.getItem(SK))||[];}catch(e){projects=[];}
 
 let curProjectId=null,curItemIdx=null,editProjectId=null,editItemIdx=null,editSectionIdx=null,checkinEditMode=false;
@@ -543,10 +549,12 @@ function renderNextSeasonCard(p,index){
     followAction(next<0?'加入待看':watched?'打开下一季':'打开待看','continueCurrentFollow()',true)+'</div></div>';
 }
 function renderFollowView(){
-  const model=window.CinemaFollow,container=document.getElementById('cinemaFollowList');if(!model||!container)return;
+  const embedded=mediaArchive?.isFollowing()&&document.getElementById('viewHome').classList.contains('active');
+  const model=window.CinemaFollow,container=document.getElementById(embedded?'archiveFollowList':'cinemaFollowList');if(!model||!container)return;
   followRows=model.list(projects);
   document.getElementById('cinemaFollowCount').textContent=followUi('追更 '+followRows.length+' 项');
-  if(!followRows.length){container.innerHTML='<p class="follow-empty">'+esc(followUi('暂无追更记录'))+'<br>'+esc(followUi('打开已打卡的剧集详情，选择追踪下一季。'))+'</p>';return;}
+  if(embedded){const count=document.querySelector('#projectList .ma-count');if(count)count.textContent=followRows.length+' 项';}
+  if(!followRows.length){container.innerHTML='<p class="follow-empty">'+esc(followUi('暂无追更记录'))+(embedded?'':'<br>'+esc(followUi('打开已打卡的剧集详情，选择追踪下一季。')))+'</p>';return;}
   let html='',previous='';
   followRows.forEach((row,index)=>{
     if(row.status!==previous){previous=row.status;html+='<div class="follow-group">'+esc(followUi(followStatusLabel(row.status)))+'</div>';}
@@ -569,7 +577,7 @@ function latestCinemaForFollow(){
 function openFollowView(){
   if(!window.CinemaFollow)return;
   try{projects=latestCinemaForFollow();}catch(e){showToast(followUi('追更记录暂时无法读取'));return;}
-  setProjectArrangeMode(false);renderFollowView();switchView('viewFollow');window.scrollTo(0,0);
+  setProjectArrangeMode(false);if(mediaArchive){switchView('viewHome');mediaArchive.navigate('queue','follow');return;}renderFollowView();switchView('viewFollow');window.scrollTo(0,0);
 }
 function configureFollowDate(value=''){
   const precision=document.getElementById('followPrecision').value,input=document.getElementById('followDate');
@@ -579,6 +587,11 @@ function configureFollowDate(value=''){
   input.maxLength=precision==='year'?4:100;
   input.placeholder=precision==='day'?'YYYY-MM-DD':precision==='month'?'YYYY-MM':precision==='year'?'YYYY':precision==='window'?followUi('例如：2027年春'):'';
   input.value=precision==='unknown'?'':value;
+  const tags=document.getElementById('followPrecisionTags'),select=document.getElementById('followPrecision');
+  if(tags&&select.options){
+    tags.innerHTML=Array.from(select.options).map(opt=>'<button type="button" class="ma-tag '+(opt.value===precision?'active':'')+'" data-value="'+esc(opt.value)+'" aria-pressed="'+(opt.value===precision)+'">'+esc(opt.textContent)+'</button>').join('');
+    tags.querySelectorAll('button').forEach(btn=>{btn.onclick=()=>{select.value=btn.dataset.value;changeFollowPrecision();};});
+  }
 }
 function changeFollowPrecision(){
   const value=document.getElementById('followDate').value,precision=document.getElementById('followPrecision').value;
@@ -620,7 +633,8 @@ function commitFollowChange(ref,before,update){
 }
 function refreshFollowAfterEdit(result){
   renderFollowHome();
-  if(document.getElementById('viewFollow').classList.contains('active'))renderFollowView();
+  if(mediaArchive?.isFollowing()&&document.getElementById('viewHome').classList.contains('active'))renderProjects();
+  else if(document.getElementById('viewFollow').classList.contains('active'))renderFollowView();
   else if(document.getElementById('viewItem').classList.contains('active')){curProjectId=result.projectId;openItem(result.sourceIndex);}
   else if(document.getElementById('viewDetail').classList.contains('active'))renderDetail();
 }
@@ -645,7 +659,7 @@ function stopNextSeason(){
 function continueFollowing(ref,before){
   const result=commitFollowChange(ref,before,(p,index)=>window.CinemaFollow.queue(p,index,gid()));
   if(!result)return;
-  openProject(result.projectId);openItem(result.index);
+  if(mediaArchive&&(archiveItemOrigin||document.getElementById('viewHome').classList.contains('active'))){curProjectId=result.projectId;archiveItemOrigin=true;openItem(result.index);}else{openProject(result.projectId);openItem(result.index);}
   if(result.created)showToast(followUi('已加入待看'));
 }
 function continueCurrentFollow(){
@@ -655,14 +669,15 @@ function continueFollowRow(index){const row=followRows[index];if(row)continueFol
 function refreshFollowSurface(){
   if(!window.CinemaFollow)return;
   renderFollowHome();
-  if(document.getElementById('viewFollow').classList.contains('active'))renderFollowView();
+  if(mediaArchive?.isFollowing()&&document.getElementById('viewHome').classList.contains('active'))renderProjects();
+  else if(document.getElementById('viewFollow').classList.contains('active'))renderFollowView();
   const card=document.getElementById('cinemaFollowCard'),p=getProject(curProjectId);
   if(card&&p?.items?.[curItemIdx]&&document.getElementById('viewItem').classList.contains('active'))card.innerHTML=renderNextSeasonCard(p,curItemIdx);
 }
 
 /* ═══ VIEWS ═══ */
 function switchView(id){document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));document.getElementById(id).classList.add('active');}
-function goHome(){setItemArrangeMode(false);switchView('viewHome');renderProjects();}
+function goHome(){archiveItemOrigin=false;setItemArrangeMode(false);switchView('viewHome');renderProjects();}
 function currentScrollY(){return window.scrollY||document.documentElement.scrollTop||0;}
 function rememberDetailScroll(){if(curProjectId)detailScrollByProject[curProjectId]=currentScrollY();}
 function restoreDetailScroll(y){const t=Math.max(0,Number(y)||0);requestAnimationFrame(()=>requestAnimationFrame(()=>window.scrollTo(0,t)));}
@@ -714,6 +729,7 @@ function pickColor(c){_dutyState.color=c;renderColorPicker(c);}
 
 /* ═══ PROJECT LIST ═══ */
 function renderProjects(){
+  if(mediaArchive){mediaArchive.render();initProjectDrag();renderFollowHome();return;}
   const list=document.getElementById('projectList');
   const sorted=projects.sort((a,b)=>(a.order||0)-(b.order||0));
   const ungrouped=sorted.filter(p=>!p.shelf);
@@ -904,12 +920,12 @@ async function saveProject(){
   const fin=finalizeSectionDrafts();
   if(editProjectId){const p=getProject(editProjectId);if(p){p.name=name;p.note=note;p.shelf=shelf;p.duty=duty;if(icon)p.icon=icon;p.sections=fin.sections;p.items=fin.items;p.count=fin.items.length;}}
   else projects.push({id:stableProjectId,name,note,shelf,icon:icon||'',count:fin.items.length,duty,items:fin.items,sections:fin.sections,order:projects.length});
-  save();closeModal('projectModal');if(fin.preserved)showToast(`Preserved ${fin.preserved} titles with data`);if(editProjectId)renderDetail();renderProjects();
+  save();closeModal('projectModal');if(fin.preserved)showToast(`Preserved ${fin.preserved} titles with data`);if(editProjectId)renderDetail();else if(mediaArchive)mediaArchive.afterNewProject(shelf);renderProjects();
 }
 function deleteProject(){deleteProjectById(curProjectId);}
 
 /* ═══ DETAIL VIEW ═══ */
-function openProject(id){setItemArrangeMode(false);curProjectId=id;const p=getProject(id);if(!p)return;renderDetail(p);switchView('viewDetail');}
+function openProject(id){archiveItemOrigin=false;setItemArrangeMode(false);curProjectId=id;const p=getProject(id);if(!p)return;renderDetail(p);switchView('viewDetail');}
 function renderDetail(p){
   if(!p)p=getProject(curProjectId);if(!p)return;
   const st=projectStats(p);const pct=st.total>0?Math.round(st.collected/st.total*100):0;
@@ -1039,7 +1055,7 @@ function openItem(idx){
   curItemIdx=idx;const item=p.items[idx];
   const displayName=getItemDisplayName(p,item,idx);
   document.getElementById('itemTitle').textContent=displayName;
-  document.getElementById('itemBackBtn').onclick=returnToDetail;
+  document.getElementById('itemBackBtn').onclick=archiveItemOrigin?goHome:returnToDetail;
   let html='<div class="card-detail">';
   if(item.img)html+=`<div class="card-detail-media"><img class="card-detail-img" src="${item.img}"></div>`;
   html+='<div class="card-detail-body">';
@@ -1166,6 +1182,11 @@ function renderItemSectionSelect(p,selectedIdx){
   const fb=selectedIdx>=0&&selectedIdx<p.sections.length?selectedIdx:0;
   select.innerHTML=p.sections.map((sec,i)=>`<option value="${i}">${esc(sec.name||('Section '+(i+1)))}</option>`).join('');
   select.value=String(fb);field.style.display='block';
+  const tags=document.getElementById('inputItemSectionTags');
+  if(tags){
+    tags.innerHTML=p.sections.map((sec,i)=>'<button type="button" class="ma-tag '+(i===fb?'active':'')+'" data-value="'+i+'" aria-pressed="'+(i===fb)+'">'+esc(sec.name||('Section '+(i+1)))+'</button>').join('');
+    if(tags.querySelectorAll)tags.querySelectorAll('button').forEach(btn=>{btn.onclick=()=>{select.value=btn.dataset.value;tags.querySelectorAll('button').forEach(b=>{b.classList.toggle('active',b===btn);b.setAttribute('aria-pressed',String(b===btn));});};});
+  }
 }
 function getSelectedItemSection(p){if(!p.sections||!p.sections.length)return -1;const idx=parseInt(document.getElementById('inputItemSection').value);return Number.isInteger(idx)&&idx>=0&&idx<p.sections.length?idx:0;}
 function openAddItem(){
@@ -1212,6 +1233,7 @@ async function saveItem(){
     if(selectedSection>=0){const at=getSectionEndIndex(p,selectedSection);p.items.splice(at,0,item);p.sections[selectedSection].count=(parseInt(p.sections[selectedSection].count)||0)+1;}else p.items.push(item);
   }
   p.count=p.items.length;save();closeModal('itemModal');
+  if(mediaArchive&&document.getElementById('viewHome').classList.contains('active')){renderProjects();return;}
   if(wasEditing){if(document.getElementById('viewItem').classList.contains('active'))openItem(curItemIdx);else renderDetail(p);}else renderDetail(p);
 }
 function deleteEditingItem(){if(editItemIdx===null)return;curItemIdx=editItemIdx;deleteItem();}
@@ -1303,13 +1325,13 @@ document.getElementById('projectIconLabel').addEventListener('click',()=>documen
 document.getElementById('itemFileLabel').addEventListener('click',()=>document.getElementById('itemImgInput').click());
 document.getElementById('checkinImgLabel').addEventListener('click',()=>document.getElementById('checkinImgInput').click());
 
-function exportData(){const blob=new Blob([JSON.stringify(projects,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='cinema_backup_'+new Date().toISOString().slice(0,10)+'.json';a.click();}
+function exportData(){const blob=new Blob([JSON.stringify(mediaArchive?{version:1,projects,archive:mediaArchive.exportMetadata()}:projects,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='cinema_backup_'+new Date().toISOString().slice(0,10)+'.json';a.click();}
 function importData(input){
   if(!input.files||!input.files[0])return;
   const reader=new FileReader();
   reader.onload=ev=>{
     try{
-      const data=JSON.parse(ev.target.result);
+      const parsed=JSON.parse(ev.target.result),data=Array.isArray(parsed)?parsed:parsed?.projects;
       if(!Array.isArray(data)){showToast((globalThis.AppLanguage?.ui('格式不正确') ?? ('格式不正确')));input.value='';return;}
       customConfirm('导入数据？将覆盖当前记录。',async()=>{
         try{
@@ -1317,7 +1339,7 @@ function importData(input){
             showToast((globalThis.AppLanguage?.ui('正在上传导入图片…') ?? ('正在上传导入图片…')));
             await uploadInlineCinemaImages(data);
           }
-          projects=data;save();renderProjects();closeModal('backupModal');showToast((globalThis.AppLanguage?.ui('导入完成') ?? ('导入完成')));
+          projects=data;save();if(mediaArchive&&parsed?.version===1&&parsed.archive){localStorage.setItem('cinema_archive_v1',JSON.stringify(ArchiveMedia.metadata(parsed.archive)));}renderProjects();closeModal('backupModal');showToast((globalThis.AppLanguage?.ui('导入完成') ?? ('导入完成')));
         }catch(e){console.warn('Cinema import failed:',e);showToast((globalThis.AppLanguage?.ui('图片上传失败，原记录未覆盖') ?? ('图片上传失败，原记录未覆盖')));}
       });
     }catch(e){showToast((globalThis.AppLanguage?.ui('导入失败') ?? ('导入失败')));}
@@ -1336,6 +1358,27 @@ async function migrateLocalImages(){
 }
 
 /* ═══ INIT ═══ */
+if(window.ArchiveMedia){
+  mediaArchive=ArchiveMedia.mount({
+    kind:'cinema',storage:localStorage,root:document.getElementById('projectList'),nav:document.getElementById('mediaArchiveNav'),
+    getProjects:()=>projects,getTitle:getItemDisplayName,saveProjects:save,
+    exitArrange:()=>{if(projectArrangeMode)setProjectArrangeMode(false);},
+    canToggleProject:()=>!projectArrangeMode&&Date.now()>=projectClickSuppressed,
+    addProject:shelf=>{openAddProject();document.getElementById('inputProjectShelf').value=shelf;},
+    manageProject:id=>openProject(id),
+    addTitle:id=>{if(!getProject(id))return;curProjectId=id;openAddItem();},
+    openTitle:(id,index)=>{if(!getProject(id)?.items?.[index])return;curProjectId=id;archiveItemOrigin=true;openItem(index);window.scrollTo(0,0);},
+    deleteProject:(event,id)=>handleProjectDeleteClick(event,id),
+    readImage:file=>optimizedImageDataUrl(file,1000),
+    uploadImage:(data,id)=>window.CloudSync?CloudSync.uploadDataUrl(data,'archive-media/cinema/event_'+id+'.'+imagePathExt(data)):Promise.resolve(data),
+    renderFollow:()=>renderFollowView()
+  });
+  const updateArchiveHeader=()=>document.documentElement.style.setProperty('--ma-top',(document.querySelector('#viewHome .top-bar')?.offsetHeight||42)+'px');
+  updateArchiveHeader();window.addEventListener('resize',updateArchiveHeader);
+  window.addEventListener('storage',e=>{
+    if(e.key==='cinema_archive_v1'&&!document.querySelector('.ma-dialog[open]')&&document.getElementById('viewHome').classList.contains('active'))renderProjects();
+  });
+}
 renderProjects();
 setupItemArrangeGestures();
 migrateLocalImages();

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Book build: 2026-07-31 -->
+<!-- Book archive: three-page layout, 2026-11-30 -->
 <html lang="zh">
 <head>
 <script src="app-language-data.js?v=20261125-language1"></script>
@@ -194,6 +194,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
   .add-item-btn{max-width:600px;margin-left:auto;margin-right:auto;display:block}
 }
 </style>
+<link rel="stylesheet" href="archive-media.css?v=20261130-three-pages1">
 </head>
 <body>
 
@@ -205,6 +206,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
     <button class="btn-s" onclick="openModal('backupModal')">Backup</button>
   </div>
   <div class="project-list" id="projectList"></div>
+  <nav class="ma-bottom tab-bar" id="mediaArchiveNav" aria-label="Book sections"></nav>
 </div>
 
 <!-- DETAIL VIEW -->
@@ -265,7 +267,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
     <h2 id="itemModalTitle">New Title</h2>
     <div id="itemSectionField" style="display:none">
       <label>Section</label>
-      <select id="inputItemSection"></select>
+      <select id="inputItemSection" hidden></select>
+      <div class="ma-tags" id="inputItemSectionTags" role="group" aria-label="Section"></div>
     </div>
     <label>Title</label>
     <input type="text" id="inputItemName">
@@ -390,14 +393,16 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
   </div>
 </div>
 
-<script src="cloud-sync.js?v=20261125-language1"></script>
+<script src="cloud-sync.js?v=20261130-media-archive1"></script>
 <script src="app-back.js?v=20261010-home-return2"></script>
+<script src="archive-media.js?v=20261130-three-pages1"></script>
 <script>
 if(window.__LIMINAL_REDIRECTING) throw new Error('Redirecting to cloud login');
 
 /* ═══ DATA ═══ */
 const SK='reading_db';
 let projects=[];
+let mediaArchive=null,archiveItemOrigin=false;
 try{projects=JSON.parse(localStorage.getItem(SK))||[];}catch(e){projects=[];}
 
 let curProjectId=null,curItemIdx=null,editProjectId=null,editItemIdx=null,editSectionIdx=null;
@@ -433,7 +438,7 @@ function getItemDisplayName(p,item,idx){
 
 /* ═══ VIEWS ═══ */
 function switchView(id){document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));document.getElementById(id).classList.add('active');}
-function goHome(){setItemArrangeMode(false);switchView('viewHome');renderProjects();}
+function goHome(){archiveItemOrigin=false;setItemArrangeMode(false);switchView('viewHome');renderProjects();}
 function currentScrollY(){return window.scrollY||document.documentElement.scrollTop||0;}
 function rememberDetailScroll(){if(curProjectId)detailScrollByProject[curProjectId]=currentScrollY();}
 function restoreDetailScroll(y){const t=Math.max(0,Number(y)||0);requestAnimationFrame(()=>requestAnimationFrame(()=>window.scrollTo(0,t)));}
@@ -454,7 +459,7 @@ const CHECKIN_LINES={
   neal:[{line:'镜头语言不错，值得二刷。'},{line:'这个我可以给 7 分。嗯……7.5。'},{line:'配乐是亮点，你注意到了吗？'},{line:'是我推荐的吧？品味从不出错。'},{line:'一起看的时候更有意思。'}],
   jane:[{line:'嗯……还行。仅此而已。'},{line:'看完了？评价一下。'},{line:'你刚才那个表情……很入戏。'},{line:'偶尔看点好片也不坏。'},{line:'已记录。继续看下一部。'}],
   will:[{line:'好看吗好看吗！！我也要看！'},{line:'看完了就是满足～你说对不对！'},{line:'下次一起看嘛～'},{line:'还有几部没看？我帮你排计划！'},{line:'看着你打卡我又想看了……'}],
-  other:[{line:'又看完一部，继续加油。'},{line:'观影进度 +1！'},{line:'不错不错，记录下来了。'}]
+  other:[{line:'又读完一本，继续加油。'},{line:'阅读记录 +1！'},{line:'不错不错，记录下来了。'}]
 };
 function showCheckinCelebration(duty){
   const d=duty||{};const charType=d.type||'';
@@ -485,6 +490,7 @@ function pickColor(c){_dutyState.color=c;renderColorPicker(c);}
 
 /* ═══ PROJECT LIST ═══ */
 function renderProjects(){
+  if(mediaArchive){mediaArchive.render();initProjectDrag();return;}
   const list=document.getElementById('projectList');
   const sorted=projects.sort((a,b)=>(a.order||0)-(b.order||0));
   const ungrouped=sorted.filter(p=>!p.shelf);
@@ -675,12 +681,12 @@ async function saveProject(){
   const fin=finalizeSectionDrafts();
   if(editProjectId){const p=getProject(editProjectId);if(p){p.name=name;p.note=note;p.shelf=shelf;p.duty=duty;if(icon)p.icon=icon;p.sections=fin.sections;p.items=fin.items;p.count=fin.items.length;}}
   else projects.push({id:stableProjectId,name,note,shelf,icon:icon||'',count:fin.items.length,duty,items:fin.items,sections:fin.sections,order:projects.length});
-  save();closeModal('projectModal');if(fin.preserved)showToast(`Preserved ${fin.preserved} titles with data`);if(editProjectId)renderDetail();renderProjects();
+  save();closeModal('projectModal');if(fin.preserved)showToast(`Preserved ${fin.preserved} titles with data`);if(editProjectId)renderDetail();else if(mediaArchive)mediaArchive.afterNewProject(shelf);renderProjects();
 }
 function deleteProject(){deleteProjectById(curProjectId);}
 
 /* ═══ DETAIL VIEW ═══ */
-function openProject(id){setItemArrangeMode(false);curProjectId=id;const p=getProject(id);if(!p)return;renderDetail(p);switchView('viewDetail');}
+function openProject(id){archiveItemOrigin=false;setItemArrangeMode(false);curProjectId=id;const p=getProject(id);if(!p)return;renderDetail(p);switchView('viewDetail');}
 function renderDetail(p){
   if(!p)p=getProject(curProjectId);if(!p)return;
   const st=projectStats(p);const pct=st.total>0?Math.round(st.collected/st.total*100):0;
@@ -777,7 +783,7 @@ function openSectionQuickEdit(si){const p=getProject(curProjectId);if(!p||!p.sec
 function saveSectionQuickEdit(){const p=getProject(curProjectId);if(!p||editSectionIdx===null||!p.sections[editSectionIdx])return;const name=document.getElementById('quickSectionName').value.trim();if(!name)return;p.sections[editSectionIdx].name=name;save();closeModal('sectionQuickModal');editSectionIdx=null;renderDetail(p);}
 function deleteSectionQuickEdit(){
   const p=getProject(curProjectId);if(!p||editSectionIdx===null)return;const si=editSectionIdx;const sec=p.sections[si];const count=Math.max(0,parseInt(sec.count)||0);
-  customConfirm(`删除分类「${esc(sec.name||'分类')}」？其中 ${count} 部影片也会一起删除。`,()=>{
+  customConfirm(`删除分类「${esc(sec.name||'分类')}」？其中 ${count} 本书也会一起删除。`,()=>{
     let start=0;for(let i=0;i<si;i++)start+=Math.max(0,parseInt(p.sections[i].count)||0);
     p.items.splice(start,Math.min(count,Math.max(0,p.items.length-start)));p.sections.splice(si,1);
     p.count=p.items.length;curItemIdx=null;editItemIdx=null;editSectionIdx=null;
@@ -809,7 +815,7 @@ function openItem(idx){
   curItemIdx=idx;const item=p.items[idx];
   const displayName=getItemDisplayName(p,item,idx);
   document.getElementById('itemTitle').textContent=displayName;
-  document.getElementById('itemBackBtn').onclick=returnToDetail;
+  document.getElementById('itemBackBtn').onclick=archiveItemOrigin?goHome:returnToDetail;
   let html='<div class="card-detail">';
   if(item.img)html+=`<div class="card-detail-media"><img class="card-detail-img" src="${item.img}"></div>`;
   html+='<div class="card-detail-body">';
@@ -823,7 +829,7 @@ function openItem(idx){
   if(item.format)infoParts.push(esc(item.format));
   if(infoParts.length)html+=`<div class="card-detail-info">${infoParts.map(t=>'<span class="info-tag">'+t+'</span>').join('')}</div>`;
   if(item.collected&&item.collectedDate)html+=`<div class="card-detail-date">Finished ${esc(item.collectedDate)}${item.rating?` <span class="rating-badge r-${item.rating}">${item.rating.charAt(0).toUpperCase()+item.rating.slice(1)}</span>`:''}</div>`;
-  if(item.note)html+=`<div class="card-detail-item-note"><span class="card-detail-item-note-label" data-ui="影片备注">影片备注</span>${esc(item.note)}</div>`;
+  if(item.note)html+=`<div class="card-detail-item-note"><span class="card-detail-item-note-label" data-ui="书籍备注">书籍备注</span>${esc(item.note)}</div>`;
   if(item.collected){
     const noteText=item.checkinNote||'';
     html+=`<div class="card-detail-note" id="inlineNote" title="Double-click to edit" style="margin-top:8px;${noteText?'':'color:#ccc;font-style:italic'}">${noteText?esc(noteText):'add notes...'}</div>`;
@@ -911,6 +917,11 @@ function renderItemSectionSelect(p,selectedIdx){
   const fb=selectedIdx>=0&&selectedIdx<p.sections.length?selectedIdx:0;
   select.innerHTML=p.sections.map((sec,i)=>`<option value="${i}">${esc(sec.name||('Section '+(i+1)))}</option>`).join('');
   select.value=String(fb);field.style.display='block';
+  const tags=document.getElementById('inputItemSectionTags');
+  if(tags){
+    tags.innerHTML=p.sections.map((sec,i)=>'<button type="button" class="ma-tag '+(i===fb?'active':'')+'" data-value="'+i+'" aria-pressed="'+(i===fb)+'">'+esc(sec.name||('Section '+(i+1)))+'</button>').join('');
+    if(tags.querySelectorAll)tags.querySelectorAll('button').forEach(btn=>{btn.onclick=()=>{select.value=btn.dataset.value;tags.querySelectorAll('button').forEach(b=>{b.classList.toggle('active',b===btn);b.setAttribute('aria-pressed',String(b===btn));});};});
+  }
 }
 function getSelectedItemSection(p){if(!p.sections||!p.sections.length)return -1;const idx=parseInt(document.getElementById('inputItemSection').value);return Number.isInteger(idx)&&idx>=0&&idx<p.sections.length?idx:0;}
 function openAddItem(){
@@ -957,12 +968,13 @@ async function saveItem(){
     if(selectedSection>=0){const at=getSectionEndIndex(p,selectedSection);p.items.splice(at,0,item);p.sections[selectedSection].count=(parseInt(p.sections[selectedSection].count)||0)+1;}else p.items.push(item);
   }
   p.count=p.items.length;save();closeModal('itemModal');
+  if(mediaArchive&&document.getElementById('viewHome').classList.contains('active')){renderProjects();return;}
   if(wasEditing){if(document.getElementById('viewItem').classList.contains('active'))openItem(curItemIdx);else renderDetail(p);}else renderDetail(p);
 }
 function deleteEditingItem(){if(editItemIdx===null)return;curItemIdx=editItemIdx;deleteItem();}
 function deleteItem(){
   const p=getProject(curProjectId);if(!p||curItemIdx===null)return;
-  customConfirm('删除这部影片？打卡记录也会一起删除。',()=>{
+  customConfirm('删除这本书？阅读记录也会一起删除。',()=>{
     const si=getItemSectionIndex(p,curItemIdx);if(si>=0)p.sections[si].count=Math.max(0,(parseInt(p.sections[si].count)||0)-1);
     p.items.splice(curItemIdx,1);p.count=p.items.length;curItemIdx=null;editItemIdx=null;
     closeModal('itemModal');save();returnToDetail();
@@ -1012,13 +1024,13 @@ async function checkOrphanedBookAssets(){
     showToast((globalThis.AppLanguage?.ui('请刷新页面后再检查') ?? ('请刷新页面后再检查')));return;
   }
   try{
-    showToast((globalThis.AppLanguage?.ui('正在检查影视图片…') ?? ('正在检查影视图片…')));
+    showToast((globalThis.AppLanguage?.ui('正在检查读书图片…') ?? ('正在检查读书图片…')));
     const stored=await CloudSync.listAssets('reading');
     const refs=collectBookAssetRefs(projects);
     const orphaned=stored.filter(value=>!refs.has(value));
     if(!orphaned.length){showToast((globalThis.AppLanguage?.ui('没有发现无引用图片') ?? ('没有发现无引用图片')));return;}
     customConfirm(
-      `找到 ${orphaned.length} 张当前片单未引用的图片。清理后，旧快照中若仍有已删影片，其图片将无法恢复。确认清理？`,
+      `找到 ${orphaned.length} 张当前书单未引用的图片。清理后，旧快照中若仍有已删书籍，其图片将无法恢复。确认清理？`,
       async()=>{
         try{
           const removed=await CloudSync.deleteAssets(orphaned);
@@ -1041,13 +1053,13 @@ document.getElementById('projectIconLabel').addEventListener('click',()=>documen
 document.getElementById('itemFileLabel').addEventListener('click',()=>document.getElementById('itemImgInput').click());
 document.getElementById('checkinImgLabel').addEventListener('click',()=>document.getElementById('checkinImgInput').click());
 
-function exportData(){const blob=new Blob([JSON.stringify(projects,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='book_backup_'+new Date().toISOString().slice(0,10)+'.json';a.click();}
+function exportData(){const blob=new Blob([JSON.stringify(mediaArchive?{version:1,projects,archive:mediaArchive.exportMetadata()}:projects,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='book_backup_'+new Date().toISOString().slice(0,10)+'.json';a.click();}
 function importData(input){
   if(!input.files||!input.files[0])return;
   const reader=new FileReader();
   reader.onload=ev=>{
     try{
-      const data=JSON.parse(ev.target.result);
+      const parsed=JSON.parse(ev.target.result),data=Array.isArray(parsed)?parsed:parsed?.projects;
       if(!Array.isArray(data)){showToast((globalThis.AppLanguage?.ui('格式不正确') ?? ('格式不正确')));input.value='';return;}
       customConfirm('导入数据？将覆盖当前记录。',async()=>{
         try{
@@ -1055,7 +1067,7 @@ function importData(input){
             showToast((globalThis.AppLanguage?.ui('正在上传导入图片…') ?? ('正在上传导入图片…')));
             await uploadInlineBookImages(data);
           }
-          projects=data;save();renderProjects();closeModal('backupModal');showToast((globalThis.AppLanguage?.ui('导入完成') ?? ('导入完成')));
+          projects=data;save();if(mediaArchive&&parsed?.version===1&&parsed.archive){localStorage.setItem('reading_archive_v1',JSON.stringify(ArchiveMedia.metadata(parsed.archive)));}renderProjects();closeModal('backupModal');showToast((globalThis.AppLanguage?.ui('导入完成') ?? ('导入完成')));
         }catch(e){console.warn('Book import failed:',e);showToast((globalThis.AppLanguage?.ui('图片上传失败，原记录未覆盖') ?? ('图片上传失败，原记录未覆盖')));}
       });
     }catch(e){showToast((globalThis.AppLanguage?.ui('导入失败') ?? ('导入失败')));}
@@ -1074,6 +1086,26 @@ async function migrateLocalImages(){
 }
 
 /* ═══ INIT ═══ */
+if(window.ArchiveMedia){
+  mediaArchive=ArchiveMedia.mount({
+    kind:'reading',storage:localStorage,root:document.getElementById('projectList'),nav:document.getElementById('mediaArchiveNav'),
+    getProjects:()=>projects,getTitle:getItemDisplayName,saveProjects:save,
+    exitArrange:()=>{if(projectArrangeMode)setProjectArrangeMode(false);},
+    canToggleProject:()=>!projectArrangeMode&&Date.now()>=projectClickSuppressed,
+    addProject:shelf=>{openAddProject();document.getElementById('inputProjectShelf').value=shelf;},
+    manageProject:id=>openProject(id),
+    addTitle:id=>{if(!getProject(id))return;curProjectId=id;openAddItem();},
+    openTitle:(id,index)=>{if(!getProject(id)?.items?.[index])return;curProjectId=id;archiveItemOrigin=true;openItem(index);window.scrollTo(0,0);},
+    deleteProject:(event,id)=>handleProjectDeleteClick(event,id),
+    readImage:file=>optimizedImageDataUrl(file,1000),
+    uploadImage:(data,id)=>window.CloudSync?CloudSync.uploadDataUrl(data,'archive-media/reading/event_'+id+'.'+imagePathExt(data)):Promise.resolve(data)
+  });
+  const updateArchiveHeader=()=>document.documentElement.style.setProperty('--ma-top',(document.querySelector('#viewHome .top-bar')?.offsetHeight||42)+'px');
+  updateArchiveHeader();window.addEventListener('resize',updateArchiveHeader);
+  window.addEventListener('storage',e=>{
+    if(e.key==='reading_archive_v1'&&!document.querySelector('.ma-dialog[open]')&&document.getElementById('viewHome').classList.contains('active'))renderProjects();
+  });
+}
 renderProjects();
 setupItemArrangeGestures();
 migrateLocalImages();

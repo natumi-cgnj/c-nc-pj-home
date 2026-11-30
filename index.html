@@ -295,6 +295,7 @@ body[data-world-id="cbi"][data-world-location="home"] #roomJane>.room-inner>.war
 .entry-card:active{opacity:0.6}
 .entry-icon{width:44px;height:44px;border-radius:11px;border:1px solid #E8E8E8;background:#fff;display:flex;align-items:center;justify-content:center;font-size:17px;color:#999;transition:border-color 0.2s}
 .entry-label{font-size:10px;color:#bbb;letter-spacing:0.3px;text-align:center}
+.entry-icon svg,.sp-icon svg{width:1.1em;height:1.1em;display:block;flex-shrink:0;color:#999}
 .entry-card.draft .entry-icon{border-style:dashed;border-color:#ddd}
 .entry-card.draft .entry-label{color:#ccc}
 
@@ -1100,10 +1101,10 @@ body[data-world-id="cbi"][data-world-location="home"] #char-jane img{display:blo
 <div class="page-clock"><div class="time" id="clock4"></div><div class="date" id="date4"></div></div>
 <div class="page-title" onclick="toggleSection(this)" data-ui="Archive">Archive</div>
 <div class="section-collapse"><div class="entry-grid" data-section="collect">
-  <a class="entry-card" href="cinema.html" data-entry-id="cinema"><div class="entry-icon">🎬</div><div class="entry-label" data-ui="Cinema">Cinema</div></a>
+  <a class="entry-card" href="reading.html" data-entry-id="book"><div class="entry-icon" data-icon="book-line"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5.5C9 3.8 5.8 3.8 3.2 5v14c2.7-1.2 6-1.1 8.8.6 2.8-1.7 6.1-1.8 8.8-.6V5C18.2 3.8 15 3.8 12 5.5Z"/><path d="M12 5.5v14.1"/></svg></div><div class="entry-label" data-ui="Book">Book</div></a>
   <a class="entry-card" href="techo.html" data-entry-id="techo"><div class="entry-icon">✎</div><div class="entry-label" data-ui="Techo">Techo</div></a>
   <a class="entry-card" href="kitchen.html" data-entry-id="food-archive" data-home-topic="1" title="联名特典收集" data-ui-title="联名特典收集"><div class="entry-icon">🎟</div><div class="entry-label">ACTIVITY</div></a>
-  <a class="entry-card" href="reading.html" data-entry-id="book"><div class="entry-icon">📚</div><div class="entry-label" data-ui="Book">Book</div></a>
+  <a class="entry-card" href="cinema.html" data-entry-id="cinema"><div class="entry-icon" data-icon="cinema-line"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="1.8"/><path d="M7.5 3.5v17M16.5 3.5v17M3.5 8h4m-4 8h4m9-8h4m-4 8h4M7.5 12h9"/></svg></div><div class="entry-label" data-ui="Cinema">Cinema</div></a>
   <a class="entry-card" href="bjd.html" data-entry-id="doll"><div class="entry-icon">✦</div><div class="entry-label" data-ui="Doll">Doll</div></a>
   <div class="entry-card draft reserved" data-entry-id="collect-topic-2" aria-disabled="true" title="预留" data-ui-title="预留"><div class="entry-icon">＋</div><div class="entry-label" data-ui="专题收集 ②">专题收集 ②</div></div>
 </div>
@@ -3443,7 +3444,7 @@ window.addEventListener('resize',function(){
   function modeKey(){return window.innerWidth >= 700 ? 'desktop' : 'mobile';}
   function storageKey(section){
     // A fresh namespace preserves the old custom orders and establishes the new vertical pairs.
-    return 'entry_order_v3_' + modeKey() + '_' + section;
+    return (section==='collect'?'entry_order_v4_':'entry_order_v3_') + modeKey() + '_' + section;
   }
 
   grids.forEach(function(grid){
@@ -3464,7 +3465,22 @@ window.addEventListener('resize',function(){
   function restoreOrder(grid){
     var sec = grid.dataset.section;
     var saved=null;
-    try{saved = JSON.parse(localStorage.getItem(storageKey(sec)));}catch(e){}
+    try{
+      saved=JSON.parse(localStorage.getItem(storageKey(sec)));
+      // Only the Archive order changes. Swap the two legacy positions once,
+      // preserving all other custom slots and subsequent manual reorders.
+      if(sec==='collect'&&!Array.isArray(saved)){
+        var legacy=JSON.parse(localStorage.getItem('entry_order_v3_'+modeKey()+'_collect'));
+        if(Array.isArray(legacy)&&legacy.length){
+          saved=legacy.slice();
+          var bookIndex=saved.findIndex(function(key){return key==='book'||/(?:^|\/)reading\.html(?:[?#]|$)/.test(key);});
+          var cinemaIndex=saved.findIndex(function(key){return key==='cinema'||/(?:^|\/)cinema\.html(?:[?#]|$)/.test(key);});
+          if(bookIndex>=0&&cinemaIndex>=0&&bookIndex>cinemaIndex){var other=saved[bookIndex];saved[bookIndex]=saved[cinemaIndex];saved[cinemaIndex]=other;}
+          if(bookIndex>=0&&cinemaIndex>=0)localStorage.setItem(storageKey(sec),JSON.stringify(saved));
+          else saved=null;
+        }
+      }
+    }catch(e){}
     var requestedOrder=Array.isArray(saved)&&saved.length?saved:canonicalOrders[sec];
     var cards = Array.from(grid.querySelectorAll('.entry-card'));
     var map = {},used=new Set();
@@ -3807,6 +3823,12 @@ function isPausedHomeShortcut(entry){
   if(tab)return tab[1]==='habits'||tab[1]==='todo';
   return ['打卡','日课','行动','日程'].indexOf(entry.label)>=0;
 }
+function shortcutIconMarkup(entry){
+  var href=String(entry.href||''),icon=entry.icon||'';
+  if(icon==='book-line'||/(?:^|\/)reading\.html(?:[?#]|$)/i.test(href))return '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5.5C9 3.8 5.8 3.8 3.2 5v14c2.7-1.2 6-1.1 8.8.6 2.8-1.7 6.1-1.8 8.8-.6V5C18.2 3.8 15 3.8 12 5.5Z"/><path d="M12 5.5v14.1"/></svg>';
+  if(icon==='cinema-line'||/(?:^|\/)cinema\.html(?:[?#]|$)/i.test(href))return '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="1.8"/><path d="M7.5 3.5v17M16.5 3.5v17M3.5 8h4m-4 8h4m9-8h4m-4 8h4M7.5 12h9"/></svg>';
+  return icon;
+}
 function renderDSShortcuts(){
   var wraps=[document.getElementById('desktopShortcuts'),document.getElementById('mobileShortcuts')].filter(Boolean);
   if(!wraps.length)return;
@@ -3825,7 +3847,7 @@ function renderDSShortcuts(){
       if(legacyDailyTab)href+='?tab='+legacyDailyTab;
     }
     return '<a class="'+cls+'"'+(isPausedHomeShortcut(s)?' hidden':'')+' href="'+(href||'#')+'" data-ds-idx="'+i+'">'
-      +'<div class="entry-icon">'+s.icon+'</div>'
+      +'<div class="entry-icon">'+shortcutIconMarkup(s)+'</div>'
       +'<div class="entry-label">'+label+'</div>'
       +'<button class="ds-item-del" type="button" aria-label="删除 '+label+' 快捷入口" onclick="event.preventDefault();event.stopPropagation();removeDSShortcut('+i+')">✕</button>'
       +'</a>';
@@ -3851,7 +3873,7 @@ function getAllDSEntries(){
       var moduleId=card.dataset.worldModule||'';
       var iconEl=card.querySelector('.entry-icon');
       var labelEl=card.querySelector('.entry-label');
-      var icon=iconEl?iconEl.textContent:'';
+      var icon=iconEl?(iconEl.dataset?.icon||iconEl.textContent):'';
       var label=labelEl?labelEl.textContent:'';
       var draft=card.classList.contains('draft');
       if(label)result.push({href:href,icon:icon,label:label,category:p.cat,draft:draft,moduleId:moduleId});
@@ -3881,7 +3903,7 @@ function openShortcutPicker(){
       var sel=existingSet[key]?' selected':'';
       var dr=entry.draft?' draft':'';
       html+='<div class="sp-item'+dr+sel+'" data-href="'+entry.href+'" data-module-id="'+(entry.moduleId||'')+'" data-icon="'+entry.icon+'" data-label="'+entry.label+'" data-cat="'+entry.category+'" data-draft="'+(entry.draft?'1':'')+'" onclick="togglePickerEntry(this)">'
-        +'<div class="sp-icon">'+entry.icon+'</div>'
+        +'<div class="sp-icon">'+shortcutIconMarkup(entry)+'</div>'
         +'<div class="sp-label">'+entry.label+'</div>'
         +'</div>';
     });

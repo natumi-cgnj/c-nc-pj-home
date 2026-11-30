@@ -82,7 +82,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
 <div class="confirm-title" data-ui="确认恢复数据？">确认恢复数据？</div><div class="confirm-msg" id="confirmMsg"></div>
 <div class="confirm-btns"><button class="cbtn-cancel" onclick="hideConfirm()" data-ui="取消">取消</button><button class="cbtn-danger" onclick="runConfirmedRestore()" data-ui="覆盖恢复">覆盖恢复</button></div>
 </div></div>
-<script src="cloud-sync.js?v=20261129-stationery-events1"></script>
+<script src="cloud-sync.js?v=20261130-media-archive1"></script>
 <script src="app-back.js?v=20261010-home-return2"></script>
 <script>
 if(window.__LIMINAL_REDIRECTING) throw new Error('Redirecting to cloud login');
@@ -125,6 +125,9 @@ const SYS=[
 {key:'shop_db',name:'\u5546\u57CE',color:'#D85A30',desc:d=>{if(!d)return'-';return(d.owned||[]).length+'\u4EF6';}},
 {key:'activity_db',name:'旧活动归档',color:'#9B6BCC',desc:collectionDesc},
 {key:'cinema_db',name:'\u5F71\u89C6',color:'#8F78C6',desc:d=>{if(!Array.isArray(d))return'-';const total=d.reduce((n,p)=>n+(p.items||[]).length,0),done=d.reduce((n,p)=>n+(p.items||[]).filter(i=>i.collected).length,0);return d.length+'\u4E2A\u9879\u76EE '+done+'/'+total;}},
+{key:'reading_db',name:'Book',color:'#9B846D',desc:d=>{if(!Array.isArray(d))return'-';const items=d.flatMap(p=>p.items||[]);return d.length+'组 '+items.filter(i=>i.collected).length+'/'+items.length;}},
+{key:'reading_archive_v1',name:'Book · Event',color:'#B39C71',desc:d=>d?(d.events||[]).length+' 场':'-'},
+{key:'cinema_archive_v1',name:'Cinema · Event',color:'#B39C71',desc:d=>d?(d.events||[]).length+' 场':'-'},
 {key:'techo_inventory_v1',name:'手账 · 持有',color:'#B39C71',desc:d=>{if(!d)return'-';const label=(d.items||[]).length+'件 / '+(d.groups||[]).length+'组';return window.AppLanguage?.ui(label)||label;}},
 {key:'stationery_event_log_v1',name:'手账活动',color:'#B9A27A',desc:d=>{if(!d)return'-';const label=(d.events||[]).length+'场 / '+(d.cart||[]).length+'件暂存';return window.AppLanguage?.ui(label)||label;}},
 {key:'stationery_db',name:'\u6587\u5177',color:'#D4A030',desc:stationeryDesc},

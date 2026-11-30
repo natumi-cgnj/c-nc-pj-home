@@ -188,6 +188,6 @@ test('new labels are translatable and cinema retains its existing sync/backup ke
   assert.match(html,/id="viewFollow" class="view"/);
   assert.match(html,/<button class="back-btn" onclick="goHome\(\)"[^>]*>← 返回<\/button>/);
   assert.match(html,/const SK='cinema_db'/);
-  assert.match(fs.readFileSync(require.resolve('../cloud-sync.js'),'utf8'),/'cinema\.html': \['cinema_db'\]/);
+  assert.match(fs.readFileSync(require.resolve('../cloud-sync.js'),'utf8'),/'cinema\.html': \['cinema_db', 'cinema_archive_v1'\]/);
   assert.match(fs.readFileSync(require.resolve('../backup.html'),'utf8'),/key:'cinema_db'/);
 });

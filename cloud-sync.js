@@ -31,12 +31,12 @@
     'bjd_db3', 'techo_db2', 'techo_archive_db', 'techo_inventory_v1', 'stationery_event_log_v1', 'shop_db', 'event_db', 'event_presets', 'dungeon_db',
     'kitchen_db', 'kitchen_project_categories_v1', 'kitchen_activity_merge_v1', 'meal_log_db', 'calorie_log_db', 'meal_companion_db', 'nutrition_check_db', 'body_log_db', 'diet_world_state_v1', 'diet_world_tasks_v1',
     'recipe_salad_db', 'recipe_project_config', 'recipe_salad_db__world__cbi', 'recipe_project_config__world__cbi',
-    'activity_db', 'cinema_db', 'stationery_db', 'doll_db2', 'merch_db', 'wallet_db', 'wallet_accounts_v1', 'ledger_world_tasks_v1', 'ledger_world_tasks_v2',
+    'activity_db', 'cinema_db', 'cinema_archive_v1', 'stationery_db', 'doll_db2', 'merch_db', 'wallet_db', 'wallet_accounts_v1', 'ledger_world_tasks_v1', 'ledger_world_tasks_v2',
     'home_modules', 'home_lines', 'home_skins', 'home_skin_custom', 'home_wardrobe_tabs',
     'home_skin_daily', 'home_cg_library', 'home_cg_period', 'shortcut-order', 'home_custom_shortcuts',
     'home_character_runtime', 'home_character_action_packs', 'shared_diary_db',
     'omniverse_world_context', 'cbi_db', 'cbi_contact_db', 'jane_world_files_v1',
-    'memo_db', 'study_db', 'organize_db', 'artist_db', 'music_db', 'reading_db',
+    'memo_db', 'study_db', 'organize_db', 'artist_db', 'music_db', 'reading_db', 'reading_archive_v1',
     'schedule_packs', 'schedule_user_events', 'omn_terminal_language_v1'
   ];
   const PAGE_KEYS = {
@@ -57,7 +57,7 @@
     'techo.html': ['techo_archive_db', 'techo_inventory_v1', 'stationery_db', 'stationery_event_log_v1'],
     'stationery-events.html': ['stationery_event_log_v1', 'techo_inventory_v1'],
     'event.html': ['activity_db'],
-    'cinema.html': ['cinema_db'],
+    'cinema.html': ['cinema_db', 'cinema_archive_v1'],
     'ledger.html': ['jane_world_files_v1', 'wallet_accounts_v1', 'ledger_world_tasks_v1', 'ledger_world_tasks_v2', 'omniverse_world_context'],
     'wallet.html': ['wallet_db', 'home_character_runtime', 'home_character_action_packs', 'shared_diary_db', 'cbi_db', 'omniverse_world_context'],
     'dungeon.html': ['dungeon_db', 'daily_db'],
@@ -69,7 +69,7 @@
     'organize.html': ['organize_db'],
     'artist.html': ['artist_db'],
     'music.html': ['music_db'],
-    'reading.html': ['reading_db'],
+    'reading.html': ['reading_db', 'reading_archive_v1'],
     'backup.html': STATE_KEYS
   };
   const SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
@@ -581,7 +581,7 @@
       dungeon_db: '副本库存', kitchen_db: 'ACTIVITY', kitchen_project_categories_v1: 'ACTIVITY 分组', kitchen_activity_merge_v1: 'ACTIVITY 迁移记录', meal_log_db: '现实餐食', calorie_log_db: '卡路里记录', meal_companion_db: '世界饮食陪伴', nutrition_check_db: '营养覆盖',
       body_log_db: '身体记录', diet_world_state_v1: '饮食世界', diet_world_tasks_v1: '饮食世界小事件', jane_world_files_v1: 'Jane 世界档案',
       recipe_salad_db: '夹缝空间菜谱', recipe_salad_db__world__cbi: 'CBI 菜谱', activity_db: '旧活动归档',
-      cinema_db: '影视', stationery_db: '文具', 'shortcut-order': '首页快捷入口排序', home_custom_shortcuts: '首页快捷入口',
+      cinema_db: '影视', cinema_archive_v1: '影视活动与分类', reading_archive_v1: '读书活动与分类', stationery_db: '文具', 'shortcut-order': '首页快捷入口排序', home_custom_shortcuts: '首页快捷入口',
       wallet_db: '记账', home_modules: '房间连接', home_lines: '首页台词',
       home_skins: '衣柜候选', home_skin_custom: '衣柜衣装', home_wardrobe_tabs: '衣柜分类', home_skin_daily: '今日衣装',
       home_cg_library: '首页 CG 库', home_cg_period: '当前时段 CG',

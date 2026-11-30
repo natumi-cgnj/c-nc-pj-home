@@ -10,7 +10,7 @@ vm.runInNewContext(fs.readFileSync(path.join(root,'app-language-data.js'),'utf8'
 const labels = catalog.window.AppLanguageCatalog;
 
 function parseCards(source) {
-  return [...source.matchAll(/<(a|div) class="entry-card([^"]*)"([^>]+)>\s*<div class="entry-icon">([^<]+)<\/div><div class="entry-label"(?: data-ui="([^"]+)")?>([^<]+)<\/div>/g)]
+  return [...source.matchAll(/<(a|div) class="entry-card([^"]*)"([^>]+)>\s*<div class="entry-icon"(?: data-icon="[^"]+")?>([\s\S]*?)<\/div><div class="entry-label"(?: data-ui="([^"]+)")?>([^<]+)<\/div>/g)]
     .map(([,tag,classes,attrs,icon,translation,label]) => ({
       tag,classes,attrs,icon,translation,label,
       id:attrs.match(/data-entry-id="([^"]+)"/)?.[1],
@@ -21,7 +21,7 @@ function parseCards(source) {
 }
 const expected = {
   daily:['ledger','diet','work-slot','home-slot','personal-slot','study-slot'],
-  collect:['cinema','techo','food-archive','book','doll','collect-topic-2'],
+  collect:['book','techo','food-archive','cinema','doll','collect-topic-2'],
   rewards:['favorite-au','favorite-character','favorite-brand','favorite-canon','favorite-relation','favorite-shop']
 };
 const groups = Object.fromEntries(Object.keys(expected).map(name => {
@@ -47,7 +47,7 @@ test('three retained categories preserve their six slots and have no dead links'
     }
   }
   assert.deepEqual(groups.daily.filter(c=>c.href).map(c=>c.href),['ledger.html','diet.html']);
-  assert.deepEqual(groups.collect.filter(c=>c.href).map(c=>c.href),['cinema.html','techo.html','kitchen.html','reading.html','bjd.html']);
+  assert.deepEqual(groups.collect.filter(c=>c.href).map(c=>c.href),['reading.html','techo.html','kitchen.html','cinema.html','bjd.html']);
   assert.doesNotMatch(html,/id="pageEvents"|data-section="events"|data-entry-id="(?:stationery-events-slot|screen-events-slot|observe-events-1|doll-events-slot|collab-events-slot|observe-events-2)"/);
   assert.deepEqual([...html.matchAll(/class="db-block db-category" onclick="openCategoryPopup\('([^']+)'\)"/g)].map(match=>match[1]),['daily','collect','rewards']);
   assert.match(html,/\.db-category\{grid-column:1\/-1;/,'the three desktop blocks occupy one row each');
