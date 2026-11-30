@@ -1,11 +1,12 @@
-/* Techo physical inventory. Separate from the Item/List reference archive. */
+/* Shared physical inventory model. Each archive has independent records and reference history. */
 (function (root, factory) {
-  const api = factory();
+  const api = factory(root.PhysicalArchiveModule === 'doll' ? 'doll' : 'techo');
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.TechoInventoryModel = api;
-})(globalThis, function () {
+})(globalThis, function (ARCHIVE) {
   'use strict';
-  const KEY = 'techo_inventory_v1';
+  const KEY = ARCHIVE === 'doll' ? 'doll_inventory_v1' : 'techo_inventory_v1';
+  const DEFAULT_KIND = ARCHIVE === 'doll' ? 'durable' : 'consumable';
   const KINDS = Object.freeze(['consumable', 'retained', 'durable', 'undecided']);
   const LEVELS = Object.freeze(['new', 'light', 'half', 'low', 'finished']);
   const defaultPage = place => ({id:place+'_page_default',name:place.toUpperCase(),heading:place==='stock'?'Stock':'System'});
@@ -50,7 +51,7 @@
     return prefix + '_' + uuid;
   }
   function normalizeItem(input, id) {
-    const kind = KINDS.includes(input.kind) ? input.kind : 'consumable';
+    const kind = KINDS.includes(input.kind) ? input.kind : DEFAULT_KIND;
     const remaining = LEVELS.includes(input.remaining) ? input.remaining : 'new';
     const item = {
       id,
@@ -148,9 +149,50 @@
     repairPrimaries(result);
     return result;
   }
+  // The old Doll catalog and reference lists remain in their original archive.
+  // Only still-owned physical items and their assignments are projected into the new layout.
+  // Do not write on read or re-import after an explicit save (even an empty inventory).
+  function fromDollLegacy(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value) ||
+        (value.items !== undefined && !Array.isArray(value.items)) ||
+        (value.sections !== undefined && !Array.isArray(value.sections))) throw new Error('invalid-doll-legacy');
+    const sectionIds = new Map(), used = new Set();
+    function legacyId(prefix, record, index){
+      const base=prefix+encodeURIComponent(text(record.id)||String(index));
+      let id=base;
+      for(let n=2;used.has(id);n++)id=base+'_'+n;
+      used.add(id);
+      return id;
+    }
+    const groups=(value.sections||[]).map((section,index)=>{
+      if(!section||typeof section!=='object')throw new Error('invalid-doll-legacy');
+      const id=legacyId('legacy_system_',section,index);
+      if(text(section.id)&&!sectionIds.has(text(section.id)))sectionIds.set(text(section.id),id);
+      return {id,name:text(section.name),primaryId:null,image:''};
+    });
+    const items=(value.items||[]).flatMap((item,index)=>{
+      if(!item||typeof item!=='object')throw new Error('invalid-doll-legacy');
+      if(item.disposition||!['pending','active'].includes(item.status))return [];
+      const inUse=item.status==='active';
+      return [{
+        id:legacyId('legacy_item_',item,index),name:item.name,
+        kind:item.category==='consumable'?'consumable':'durable',
+        category:'',remaining:'new',inUse,
+        groupId:inUse?(sectionIds.get(text(item.assignment))||null):null,
+        image:text(item.img),note:text(item.note),
+        price:typeof item.cost==='number'&&item.cost>0?String(item.cost):''
+      }];
+    });
+    return normalize({...empty(),groups,items});
+  }
   function read(storage) {
     const raw = storage.getItem(KEY);
-    return raw === null ? empty() : normalize(JSON.parse(raw));
+    if(raw!==null)return normalize(JSON.parse(raw));
+    if(ARCHIVE==='doll'){
+      const legacy=storage.getItem('doll_db2');
+      if(legacy!==null)return fromDollLegacy(JSON.parse(legacy));
+    }
+    return empty();
   }
   function copy(state) {
     return normalize(state);
@@ -359,5 +401,5 @@
     const term = text(query).toLocaleLowerCase();
     return state.groups.filter(group => !term || searchable([group.name, ...members(state, group.id).flatMap(item => [item.name, item.category, item.note])]).includes(term));
   }
-  return Object.freeze({KEY,KINDS,LEVELS,empty,normalize,read,makeId,itemById,groupById,stockGroupById,historyById,pages,pageById,firstPage,progressKind,hasProgress,isFinished,isConsumed,isPresent,isUsing,light,levelBars,progressLevel,nextLevel,priceText,parseYen,spending,itemPrice,collectionSpending,createItem,updateItem,setRemaining,cycleRemaining,setUsing,removeItem,saveGroup,removeGroup,logCompletion,historyInPage,removeHistory,addPage,renamePage,setPageHeading,reorderPages,removePage,saveStockGroup,removeStockGroup,members,categories,placement,stockItems,activeItems,completedItems,stockGroupItems,stockGroupsInPage,systemsInPage,sortKeys,reorder,stats,filterItems,filterGroups});
+  return Object.freeze({KEY,ARCHIVE,DEFAULT_KIND,KINDS,LEVELS,empty,normalize,read,makeId,itemById,groupById,stockGroupById,historyById,pages,pageById,firstPage,progressKind,hasProgress,isFinished,isConsumed,isPresent,isUsing,light,levelBars,progressLevel,nextLevel,priceText,parseYen,spending,itemPrice,collectionSpending,createItem,updateItem,setRemaining,cycleRemaining,setUsing,removeItem,saveGroup,removeGroup,logCompletion,historyInPage,removeHistory,addPage,renamePage,setPageHeading,reorderPages,removePage,saveStockGroup,removeStockGroup,members,categories,placement,stockItems,activeItems,completedItems,stockGroupItems,stockGroupsInPage,systemsInPage,sortKeys,reorder,stats,filterItems,filterGroups});
 });

@@ -1102,10 +1102,10 @@ body[data-world-id="cbi"][data-world-location="home"] #char-jane img{display:blo
 <div class="page-title" onclick="toggleSection(this)" data-ui="Archive">Archive</div>
 <div class="section-collapse"><div class="entry-grid" data-section="collect">
   <a class="entry-card" href="reading.html" data-entry-id="book"><div class="entry-icon" data-icon="book-line"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5.5C9 3.8 5.8 3.8 3.2 5v14c2.7-1.2 6-1.1 8.8.6 2.8-1.7 6.1-1.8 8.8-.6V5C18.2 3.8 15 3.8 12 5.5Z"/><path d="M12 5.5v14.1"/></svg></div><div class="entry-label" data-ui="Book">Book</div></a>
-  <a class="entry-card" href="techo.html" data-entry-id="techo"><div class="entry-icon">✎</div><div class="entry-label" data-ui="Techo">Techo</div></a>
+  <a class="entry-card" href="bjd.html" data-entry-id="doll"><div class="entry-icon">✦</div><div class="entry-label" data-ui="Doll">Doll</div></a>
   <a class="entry-card" href="kitchen.html" data-entry-id="food-archive" data-home-topic="1" title="联名特典收集" data-ui-title="联名特典收集"><div class="entry-icon">🎟</div><div class="entry-label">ACTIVITY</div></a>
   <a class="entry-card" href="cinema.html" data-entry-id="cinema"><div class="entry-icon" data-icon="cinema-line"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="1.8"/><path d="M7.5 3.5v17M16.5 3.5v17M3.5 8h4m-4 8h4m9-8h4m-4 8h4M7.5 12h9"/></svg></div><div class="entry-label" data-ui="Cinema">Cinema</div></a>
-  <a class="entry-card" href="bjd.html" data-entry-id="doll"><div class="entry-icon">✦</div><div class="entry-label" data-ui="Doll">Doll</div></a>
+  <a class="entry-card" href="techo.html" data-entry-id="techo"><div class="entry-icon">✎</div><div class="entry-label" data-ui="Techo">Techo</div></a>
   <div class="entry-card draft reserved" data-entry-id="collect-topic-2" aria-disabled="true" title="预留" data-ui-title="预留"><div class="entry-icon">＋</div><div class="entry-label" data-ui="专题收集 ②">专题收集 ②</div></div>
 </div>
 </div>
@@ -1203,7 +1203,7 @@ body[data-world-id="cbi"][data-world-location="home"] #char-jane img{display:blo
 
 <script src="world-context.js?v=20261019-diet-split1"></script>
 <script src="activity-migration.js?v=20261129-techo-merge1"></script>
-<script src="cloud-sync.js?v=20261129-stationery-events1"></script>
+<script src="cloud-sync.js?v=20261130-doll1"></script>
 <script src="app-back.js?v=20261010-home-return2"></script>
 <script src="character-runtime.js?v=20261105-late-sleep1"></script>
 <script src="cbi-weather.js?v=20260903-cbi-weather2"></script>
@@ -3444,7 +3444,7 @@ window.addEventListener('resize',function(){
   function modeKey(){return window.innerWidth >= 700 ? 'desktop' : 'mobile';}
   function storageKey(section){
     // A fresh namespace preserves the old custom orders and establishes the new vertical pairs.
-    return (section==='collect'?'entry_order_v4_':'entry_order_v3_') + modeKey() + '_' + section;
+    return (section==='collect'?'entry_order_v5_':'entry_order_v3_') + modeKey() + '_' + section;
   }
 
   grids.forEach(function(grid){
@@ -3470,13 +3470,19 @@ window.addEventListener('resize',function(){
       // Only the Archive order changes. Swap the two legacy positions once,
       // preserving all other custom slots and subsequent manual reorders.
       if(sec==='collect'&&!Array.isArray(saved)){
-        var legacy=JSON.parse(localStorage.getItem('entry_order_v3_'+modeKey()+'_collect'));
+        var legacy=JSON.parse(localStorage.getItem('entry_order_v4_'+modeKey()+'_collect'));
+        var beforeMediaSwap=!Array.isArray(legacy)||!legacy.length;
+        if(beforeMediaSwap)legacy=JSON.parse(localStorage.getItem('entry_order_v3_'+modeKey()+'_collect'));
         if(Array.isArray(legacy)&&legacy.length){
           saved=legacy.slice();
-          var bookIndex=saved.findIndex(function(key){return key==='book'||/(?:^|\/)reading\.html(?:[?#]|$)/.test(key);});
-          var cinemaIndex=saved.findIndex(function(key){return key==='cinema'||/(?:^|\/)cinema\.html(?:[?#]|$)/.test(key);});
-          if(bookIndex>=0&&cinemaIndex>=0&&bookIndex>cinemaIndex){var other=saved[bookIndex];saved[bookIndex]=saved[cinemaIndex];saved[cinemaIndex]=other;}
-          if(bookIndex>=0&&cinemaIndex>=0)localStorage.setItem(storageKey(sec),JSON.stringify(saved));
+          function swapAbove(above,below){
+            var first=saved.findIndex(above),second=saved.findIndex(below);
+            if(first<0||second<0)return false;
+            if(first>second){var other=saved[first];saved[first]=saved[second];saved[second]=other;}
+            return true;
+          }
+          if(beforeMediaSwap)swapAbove(function(key){return key==='book'||/(?:^|\/)reading\.html(?:[?#]|$)/.test(key);},function(key){return key==='cinema'||/(?:^|\/)cinema\.html(?:[?#]|$)/.test(key);});
+          if(swapAbove(function(key){return key==='doll'||/(?:^|\/)bjd\.html(?:[?#]|$)/.test(key);},function(key){return key==='techo'||/(?:^|\/)techo\.html(?:[?#]|$)/.test(key);}))localStorage.setItem(storageKey(sec),JSON.stringify(saved));
           else saved=null;
         }
       }

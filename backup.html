@@ -82,7 +82,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
 <div class="confirm-title" data-ui="确认恢复数据？">确认恢复数据？</div><div class="confirm-msg" id="confirmMsg"></div>
 <div class="confirm-btns"><button class="cbtn-cancel" onclick="hideConfirm()" data-ui="取消">取消</button><button class="cbtn-danger" onclick="runConfirmedRestore()" data-ui="覆盖恢复">覆盖恢复</button></div>
 </div></div>
-<script src="cloud-sync.js?v=20261130-media-archive1"></script>
+<script src="cloud-sync.js?v=20261130-doll1"></script>
 <script src="app-back.js?v=20261010-home-return2"></script>
 <script>
 if(window.__LIMINAL_REDIRECTING) throw new Error('Redirecting to cloud login');
@@ -121,6 +121,9 @@ const SYS=[
 {key:'cbi_db',name:'CBI\u6848\u5377',color:'#B49A61',desc:d=>{if(!d)return'-';return(d.cases||[]).length+'\u4EFD\u6848\u5B97 '+(d.personnel||[]).length+'\u4EFD\u4EBA\u7269\u6863\u6848';}},
 {key:'cbi_contact_db',name:'CBI\u72B6\u6001\u4E0E\u804A\u5929\u5165\u53E3',color:'#A88E54',desc:d=>{if(!d)return'-';return(d.statusHistory||[]).length+'\u6761\u72B6\u6001 '+Object.values(d.chatLinks||{}).filter(Boolean).length+'\u4E2A\u4F1A\u8BDD\u5165\u53E3';}},
 {key:'bjd_db3',name:'BJD',color:'#6B8AFF',desc:d=>{if(!d)return'-';return(d.entries||[]).length+'\u6761';}},
+{key:'doll_db2',name:'Doll · Legacy',color:'#9B8AE8',desc:d=>{if(!d)return'-';return(d.catalogs||[]).length+' List / '+(d.refs||[]).length+' Ref / '+(d.items||[]).length+' Items';}},
+{key:'doll_inventory_v1',name:'Doll · Stock / System',color:'#B39C71',desc:d=>{if(!d)return'-';return(d.items||[]).length+'件 / '+(d.groups||[]).length+'组';}},
+{key:'doll_event_log_v1',name:'Doll · Event',color:'#B9A27A',desc:d=>{if(!d)return'-';return(d.events||[]).length+'场 / '+(d.cart||[]).length+'件暂存';}},
 {key:'techo_db2',name:'\u624B\u8D26',color:'#5BA66B',desc:d=>{if(!d)return'-';return(d.entries||[]).length+'\u6761';}},
 {key:'shop_db',name:'\u5546\u57CE',color:'#D85A30',desc:d=>{if(!d)return'-';return(d.owned||[]).length+'\u4EF6';}},
 {key:'activity_db',name:'旧活动归档',color:'#9B6BCC',desc:collectionDesc},

@@ -5,7 +5,7 @@
   else root.StationeryEventsModel = api;
 })(globalThis, function (Techo) {
   'use strict';
-  const KEY = 'stationery_event_log_v1';
+  const KEY = Techo.ARCHIVE === 'doll' ? 'doll_event_log_v1' : 'stationery_event_log_v1';
   const REASONS = Object.freeze(['sold-out','expensive','unusable','hesitated']);
   const SOURCES = Object.freeze(['bought','bonus']);
   const DEFAULT_CATEGORY_ID = 'category_log';
@@ -33,7 +33,7 @@
     return result;
   }
   function itemFields(input) {
-    const result = {name:text(input.name),category:text(input.category),kind:Techo.KINDS.includes(input.kind)?input.kind:'consumable',image:text(input.image),price:priceText(input.price),note:text(input.note)};
+    const result = {name:text(input.name),category:text(input.category),kind:Techo.KINDS.includes(input.kind)?input.kind:Techo.DEFAULT_KIND,image:text(input.image),price:priceText(input.price),note:text(input.note)};
     if (!result.name) throw new Error('invalid-item');
     return result;
   }

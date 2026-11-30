@@ -31,7 +31,7 @@
     'bjd_db3', 'techo_db2', 'techo_archive_db', 'techo_inventory_v1', 'stationery_event_log_v1', 'shop_db', 'event_db', 'event_presets', 'dungeon_db',
     'kitchen_db', 'kitchen_project_categories_v1', 'kitchen_activity_merge_v1', 'meal_log_db', 'calorie_log_db', 'meal_companion_db', 'nutrition_check_db', 'body_log_db', 'diet_world_state_v1', 'diet_world_tasks_v1',
     'recipe_salad_db', 'recipe_project_config', 'recipe_salad_db__world__cbi', 'recipe_project_config__world__cbi',
-    'activity_db', 'cinema_db', 'cinema_archive_v1', 'stationery_db', 'doll_db2', 'merch_db', 'wallet_db', 'wallet_accounts_v1', 'ledger_world_tasks_v1', 'ledger_world_tasks_v2',
+    'activity_db', 'cinema_db', 'cinema_archive_v1', 'stationery_db', 'doll_db2', 'doll_inventory_v1', 'doll_event_log_v1', 'merch_db', 'wallet_db', 'wallet_accounts_v1', 'ledger_world_tasks_v1', 'ledger_world_tasks_v2',
     'home_modules', 'home_lines', 'home_skins', 'home_skin_custom', 'home_wardrobe_tabs',
     'home_skin_daily', 'home_cg_library', 'home_cg_period', 'shortcut-order', 'home_custom_shortcuts',
     'home_character_runtime', 'home_character_action_packs', 'shared_diary_db',
@@ -52,7 +52,8 @@
     'contact.html': ['cbi_contact_db', 'home_character_runtime', 'schedule_packs', 'schedule_user_events', 'omniverse_world_context', 'cbi_db'],
     'suitcase.html': ['cbi_db', 'omniverse_world_context'],
     'world-empty.html': ['omniverse_world_context'],
-    'bjd.html': ['doll_db2'],
+    'bjd.html': ['doll_db2', 'doll_inventory_v1', 'doll_event_log_v1'],
+    'bjd-legacy.html': ['doll_db2'],
     'merch.html': ['merch_db'],
     'techo.html': ['techo_archive_db', 'techo_inventory_v1', 'stationery_db', 'stationery_event_log_v1'],
     'stationery-events.html': ['stationery_event_log_v1', 'techo_inventory_v1'],
@@ -576,7 +577,7 @@
   function stateLabel(key) {
     const labels = {
       daily_db: '日常', daily_presets: '日常委托模板', gacha_st: '抽卡', bean_st: '豆叶',
-      habit_db: '间隔打卡', story_db: '剧情', cbi_contact_db: 'CBI 状态与聊天入口', bjd_db3: 'BJD', techo_db2: '手账', techo_inventory_v1: '手账 · 持有', stationery_event_log_v1: '手账活动',
+      habit_db: '间隔打卡', story_db: '剧情', cbi_contact_db: 'CBI 状态与聊天入口', bjd_db3: 'BJD', techo_db2: '手账', techo_inventory_v1: '手账 · 持有', stationery_event_log_v1: '手账活动', doll_db2: 'Doll · 旧档案', doll_inventory_v1: 'Doll · 持有', doll_event_log_v1: 'Doll · 活动',
       shop_db: '商城', event_db: '旧活动存档', event_presets: '旧活动模板',
       dungeon_db: '副本库存', kitchen_db: 'ACTIVITY', kitchen_project_categories_v1: 'ACTIVITY 分组', kitchen_activity_merge_v1: 'ACTIVITY 迁移记录', meal_log_db: '现实餐食', calorie_log_db: '卡路里记录', meal_companion_db: '世界饮食陪伴', nutrition_check_db: '营养覆盖',
       body_log_db: '身体记录', diet_world_state_v1: '饮食世界', diet_world_tasks_v1: '饮食世界小事件', jane_world_files_v1: 'Jane 世界档案',

@@ -17,6 +17,7 @@
 
   var HIERARCHICAL_PAGES = {
     'bjd.html': true,
+    'bjd-legacy.html': true,
     'cbi.html': true,
     'cinema.html': true,
     'event.html': true,
@@ -299,8 +300,8 @@
 
   function backWithinHierarchicalView() {
     var view = activeHierarchicalView();
-    if (pageName() === 'techo.html' && view && view.id === 'viewEvents' && global.StationeryEventsPage?.back()) return true;
-    if (pageName() === 'techo.html' && view && (view.id === 'viewInventory' || view.id === 'viewSystem') && global.TechoInventoryPage?.back?.()) return true;
+    if (['techo.html','bjd.html'].includes(pageName()) && view && view.id === 'viewEvents' && global.StationeryEventsPage?.back()) return true;
+    if (['techo.html','bjd.html'].includes(pageName()) && view && (view.id === 'viewInventory' || view.id === 'viewSystem') && global.TechoInventoryPage?.back?.()) return true;
     if (!view || isBaselineView(view)) return false;
     if (pageName() === 'cbi.html' && typeof global.handleBack === 'function') {
       global.handleBack();

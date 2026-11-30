@@ -74,6 +74,7 @@
     categoryHint: ['如本子、纸胶带', 'ノート、マステなど', 'e.g. notebook, washi tape'],
     nameHint: ['物品名称', 'アイテム名', 'Item name']
   };
+  if(M.ARCHIVE==='doll')labels.categoryHint=['如娃衣、假发、素体','ドール服、ウィッグ、素体など','e.g. outfit, wig, doll body'];
   const t = (key, values = {}) => {
     const language = global.AppLanguage?.uiLanguage || 'zh';
     const entry = labels[key];
@@ -106,7 +107,7 @@
   const renderTags=(field,choices,value)=>global.TechoTags.render(field,choices,value);
   const shortLevel=level=>t(levelKeys[level]||level);
   const dataValue=value=>esc(value??'');
-  const PLACES=['stock','system'],prefix=place=>place==='stock'?'ivStock':'ivSystem',pageKey=place=>'techo_'+place+'_page_v1';
+  const PLACES=['stock','system'],prefix=place=>place==='stock'?'ivStock':'ivSystem',pageKey=place=>(M.ARCHIVE==='doll'?'doll':'techo')+'_'+place+'_page_v1';
   function rememberedPage(place){try{return global.sessionStorage?.getItem(pageKey(place))||'';}catch{return '';}}
   const selectedPages={stock:rememberedPage('stock'),system:rememberedPage('system')};
   let root,stockRoot,systemRoot,state=M.empty(),unreadable=false,linkedFromEvents=false;
@@ -376,7 +377,7 @@
     const item=id?M.itemById(state,id):null;if(id&&!item)return toast('stale');
     const stockGroup=M.stockGroupById(state,item?.stockGroupId||options.stockGroup),systemGroup=M.groupById(state,item?.groupId||options.systemGroup);
     const stockPage=M.pageById(state,'stock',stockGroup?.pageId)||activePage('stock'),category=stockGroup?(stockGroup.manual?(stockPage.id===M.firstPage(state,'stock')?'':stockPage.name):(stockGroup.name==='Uncategorized'?'':stockGroup.name)):'';
-    const initialKind=item?.kind||'consumable';
+    const initialKind=item?.kind||M.DEFAULT_KIND;
     const linked=purchasePrices.has(id),linkedPrice=M.priceText(purchasePrices.get(id));
     itemDraft={id,place:mode(),groupId:systemGroup?.id||null,original:signature(item),kind:initialKind,remaining:item?.remaining||'new',inUse:item?M.isUsing(item):!!options.active,image:item?.image||'',manualPrice:item?.price||'',linked,uploading:false,token:++uploadSequence};
     $('ivItemTitle').textContent=t(id?'editItem':'newItem');

@@ -66,6 +66,15 @@
     deleteWish:['删除这条心动记录及其暂存条目？','未購入記録とリスト項目を削除しますか？','Delete this missed-item history and its saved-list entry?'],
     eventCount:['{n} 场','{n} 件','{n} events'],itemCount:['{n} 件','{n} 件','{n} items']
   };
+  if(T.ARCHIVE==='doll'){
+    for(const key of Object.keys(L))L[key]=L[key].map(value=>value.replaceAll('Techo','Doll'));
+    Object.assign(L,{
+      title:['Doll 活动','ドールイベント','Doll events'],
+      eventName:['活动名称','イベント名','Event name'],
+      newEventTitle:['添加活动记录','イベント記録を追加','New event record'],
+      readError:['无法读取活动记录，请刷新后重试','イベント記録を読み込めません','Could not read the event log']
+    });
+  }
   const lang=()=>global.AppLanguage?.uiLanguage||'zh';
   function t(key,values={}){
     const tuple=L[key],source=tuple?tuple[lang()==='ja'?1:lang()==='en'?2:0]:key;
@@ -88,7 +97,7 @@
   let root,state=M.empty(),inventory=T.empty(),logError=false,inventoryError=false;
   let syncPending=typeof global.CloudSync?.whenReady==='function';
   const mutations=new Set(['new-category','delete-tab','new-event','edit-event','edit-summary','add-purchase','add-wish','edit-purchase','edit-wish','toggle-cart']);
-  const VIEW_KEY='stationery_event_view_v1';
+  const VIEW_KEY=T.ARCHIVE==='doll'?'doll_event_view_v1':'stationery_event_view_v1';
   function readViewSelection(){
     try{
       const saved=JSON.parse(global.sessionStorage?.getItem(VIEW_KEY)||'null');
@@ -582,7 +591,7 @@
   }
   function itemOptions(){
     const draft=itemDraft;if(!draft)return;
-    const kind=$('seItemKind').value||draft.kind||'consumable',reason=$('seItemReason').value||draft.reason||'other',existing=$('seExisting').value||'';
+    const kind=$('seItemKind').value||draft.kind||T.DEFAULT_KIND,reason=$('seItemReason').value||draft.reason||'other',existing=$('seExisting').value||'';
     renderTags('seItemKind',T.KINDS.map(v=>tag(v,t(v))),kind);
     renderTags('seItemReason',M.REASONS.map(v=>tag(v,t(v))),reason);
     renderTags('seExisting',[tag('',t('newInventory')),...draft.available.map(item=>tag(item.id,[item.name,item.category].filter(Boolean).join(' · ')))],existing);
@@ -603,7 +612,7 @@
     const item=id?(type==='purchase'?M.purchaseById(state,ownerId,id):M.wishById(state,ownerId,id)):null;
     if(id&&!item)return toast('stale');
     const linked=M.linkedInventoryIds(state);
-    itemDraft={type,eventId:ownerId,id,newId:M.makeId(type),inventoryId:M.makeId('event_item'),original:signature(item),kind:item?.kind||'consumable',reason:item?.reason||'other',image:item?.image||'',uploading:false,token:++uploadSequence,available:type==='purchase'&&!id?inventory.items.filter(item=>!linked.has(item.id)).map(item=>({...item})):[]};
+    itemDraft={type,eventId:ownerId,id,newId:M.makeId(type),inventoryId:M.makeId('event_item'),original:signature(item),kind:item?.kind||T.DEFAULT_KIND,reason:item?.reason||'other',image:item?.image||'',uploading:false,token:++uploadSequence,available:type==='purchase'&&!id?inventory.items.filter(item=>!linked.has(item.id)).map(item=>({...item})):[]};
     $('seItemTitle').textContent=t(type==='purchase'?(id?'editPurchase':'newPurchase'):(id?'editWish':'newWish'));
     $('seItemName').value=item?.name||'';$('seItemCategory').value=item?.category||'';$('seItemPrice').value=item?.price||'';$('seItemNote').value=item?.note||'';
     $('seItemKind').value=itemDraft.kind;$('seItemReason').value=itemDraft.reason;$('seExisting').value='';$('seItemBundle').value=item?.bundle||'';$('seItemCartGroup').value=item?.cartGroup||'';itemOptions();

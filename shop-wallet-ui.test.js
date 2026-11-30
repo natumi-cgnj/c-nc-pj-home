@@ -139,7 +139,7 @@ test('every page that loads the wallet runtime uses the current character cache 
 
 test('cloud sync keeps running everywhere while its status badge stays on Home', () => {
   const pages = [
-    'artist.html', 'backup.html', 'cbi.html', 'cinema.html', 'daily.html', 'dungeon.html',
+    'artist.html', 'backup.html', 'bjd.html', 'bjd-legacy.html', 'cbi.html', 'cinema.html', 'daily.html', 'dungeon.html',
     'dynamics.html', 'event.html', 'gacha.html', 'habit.html', 'index.html', 'kitchen.html',
     'meals.html', 'music.html', 'organize.html', 'reading.html', 'recipe.html', 'schedule.html',
     'shop.html', 'story.html', 'study.html', 'stationery-events.html', 'techo.html', 'wallet.html', 'world-empty.html'
@@ -154,7 +154,7 @@ test('cloud sync keeps running everywhere while its status badge stays on Home',
       assert.match(html,/location\.replace\('techo\.html'/);
       return; // The former stationery event entrance opens the merged Techo.
     }
-    const version = page==='techo.html'?'20261129-techo-merge1':['index.html','backup.html'].includes(page) ? '20261129-stationery-events1' : '20261125-language1';
+    const version = ['index.html','backup.html','techo.html','bjd.html','bjd-legacy.html'].includes(page) ? '20261130-doll1' : ['reading.html','cinema.html'].includes(page) ? '20261130-media-archive1' : '20261125-language1';
     assert.ok(html.includes('cloud-sync.js?v='+version), page);
   });
   assert.match(cloudSync, /function showsCloudBadge\(\)[\s\S]*?=== 'index\.html'/);
