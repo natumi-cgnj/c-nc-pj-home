@@ -8,7 +8,7 @@
   const KEY = ARCHIVE + '_inventory_v1';
   const TITLE = ({techo:'Techo',doll:'Doll',fandom:'Fandom',etc:'Etc.'})[ARCHIVE];
   const COLLECTION = ARCHIVE==='fandom'||ARCHIVE==='etc';
-  const STOCK_IS_HOLDINGS = ARCHIVE==='techo';
+  const STOCK_IS_HOLDINGS = true;
   const DEFAULT_KIND = ARCHIVE === 'techo' ? 'consumable' : 'durable';
   const KINDS = Object.freeze(['consumable', 'retained', 'durable', 'undecided']);
   const LEVELS = Object.freeze(['new', 'light', 'half', 'low', 'finished']);
@@ -332,11 +332,11 @@
   const members = (state, groupId) => state.items.filter(item => item.groupId === groupId);
   const categories = state => [...new Set(state.items.map(item => item.category).filter(Boolean))].sort((a,b) => a.localeCompare(b));
   // placement is the preferred working page, not necessarily exclusive visibility.
-  // Techo STOCK includes every still-owned object, even while in use or in a
-  // combination. Completed retained books stay; spent consumables are history.
-  // The other archives keep their existing pending/sorted workflow.
+  // All physical archive modules show every still-owned object in STOCK,
+  // even while in use, in a combination, or sorted into a collection.
+  // Completed retained objects remain held; spent consumables are history.
   const placement=item=>item.groupId||isUsing(item)||isFinished(item)?'system':'stock';
-  const stockItems=state=>state.items.filter(item=>STOCK_IS_HOLDINGS?isPresent(item):placement(item)==='stock');
+  const stockItems=state=>state.items.filter(isPresent);
   const activeItems=(state,pageId=null)=>state.items.filter(item=>!item.groupId&&isUsing(item)&&(!pageId||item.systemPageId===pageId));
   const completedItems=(state,pageId=null)=>state.items.filter(item=>!item.groupId&&isFinished(item)&&(!pageId||item.systemPageId===pageId));
   const stockGroupItems=(state,id)=>stockItems(state).filter(item=>item.stockGroupId===id);

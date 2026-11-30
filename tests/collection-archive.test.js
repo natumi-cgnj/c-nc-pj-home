@@ -157,7 +157,8 @@ test('real migration preserves every slot, groups, photos, repeat check-ins and 
   const {I,E}=fandom,inv=I.read(store),events=E.read(store);
   assert.equal(events.events.length,4); // two Sushiro campaigns, Subway collab, Chiikawa umbrella
   assert.equal(inv.items.length,2,'two retained copies, not three acquired records or all design slots');
-  assert.equal(I.stockItems(inv).length,1);
+  assert.equal(I.stockItems(inv).length,2,'STOCK includes both pending and sorted owned copies');
+  assert.equal(inv.items.filter(item=>I.placement(item)==='stock').length,1,'one copy is still awaiting sorting');
   assert.equal(inv.items.filter(i=>I.placement(i)==='system').length,1);
   const kitty=events.events.find(e=>e.name.includes('ハローキティ')),purin=events.events.find(e=>e.name.includes('ポムポムプリン'));
   assert.equal(kitty.period,'2026|07.29~09.06');
@@ -220,12 +221,13 @@ test('catalog copy edits follow physical placement, preserve historical gifts, a
   const {I,E}=models('fandom');let {inventory:inv,eventLog}=Migration.project(activityFixture(),'fandom',I,E);
   const event=eventLog.events.find(e=>e.name.includes('ハローキティ')),lane=event.catalogGroups[1],slot=lane.slots[0];
   const record=slot.copies[0],ctx={owner:event,ownerType:'event',category:'サンリオ'};
-  const total=inv.items.length,stock=I.stockItems(inv).length;
+  const total=inv.items.length,stock=I.stockItems(inv).length,pending=inv.items.filter(item=>I.placement(item)==='stock').length;
   const sorted=Catalog.applyCopy(inv,I,ctx,lane,slot,{...record,processStatus:'processed'},record);
   assert.equal(sorted.inventoryId,record.inventoryId);
   inv=I.normalize(inv);
   assert.equal(inv.items.length,total);
-  assert.equal(I.stockItems(inv).length,stock-1);
+  assert.equal(I.stockItems(inv).length,stock,'sorting does not take a copy out of holdings');
+  assert.equal(inv.items.filter(item=>I.placement(item)==='stock').length,pending-1);
   assert.equal(Catalog.copyView(sorted,inv,I).processStatus,'processed');
   const given=Catalog.applyCopy(inv,I,ctx,lane,slot,{...sorted,status:'gifted'},sorted);
   inv=I.normalize(inv);

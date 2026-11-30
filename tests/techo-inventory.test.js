@@ -677,16 +677,27 @@ test('editing stock collections includes grouped and in-use records without chan
   const v=workView(state,'stock');v.click('edit-group',{place:'stock',id:'all-held'},'viewInventory');
   assert.match(v.node('ivMemberPicker').innerHTML,/Rollbahn 换芯本/);assert.match(v.node('ivMemberPicker').innerHTML,/Rollbahn 消耗本/);
 });
-test('Doll, Fandom and Etc retain their existing separate stock and system/collection queues',()=>{
+test('Doll, Fandom and Etc use the same complete physical holdings view, preserving their separate working views',()=>{
   const vm=require('node:vm');
-  for(const module of ['doll','fandom','etc']){
+  for(const module of ['techo','doll','fandom','etc']){
     const ctx=vm.createContext({PhysicalArchiveModule:module});
     for(const script of ['collection-catalog-model.js','techo-inventory-model.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,'..',script),'utf8'),ctx);
-    const M=ctx.TechoInventoryModel;assert.equal(M.STOCK_IS_HOLDINGS,false);
-    let state=M.createItem(M.empty(),{name:'Idle'},'idle');
-    state=M.createItem(state,{name:'Active',inUse:true},'active');
-    state=M.createItem(state,{name:'Grouped'},'grouped');
+    const M=ctx.TechoInventoryModel;assert.equal(M.STOCK_IS_HOLDINGS,true);
+    let state=M.createItem(M.empty(),{name:'Idle',kind:'durable'},'idle');
+    state=M.createItem(state,{name:'Active',inUse:true,kind:'durable'},'active');
+    state=M.createItem(state,{name:'Grouped',kind:'durable'},'grouped');
+    state=M.createItem(state,{name:'Retained',kind:'retained',remaining:'finished'},'retained');
+    state=M.createItem(state,{name:'Used up',kind:'consumable',remaining:'finished'},'spent');
     state=M.saveGroup(state,{name:'Set',memberIds:['grouped']},null,'set');
-    assert.deepEqual(Array.from(M.stockItems(state),x=>x.id),['idle']);
+    assert.deepEqual(Array.from(M.stockItems(state),x=>x.id).sort(),['active','grouped','idle','retained']);
+    assert.deepEqual(Array.from(M.activeItems(state),x=>x.id),['active']);
+    assert.deepEqual(Array.from(M.members(state,'set'),x=>x.id),['grouped']);
+    assert.equal(M.placement(M.itemById(state,'active')),'system');
+    assert.equal(M.placement(M.itemById(state,'grouped')),'system');
+    assert.equal(state.items.length,5,'a record stays unique across views');
+    assert.equal(M.isPresent(M.itemById(state,'spent')),false);
+    const page=readModulePage(module);
+    for(const script of ['techo-inventory-model.js','techo-inventory.js','techo-inventory.css'])assert.ok(page.includes(script+'?v=20261201-held-stock2'));
   }
+  function readModulePage(module){return fs.readFileSync(path.join(__dirname,'..',module==='doll'?'bjd.html':module+'.html'),'utf8');}
 });
