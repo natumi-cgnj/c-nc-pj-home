@@ -46,6 +46,7 @@ test('new purchases create exactly one actual inventory item without overwriting
   assert.equal(T.itemById(inventory,'book').kind,'durable');
   assert.equal(T.itemById(inventory,'book').remaining,'new');
   assert.equal(T.itemById(inventory,'book').image,'https://example.test/book.jpg');
+  assert.equal(T.itemById(inventory,'book').price,'880円','a new physical purchase retains its acquisition price');
   assert.deepEqual(T.itemById(inventory,'old'),T.itemById(prior,'old'));
   assert.equal(prior.items.length,1);
   inventory=T.setUsing(inventory,'book',true);
@@ -66,6 +67,10 @@ test('retroactive event records can link an existing physical item without makin
   assert.equal(result.record.inventoryId,'existing');
   assert.throws(()=>M.addPurchase(result.state,inventory,'b',{name:'same'},{existingItemId:'existing'}),/duplicate-inventory-link/);
   assert.throws(()=>M.addPurchase(result.state,inventory,'b',{name:'missing'},{existingItemId:'missing'}),/missing-inventory-item/);
+  const withPrice=T.createItem(inventory,{name:'有价格的库存',price:'660円',kind:'durable'},'priced');
+  const linked=M.addPurchase(result.state,withPrice,'a',{price:''},{id:'p-priced',existingItemId:'priced'});
+  assert.equal(linked.record.price,'660円','linking an item can reuse its already recorded price');
+  assert.equal(linked.inventory,withPrice);
 });
 test('all missed reasons create cart references; removing from the cart never alters or deletes the event record',()=>{
   let state=base();

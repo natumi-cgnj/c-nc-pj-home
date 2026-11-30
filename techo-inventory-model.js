@@ -11,6 +11,22 @@
   const defaultPage = place => ({id:place+'_page_default',name:place.toUpperCase(),heading:place==='stock'?'Stock':'System'});
   const empty = () => ({version:1,layoutVersion:1,stockPages:[defaultPage('stock')],systemPages:[defaultPage('system')],stockGroups:[],items:[],groups:[]});
   const text = value => typeof value === 'string' ? value.trim() : '';
+  const priceText = value => typeof value==='number'&&Number.isFinite(value)&&value>=0?String(value):text(value);
+  // Both EVENT and the physical collections use the same exact yen/unknown semantics.
+  function parseYen(value){
+    const raw=priceText(value).normalize('NFKC').trim();
+    if(/^(?:無料|无料|免费|free)$/i.test(raw))return 0;
+    const amount=raw.replace(/^(?:¥|JPY)\s*/i,'').replace(/\s*(?:円|日元|JPY|yen)$/i,'').trim();
+    if(!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(amount))return null;
+    const number=Number(amount.replace(/,/g,''));return Number.isSafeInteger(number)?number:null;
+  }
+  function spending(items,priceOf=item=>item.price){
+    let amount=0,known=0,unknown=0;
+    for(const item of items){const value=parseYen(priceOf(item));if(value===null||!Number.isSafeInteger(amount+value))unknown++;else{amount+=value;known++;}}
+    return {amount,known,unknown};
+  }
+  const itemPrice=(item,purchasePrices)=>purchasePrices?.has(item.id)?priceText(purchasePrices.get(item.id)):priceText(item.price);
+  const collectionSpending=(items,purchasePrices)=>spending([...new Map(items.map(item=>[item.id,item])).values()],item=>itemPrice(item,purchasePrices));
   const itemById = (state, id) => state.items.find(item => item.id === id);
   const groupById = (state, id) => state.groups.find(group => group.id === id);
   const stockGroupById = (state,id) => state.stockGroups.find(group=>group.id===id);
@@ -39,6 +55,7 @@
       remaining, // Kept when management type changes; visible only for consumables.
       inUse: input.inUse === true,
       image: text(input.image),
+      price: priceText(input.price),
       note: text(input.note),
       groupId: text(input.groupId) || null,
       stockGroupId: text(input.stockGroupId) || null,
@@ -49,7 +66,7 @@
     return item;
   }
   function normalizeGroup(input, id) {
-    const group = {id, name: text(input.name), primaryId: text(input.primaryId) || null,pageId:text(input.pageId)||null};
+    const group = {id, name: text(input.name), primaryId: text(input.primaryId) || null,pageId:text(input.pageId)||null,image:text(input.image)};
     if (!group.id || !group.name) throw new Error('invalid-group');
     return group;
   }
@@ -58,7 +75,7 @@
     if(!page.id||!page.name)throw new Error('invalid-page');return page;
   }
   function normalizeStockGroup(input,id){
-    const group={id,name:text(input?.name),pageId:text(input?.pageId)||null,manual:input?.manual===true};
+    const group={id,name:text(input?.name),pageId:text(input?.pageId)||null,manual:input?.manual===true,image:text(input?.image)};
     if(!group.id||!group.name)throw new Error('invalid-stock-group');return group;
   }
   function requirePage(state,place,id){if(!pageById(state,place,id))throw new Error('missing-page');return id;}
@@ -77,7 +94,7 @@
     if(matching)return matching.id;
     const base='stock_auto_'+encodeURIComponent(JSON.stringify([destination,name]));let id=base;
     for(let i=2;stockGroupById(state,id);i++)id=base+'_'+i;
-    state.stockGroups.push({id,name,pageId:destination,manual:false});return id;
+    state.stockGroups.push({id,name,pageId:destination,manual:false,image:''});return id;
   }
   function normalize(value) {
     if (!value || value.version !== 1 || !Array.isArray(value.items) || !Array.isArray(value.groups)) {
@@ -170,7 +187,8 @@
     const next = copy(state);
     if (id && !groupById(next, id)) throw new Error('missing-group');
     if (!id && groupById(next, newId)) throw new Error('duplicate-id');
-    const group = normalizeGroup({...fields,pageId:fields.pageId||groupById(next,id)?.pageId||firstPage(next,'system')}, id || newId);
+    const old=groupById(next,id);
+    const group = normalizeGroup({...fields,pageId:fields.pageId||old?.pageId||firstPage(next,'system'),image:fields.image===undefined?old?.image:fields.image}, id || newId);
     requirePage(next,'system',group.pageId);
     // One physical object, one current group. The primary is also a member.
     const desired = new Set([...(fields.memberIds || []), ...(group.primaryId ? [group.primaryId] : [])]);
@@ -209,7 +227,7 @@
   function saveStockGroup(state,fields,id=null,newId=makeId('stock_group')){
     const next=copy(state),old=id?stockGroupById(next,id):null;
     if(id&&!old)throw new Error('missing-stock-group');if(!id&&stockGroupById(next,newId))throw new Error('duplicate-id');
-    const group=normalizeStockGroup({name:fields.name,pageId:fields.pageId||old?.pageId||firstPage(next,'stock'),manual:true},id||newId);
+    const group=normalizeStockGroup({name:fields.name,pageId:fields.pageId||old?.pageId||firstPage(next,'stock'),manual:true,image:fields.image===undefined?old?.image:fields.image},id||newId);
     requirePage(next,'stock',group.pageId);
     if(id)next.stockGroups[next.stockGroups.findIndex(entry=>entry.id===id)]=group;else next.stockGroups.unshift(group);
     if(Array.isArray(fields.memberIds)){
@@ -306,5 +324,5 @@
     const term = text(query).toLocaleLowerCase();
     return state.groups.filter(group => !term || searchable([group.name, ...members(state, group.id).flatMap(item => [item.name, item.category, item.note])]).includes(term));
   }
-  return Object.freeze({KEY,KINDS,LEVELS,empty,normalize,read,makeId,itemById,groupById,stockGroupById,pages,pageById,firstPage,isFinished,isUsing,light,levelBars,progressLevel,nextLevel,createItem,updateItem,setRemaining,cycleRemaining,setUsing,removeItem,saveGroup,removeGroup,addPage,renamePage,setPageHeading,reorderPages,removePage,saveStockGroup,removeStockGroup,members,categories,placement,stockItems,activeItems,completedItems,stockGroupItems,stockGroupsInPage,systemsInPage,sortKeys,reorder,stats,filterItems,filterGroups});
+  return Object.freeze({KEY,KINDS,LEVELS,empty,normalize,read,makeId,itemById,groupById,stockGroupById,pages,pageById,firstPage,isFinished,isUsing,light,levelBars,progressLevel,nextLevel,priceText,parseYen,spending,itemPrice,collectionSpending,createItem,updateItem,setRemaining,cycleRemaining,setUsing,removeItem,saveGroup,removeGroup,addPage,renamePage,setPageHeading,reorderPages,removePage,saveStockGroup,removeStockGroup,members,categories,placement,stockItems,activeItems,completedItems,stockGroupItems,stockGroupsInPage,systemsInPage,sortKeys,reorder,stats,filterItems,filterGroups});
 });

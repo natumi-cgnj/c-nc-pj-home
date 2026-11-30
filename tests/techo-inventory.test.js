@@ -282,7 +282,7 @@ function workView(seed,initial='system',priorSession=null){
     handlers.get(surface+':pointerdown')(ev(x));const hold=Array.from(timers).find(([_,t])=>t.ms===460);assert.ok(hold);timers.delete(hold[0]);hold[1].fn();
     return {move(pos){listeners.get('pointermove')(ev(pos));},finish(){listeners.get('pointerup')(ev(x));}};
   }
-  return {node,click,submit,change,read:()=>inv.read(storage),setMode,storage,window,switches,drag,dragPage};
+  return {node,click,submit,change,read:()=>inv.read(storage),setMode,storage,window,switches,drag,dragPage,storageEvent:key=>listeners.get('storage')?.({key})};
 }
 
 test('the new rows expand in place, and placing or unplacing a record moves it between the two working pages',()=>{
@@ -485,4 +485,73 @@ test('item categories are learned only from actual records and STOCK does not of
   assert.equal(v.node('ivItemGroupField').hidden,false);assert.ok(v.node('ivItemGroupTags').choices.some(choice=>choice.value==='daily'));
   v.node('ivItemGroup').value='daily';v.change('ivItemGroup');v.submit('ivItemForm');assert.equal(inv.itemById(v.read(),'clip').groupId,'daily');
   v.click('edit-item',{id:'m5'},'viewSystem');assert.equal(v.node('ivItemGroupField').hidden,false);assert.equal(v.node('ivItemGroup').value,'daily');
+});
+
+test('collection covers persist separately from item photos through editing, page moves, and normalization',()=>{
+  let state=fixture();state=inv.updateItem(state,'tape',{image:'https://example.test/tape.jpg',price:'800円'});
+  state=inv.addPage(state,'stock','Tape','tape-page');state=inv.addPage(state,'system','Notebooks','set-page');
+  state=inv.saveStockGroup(state,{name:'mt',image:'https://example.test/brand.jpg',memberIds:['tape']},null,'mt');
+  state=inv.saveGroup(state,{name:'M5',primaryId:'notebook-a',memberIds:['refill'],image:'https://example.test/notebook-set.jpg'},null,'set');
+  state=inv.saveStockGroup(state,{name:'mt collection',pageId:'tape-page'},'mt');
+  state=inv.saveGroup(state,{name:'M5 daily',primaryId:'notebook-a',memberIds:['refill'],pageId:'set-page'},'set');
+  state=inv.normalize(JSON.parse(JSON.stringify(state)));
+  assert.equal(inv.stockGroupById(state,'mt').image,'https://example.test/brand.jpg');
+  assert.equal(inv.groupById(state,'set').image,'https://example.test/notebook-set.jpg');
+  assert.equal(inv.itemById(state,'tape').image,'https://example.test/tape.jpg');
+  assert.equal(inv.itemById(state,'tape').price,'800円');
+  state=inv.saveStockGroup(state,{name:'mt collection',image:''},'mt');
+  assert.equal(inv.stockGroupById(state,'mt').image,'');assert.equal(inv.itemById(state,'tape').image,'https://example.test/tape.jpg');
+});
+
+test('both collection editors upload and remove an independent cover without changing member photos',async()=>{
+  let seed=fixture();seed=inv.updateItem(seed,'charm',{image:'https://example.test/charm.jpg'});seed=inv.updateItem(seed,'notebook-a',{image:'https://example.test/notebook.jpg'});
+  seed=inv.saveGroup(seed,{name:'Daily',primaryId:'notebook-a',memberIds:['refill']},null,'daily');
+  const v=workView(seed,'stock'),groupId=inv.itemById(seed,'charm').stockGroupId,stock=()=>v.node('ivStockList').innerHTML,system=()=>v.node('ivSystemList').innerHTML;
+  assert.match(stock(),/charm\.jpg/);assert.match(system(),/notebook\.jpg/);
+  v.click('edit-group',{id:groupId,place:'stock'},'viewInventory');
+  assert.equal(v.node('ivGroupEditPhoto').hidden,true);
+  let resolve;v.window.CloudinaryAssets={uploadImage:()=>new Promise(r=>{resolve=r;}),describeError:e=>e.message};
+  v.node('ivGroupPhoto').files=[{type:'image/jpeg',size:100}];v.change('ivGroupPhoto');
+  assert.equal(v.node('ivSaveGroup').disabled,true);v.submit('ivGroupForm');assert.equal(v.storage.writes,0);
+  resolve('https://example.test/clip-cover.jpg');await new Promise(setImmediate);
+  assert.equal(v.node('ivSaveGroup').disabled,false);assert.equal(v.node('ivGroupEditPhoto').src,'https://example.test/clip-cover.jpg');v.submit('ivGroupForm');
+  assert.equal(inv.stockGroupById(v.read(),groupId).image,'https://example.test/clip-cover.jpg');assert.match(stock(),/clip-cover\.jpg/);assert.equal(inv.itemById(v.read(),'charm').image,'https://example.test/charm.jpg');
+  v.setMode('system');v.click('edit-group',{id:'daily',place:'system'},'viewSystem');
+  v.node('ivGroupPhoto').files=[{type:'image/png',size:100}];v.change('ivGroupPhoto');resolve('https://example.test/system-cover.png');await new Promise(setImmediate);v.submit('ivGroupForm');
+  assert.equal(inv.groupById(v.read(),'daily').image,'https://example.test/system-cover.png');assert.match(system(),/system-cover\.png/);
+  assert.equal(inv.itemById(v.read(),'notebook-a').image,'https://example.test/notebook.jpg');
+  v.click('edit-group',{id:'daily',place:'system'},'viewSystem');assert.equal(v.node('ivGroupEditPhoto').src,'https://example.test/system-cover.png');
+  v.click('remove-group-image');v.submit('ivGroupForm');assert.equal(inv.groupById(v.read(),'daily').image,'');assert.doesNotMatch(system(),/system-cover\.png/);assert.match(system(),/notebook\.jpg/);
+  v.click('edit-group',{id:'daily',place:'system'},'viewSystem');v.node('ivGroupPhoto').files=[{type:'image/png',size:100}];v.change('ivGroupPhoto');const oldResolve=resolve;
+  v.click('close-group');v.setMode('stock');v.click('edit-group',{id:groupId,place:'stock'},'viewInventory');oldResolve('https://example.test/late.png');await new Promise(setImmediate);
+  assert.equal(v.node('ivGroupEditPhoto').src,'https://example.test/clip-cover.jpg','a late upload cannot overwrite a different draft');
+  v.window.CloudinaryAssets.uploadImage=async()=>{throw new Error('Cloudinary upload failed');};v.node('ivGroupPhoto').files=[{type:'image/png',size:100}];v.change('ivGroupPhoto');await new Promise(setImmediate);
+  assert.match(v.node('ivGroupMessage').textContent,/Cloudinary upload failed/);assert.equal(v.node('ivSaveGroup').disabled,false);assert.equal(v.node('ivGroupEditPhoto').src,'https://example.test/clip-cover.jpg');
+});
+
+test('right-aligned collection spending uses linked EVENT prices, manual prices, free and unknown correctly',()=>{
+  const E=require('../stationery-events-model.js');let seed=inv.empty();
+  for(const [id,name,category,price] of [['tape','Tape A','胶带',''],['other','Tape B','胶带','２５０円'],['free','Gift','胶带','無料'],['unknown','Unknown tape','胶带',''],['book','M5','本子',''],['refill','Refill','内页','660']])seed=inv.createItem(seed,{name,category,price,kind:id==='book'?'durable':'consumable'},id);
+  seed=inv.saveGroup(seed,{name:'M5 set',primaryId:'book',memberIds:['refill']},null,'daily');
+  let events=E.newEvent(E.empty(),{name:'Stationery meeting',date:'2026-11-28'},'event');
+  events=E.addPurchase(events,seed,'event',{price:'500円'},{existingItemId:'tape',id:'bought-tape'}).state;
+  events=E.addPurchase(events,seed,'event',{price:'¥7,700'},{existingItemId:'book',id:'bought-book'}).state;
+  events=E.addWish(events,'event',{name:'Not bought',price:'99999'},'wish');
+  const v=workView(seed,'stock');v.window.StationeryEventsModel=E;v.storage.data.set(E.KEY,JSON.stringify(events));v.storageEvent(E.KEY);
+  const stock=()=>v.node('ivStockList').innerHTML,system=()=>v.node('ivSystemList').innerHTML;
+  assert.match(stock(),/<span class="se-event-spend"[^>]*>¥750\+<\/span>/);
+  assert.match(system(),/<span class="se-event-spend"[^>]*>¥8,360<\/span>/);
+  assert.doesNotMatch(stock(),/8,360|99,999/);assert.doesNotMatch(system(),/99,999/);
+  const groupId=inv.itemById(seed,'tape').stockGroupId,items=inv.stockGroupItems(seed,groupId);
+  assert.deepEqual(inv.collectionSpending([...items,items[0]],E.purchasePrices(events)),{amount:750,known:3,unknown:1});
+  assert.deepEqual(inv.collectionSpending([{id:'only',price:''}],new Map()),{amount:0,known:0,unknown:1});
+  assert.deepEqual(inv.collectionSpending([{id:'only',price:'900円'}],new Map([['only','']])),{amount:0,known:0,unknown:1},'clearing an EVENT price does not reuse an outdated purchase snapshot');
+  v.click('edit-item',{id:'tape'},'viewInventory');assert.equal(v.node('ivItemPrice').value,'500円');assert.equal(v.node('ivItemPrice').readOnly,true);
+  assert.equal(v.node('ivItemPriceSource').hidden,false);v.node('ivItemPrice').value='1';v.submit('ivItemForm');assert.equal(inv.itemById(v.read(),'tape').price,'');assert.match(stock(),/>¥750\+<\/span>/);
+  v.click('edit-item',{id:'unknown'},'viewInventory');assert.equal(v.node('ivItemPrice').readOnly,false);v.node('ivItemPrice').value='无料';v.submit('ivItemForm');assert.match(stock(),/>¥750<\/span>/);
+  events=E.updatePurchase(events,'event','bought-tape',{price:'800円'});v.storage.data.set(E.KEY,JSON.stringify(events));v.storageEvent(E.KEY);assert.match(stock(),/>¥1,050<\/span>/);
+  events=E.updatePurchase(events,'event','bought-tape',{price:''});v.storage.data.set(E.KEY,JSON.stringify(events));v.storageEvent(E.KEY);assert.match(stock(),/>¥250\+<\/span>/);
+  v.click('edit-item',{id:'tape'},'viewInventory');assert.equal(v.node('ivItemPrice').value,'');assert.equal(v.node('ivItemPrice').readOnly,true);v.click('close-item');
+  v.setMode('system');v.click('edit-item',{id:'refill'},'viewSystem');v.node('ivItemPrice').value='440円';v.submit('ivItemForm');assert.match(system(),/>¥8,140<\/span>/);
+  assert.equal(inv.itemById(v.read(),'refill').price,'440円');
 });

@@ -13,24 +13,7 @@
   const empty = () => ({version:1,categoryLayout:1,categories:[defaultCategory()],events:[],cart:[]});
   const text = value => typeof value === 'string' ? value.trim() : '';
   const lines = values => (Array.isArray(values) ? values : []).map(text).filter(Boolean);
-  const priceText = value => typeof value==='number'&&Number.isFinite(value)&&value>=0?String(value):text(value);
-  function parseYen(value) {
-    const raw=priceText(value).normalize('NFKC').trim();
-    if(/^(?:無料|无料|免费|free)$/i.test(raw))return 0;
-    const amount=raw.replace(/^(?:¥|JPY)\s*/i,'').replace(/\s*(?:円|日元|JPY|yen)$/i,'').trim();
-    if(!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(amount))return null;
-    const number=Number(amount.replace(/,/g,''));
-    return Number.isSafeInteger(number)?number:null;
-  }
-  function spending(items) {
-    let amount=0,known=0,unknown=0;
-    for(const item of items){
-      const value=parseYen(item.price);
-      if(value===null||!Number.isSafeInteger(amount+value))unknown++;
-      else{amount+=value;known++;}
-    }
-    return {amount,known,unknown};
-  }
+  const {priceText,parseYen,spending}=Techo;
   // Prices are the source of truth; legacy acquisition types must not change totals.
   const eventSpending = event => spending(event.purchases);
   const makeId = prefix => Techo.makeId(prefix);
@@ -190,6 +173,7 @@
   function linkedInventoryIds(state) {
     return new Set(state.events.flatMap(e=>e.purchases.map(p=>p.inventoryId)));
   }
+  const purchasePrices=state=>new Map(state.events.flatMap(event=>event.purchases.map(record=>[record.inventoryId,record.price])));
   function addPurchase(state,inventory,eventId,fields,options={}) {
     const next=copy(state),event=requireEvent(next,eventId),id=options.id||makeId('purchase');
     assertFreeRecordId(event,id);
@@ -199,12 +183,12 @@
     if(existingId) {
       const item=Techo.itemById(inventory,existingId);
       if(!item)throw new Error('missing-inventory-item');
-      record=purchaseRecord({...item,...fields},id,existingId);
+      record=purchaseRecord({...item,...fields,price:priceText(fields?.price)||priceText(item.price)},id,existingId);
     } else {
       record=purchaseRecord(fields,id,inventoryId);
       // This is the only action that creates a physical record. Never recreate one from history on load.
       nextInventory=Techo.createItem(inventory,{
-        name:record.name,category:record.category,kind:record.kind,image:record.image,note:record.note,remaining:'new',inUse:false
+        name:record.name,category:record.category,kind:record.kind,image:record.image,price:record.price,note:record.note,remaining:'new',inUse:false
       },inventoryId);
     }
     event.purchases.push(record);
@@ -343,5 +327,5 @@
     return result;
   }
   const eventsInCategory=(state,id=null)=>sortedEvents(state).filter(event=>(event.categoryId||state.categories[0].id)===(id||state.categories[0].id));
-  return Object.freeze({KEY,REASONS,SOURCES,DEFAULT_CATEGORY_ID,empty,normalize,read,makeId,metadata,parseYen,spending,eventSpending,eventById,categoryById,addCategory,renameCategory,setCategoryHeading,reorderCategories,removeCategory,eventsInCategory,purchaseById,wishById,newEvent,updateEvent,removeEvent,linkedInventoryIds,addPurchase,updatePurchase,removePurchase,addWish,updateWish,removeWish,isInCart,setCartActive,cartRows,cartGroupName,purchaseGroups,cartGroups,itemSortKey,cartSortKey,sortKeys,reorderItems,sortedEvents,saveNewPurchase});
+  return Object.freeze({KEY,REASONS,SOURCES,DEFAULT_CATEGORY_ID,empty,normalize,read,makeId,metadata,parseYen,spending,eventSpending,eventById,categoryById,addCategory,renameCategory,setCategoryHeading,reorderCategories,removeCategory,eventsInCategory,purchaseById,wishById,newEvent,updateEvent,removeEvent,linkedInventoryIds,purchasePrices,addPurchase,updatePurchase,removePurchase,addWish,updateWish,removeWish,isInCart,setCartActive,cartRows,cartGroupName,purchaseGroups,cartGroups,itemSortKey,cartSortKey,sortKeys,reorderItems,sortedEvents,saveNewPurchase});
 });

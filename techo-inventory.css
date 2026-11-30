@@ -59,7 +59,9 @@
 .iv-dialog-head h2{font-size:15px;font-weight:600;line-height:1.4;color:#333}
 .iv-close{width:28px;height:28px;padding:0;border:0;background:none;color:#aaa;font-size:21px;line-height:1;cursor:pointer}
 .iv-label{display:block;font-size:12px;font-weight:400;color:#999;margin:12px 0 4px;line-height:1.4}
+.iv-price-source{font-size:10px;color:#b0a89b;letter-spacing:.35px;margin-left:4px}
 .iv-form input:not([type=file]):not([type=hidden]),.iv-form textarea{display:block;width:100%;min-width:0;padding:10px 12px;border:1px solid #e0e0e0;border-radius:8px;background:#fff;color:#1a1a1a;font-size:14px;line-height:1.4}
+.iv-form input[type=text][readonly]{color:#888;background:#fafafa}
 .iv-form input:focus,.iv-form textarea:focus{border-color:#c9c9c9;outline:none}
 .iv-form input::placeholder{color:#bbb}
 .iv-form textarea{resize:vertical;min-height:48px}

@@ -31,6 +31,9 @@
     name: ['名称', '名前', 'Name'],
     note: ['备注', 'メモ', 'Notes'],
     image: ['照片', '写真', 'Photo'],
+    cover: ['封面', '表紙', 'Cover'],
+    price: ['价格', '価格', 'Price'],
+    spend: ['购入金额', '購入金額', 'Total spent'],
     selectImage: ['选择照片', '写真を選ぶ', 'Choose photo'],
     removeImage: ['移除照片', '写真を削除', 'Remove photo'],
     group: ['所属组合', '所属セット', 'Current set'],
@@ -102,6 +105,7 @@
   function rememberedPage(place){try{return global.sessionStorage?.getItem(pageKey(place))||'';}catch{return '';}}
   const selectedPages={stock:rememberedPage('stock'),system:rememberedPage('system')};
   let root,stockRoot,systemRoot,state=M.empty(),unreadable=false,linkedFromEvents=false;
+  let purchasePrices=new Map();
   const activePage=place=>M.pageById(state,place,selectedPages[place])||M.pages(state,place)[0];
   function setPage(place,id){selectedPages[place]=id;try{global.sessionStorage?.setItem(pageKey(place),id);}catch{}}
   let itemDraft=null,groupDraft=null,pageDraft=null,uploadSequence=0;
@@ -128,6 +132,8 @@
         <label class="iv-label" for="ivItemCategory">${mark('category')}</label>
         <input type="text" id="ivItemCategory" maxlength="60">
         <div class="techo-tags" id="ivItemCategoryTags" role="group"></div>
+        <label class="iv-label" for="ivItemPrice">${mark('price')} <span class="iv-price-source" id="ivItemPriceSource" hidden>EVENT</span></label>
+        <input type="text" id="ivItemPrice" maxlength="60">
         <div class="iv-label">${mark('kind')}</div>${fieldTags('ivItemKind')}
         <div id="ivItemRemainingField"><div class="iv-label">${mark('remaining')}</div><input type="hidden" id="ivItemRemaining"><div id="ivDraftProgress" class="iv-draft-progress"></div></div>
         <div id="ivItemUseField"><div class="iv-label">${mark('usage')}</div>${fieldTags('ivItemUse')}</div>
@@ -146,13 +152,15 @@
       <form id="ivGroupForm" class="iv-form" autocomplete="off">
         <div class="iv-dialog-head"><h2 id="ivGroupTitle"></h2><button type="button" class="iv-close" data-action="close-group" data-close data-iv-aria="cancel">×</button></div>
         <label class="iv-label" for="ivGroupName" id="ivGroupNameLabel"></label><input type="text" id="ivGroupName" maxlength="120" required autofocus>
+        <div class="iv-label">${mark('cover')}</div>
+        <div class="iv-image-field"><img id="ivGroupEditPhoto" alt="" hidden><div class="iv-image-actions"><button type="button" class="iv-text-action" data-action="select-group-image" data-iv-text="selectImage"></button><button type="button" class="iv-text-action muted" id="ivGroupRemovePhoto" data-action="remove-group-image" data-iv-text="removeImage" hidden></button><input type="file" id="ivGroupPhoto" accept="image/*" hidden></div></div>
         <div class="iv-label">${mark('page')}</div>${fieldTags('ivGroupPage',true)}
         <div id="ivGroupPrimaryField"><div class="iv-label">${mark('primary')}</div><input type="hidden" id="ivGroupPrimary"><div class="iv-primary-selection" id="ivPrimarySelection"></div></div>
         <div class="iv-picker-heading"><div class="iv-label" id="ivGroupMembersLabel"></div><span class="iv-member-count" id="ivMemberCount"></span></div>
         <input type="search" id="ivMemberQuery" data-iv-placeholder="searchMembers" autocomplete="off" hidden>
         <div class="iv-member-picker" id="ivMemberPicker"></div>
         <p class="iv-form-message" id="ivGroupMessage" role="alert"></p>
-        <div class="iv-form-actions btn-row"><button type="button" class="btn btn-del" id="ivDeleteGroup" data-action="delete-group" data-iv-text="deleteGroup"></button><button type="button" class="btn btn-cancel" data-action="close-group" data-close data-iv-text="cancel"></button><button type="submit" class="btn btn-primary" data-iv-text="save"></button></div>
+        <div class="iv-form-actions btn-row"><button type="button" class="btn btn-del" id="ivDeleteGroup" data-action="delete-group" data-iv-text="deleteGroup"></button><button type="button" class="btn btn-cancel" data-action="close-group" data-close data-iv-text="cancel"></button><button type="submit" class="btn btn-primary" id="ivSaveGroup" data-iv-text="save"></button></div>
       </form>
     </dialog>
     <dialog class="iv-dialog" id="ivPageDialog" data-app-back-layer aria-labelledby="ivPageTitle">
@@ -166,6 +174,11 @@
     return '<span class="iv-media'+(small?' iv-media-small':'')+'" aria-hidden="true">'+(url?'<img loading="lazy" draggable="false" alt="" src="'+esc(url)+'">':'<span class="iv-monogram">'+initial+'</span>')+'</span>';
   }
   function coverFor(items){return items.find(item=>imageURL(item.image))||items[0];}
+  const collectionCover=(group,fallback)=>imageURL(group.image)?{image:group.image,name:group.name}:fallback||{name:group.name};
+  function collectionSpend(items){
+    const total=M.collectionSpending(items,purchasePrices),amount=total.unknown&&!total.known?'—':'¥'+total.amount.toLocaleString('ja-JP')+(total.unknown?'+':'');
+    return '<span class="se-event-spend" aria-label="'+esc(t('spend')+' '+amount)+'" title="'+h('spend')+'">'+esc(amount)+'</span>';
+  }
   function actionButton(action,label,attrs=''){return '<button type="button" class="iv-text-action" data-action="'+action+'" '+attrs+'>'+h(label)+'</button>';}
   const emptyView=key=>'<div class="se-empty small">'+h(key)+'</div>';
   const sortAttrs=(scope,pageId='',groupId='')=>' data-iv-sort-scope="'+esc(scope)+'" data-iv-sort-page="'+esc(pageId)+'" data-iv-sort-group="'+esc(groupId)+'"';
@@ -188,26 +201,26 @@
   }
   const panelId=(place,id)=>'ivPanel-'+encodeURIComponent(JSON.stringify([place,id]));
   function stockRow(group){
-    const items=M.stockGroupItems(state,group.id),open=expandedStock.has(group.id),cover=coverFor(items)||{name:group.name},panel=panelId('stock',group.id);
+    const items=M.stockGroupItems(state,group.id),open=expandedStock.has(group.id),cover=collectionCover(group,coverFor(items)),panel=panelId('stock',group.id);
     const attrs='data-place="stock" data-id="'+dataValue(group.id)+'"';
     const detail='<div class="se-expanded-tools">'+actionButton('edit-group','edit',attrs)+'</div>'+detailGroup('itemsHeading',plus('add-item','data-stock-group="'+dataValue(group.id)+'"'),items.length?items.map(item=>itemRow(item)).join(''):emptyView('noItems'),sortAttrs('stock-items',group.pageId,group.id));
-    return '<article class="se-event-entry iv-stock-entry"'+sortKeyAttr(group.id)+'><button type="button" class="se-event-card iv-system-card" data-iv-sort-handle data-action="toggle-stock-group" data-id="'+dataValue(group.id)+'" aria-expanded="'+open+'" aria-controls="'+dataValue(panel)+'"><span class="iv-system-cover">'+media(cover)+'</span><span class="se-event-info"><strong class="se-event-name">'+esc(group.name)+'</strong></span></button><div class="se-event-expanded" id="'+dataValue(panel)+'"'+(open?'':' hidden')+'>'+(open?detail:'')+'</div></article>';
+    return '<article class="se-event-entry iv-stock-entry"'+sortKeyAttr(group.id)+'><button type="button" class="se-event-card iv-system-card" data-iv-sort-handle data-action="toggle-stock-group" data-id="'+dataValue(group.id)+'" aria-expanded="'+open+'" aria-controls="'+dataValue(panel)+'"><span class="iv-system-cover">'+media(cover)+'</span><span class="se-event-info"><strong class="se-event-name">'+esc(group.name)+'</strong></span>'+collectionSpend(items)+'</button><div class="se-event-expanded" id="'+dataValue(panel)+'"'+(open?'':' hidden')+'>'+(open?detail:'')+'</div></article>';
   }
   function detailGroup(label,action,rows,attrs=''){
     return '<section class="iv-detail-group"><div class="iv-detail-heading"><h3>'+h(label)+'</h3>'+action+'</div><div class="se-bundle-items se-item-list"'+attrs+'>'+rows+'</div></section>';
   }
   function systemRow(group){
-    const items=M.members(state,group.id),primary=items.find(item=>item.id===group.primaryId),others=items.filter(item=>item.id!==group.primaryId),open=expandedSystems.has(group.id),cover=primary||coverFor(items)||{name:group.name},panel=panelId('system',group.id);
+    const items=M.members(state,group.id),primary=items.find(item=>item.id===group.primaryId),others=items.filter(item=>item.id!==group.primaryId),open=expandedSystems.has(group.id),cover=collectionCover(group,primary||coverFor(items)),panel=panelId('system',group.id);
     const note=primary&&primary.name!==group.name?'<span class="se-event-location">'+esc(primary.name)+'</span>':'';
     const detail='<div class="se-expanded-tools">'+actionButton('edit-group','edit','data-place="system" data-id="'+dataValue(group.id)+'"')+'</div>'+
       (primary?detailGroup('primaryHeading','',itemRow(primary,false,false)):'')+
       detailGroup('membersHeading',plus('add-item','data-system-group="'+dataValue(group.id)+'"'),others.length?others.map(item=>itemRow(item)).join(''):emptyView('noMembers'),sortAttrs('members',group.pageId,group.id));
-    return '<article class="se-event-entry iv-system-entry"'+sortKeyAttr(group.id)+'><button type="button" class="se-event-card iv-system-card" data-iv-sort-handle data-action="toggle-system" data-id="'+dataValue(group.id)+'" aria-expanded="'+open+'" aria-controls="'+dataValue(panel)+'"><span class="iv-system-cover">'+media(cover)+'</span><span class="se-event-info"><strong class="se-event-name">'+esc(group.name)+'</strong>'+note+'</span></button>'+
+    return '<article class="se-event-entry iv-system-entry"'+sortKeyAttr(group.id)+'><button type="button" class="se-event-card iv-system-card" data-iv-sort-handle data-action="toggle-system" data-id="'+dataValue(group.id)+'" aria-expanded="'+open+'" aria-controls="'+dataValue(panel)+'"><span class="iv-system-cover">'+media(cover)+'</span><span class="se-event-info"><strong class="se-event-name">'+esc(group.name)+'</strong>'+note+'</span>'+collectionSpend(items)+'</button>'+
       '<div class="se-event-expanded" id="'+dataValue(panel)+'"'+(open?'':' hidden')+'>'+(open?detail:'')+'</div></article>';
   }
   function systemSection(pageId,key,title,items){
     const open=sectionOpen(pageId,key),panel=panelId('system',foldKey(pageId,key));
-    return '<article class="se-event-entry iv-system-entry iv-standalone-entry"><button type="button" class="se-event-card" data-action="toggle-system-section" data-id="'+key+'" aria-expanded="'+open+'" aria-controls="'+dataValue(panel)+'"><span class="iv-system-cover">'+media(coverFor(items))+'</span><span class="se-event-info"><strong class="se-event-name">'+h(title)+'</strong></span></button><div class="se-event-expanded" id="'+dataValue(panel)+'"'+(open?'':' hidden')+'>'+(open?'<div class="se-item-list"'+sortAttrs(key,pageId)+'>'+items.map(item=>itemRow(item)).join('')+'</div>':'')+'</div></article>';
+    return '<article class="se-event-entry iv-system-entry iv-standalone-entry"><button type="button" class="se-event-card" data-action="toggle-system-section" data-id="'+key+'" aria-expanded="'+open+'" aria-controls="'+dataValue(panel)+'"><span class="iv-system-cover">'+media(coverFor(items))+'</span><span class="se-event-info"><strong class="se-event-name">'+h(title)+'</strong></span>'+collectionSpend(items)+'</button><div class="se-event-expanded" id="'+dataValue(panel)+'"'+(open?'':' hidden')+'>'+(open?'<div class="se-item-list"'+sortAttrs(key,pageId)+'>'+items.map(item=>itemRow(item)).join('')+'</div>':'')+'</div></article>';
   }
   function pageMarkup(place){
     const p=prefix(place),attrs='data-place="'+place+'"';
@@ -246,7 +259,12 @@
   function refresh(){
     if(!root)return;
     try{state=M.read(global.localStorage);unreadable=false;}catch(error){unreadable=true;console.warn('Techo inventory could not be read:',error);}
+    refreshPurchasePrices();
     render();
+  }
+  function refreshPurchasePrices(){
+    const E=global.StationeryEventsModel;
+    try{purchasePrices=E?E.purchasePrices(E.read(global.localStorage)):new Map();}catch(error){purchasePrices=new Map();console.warn('Techo purchase prices could not be read:',error);}
   }
   function back(){
     if(sortPress?.held){finishSortPress(sortPress.kind,sortPress.id,true);return true;}
@@ -262,7 +280,7 @@
   }
   function commit(change){
     const current=M.read(global.localStorage),next=change(current);
-    global.localStorage.setItem(M.KEY,JSON.stringify(next));state=next;unreadable=false;render();return next;
+    global.localStorage.setItem(M.KEY,JSON.stringify(next));state=next;unreadable=false;refreshPurchasePrices();render();return next;
   }
   function toast(key){const value=t(key);if(typeof global.toast==='function')global.toast(value);else console.info(value);}
   const isStale=error=>['stale','missing-item','missing-group','missing-stock-group','missing-page','invalid-status'].includes(error?.message);
@@ -302,11 +320,13 @@
     const system=grouped||finished||$('ivItemUse').value==='using';
     $('ivItemStockPlacement').hidden=system;$('ivItemSystemPageField').hidden=grouped||!system;
   }
-  function renderEditPhoto(){
-    const draft=itemDraft;if(!draft)return;const url=imageURL(draft.image),photo=$('ivEditPhoto');
+  const photoFields={item:{file:'ivItemPhoto',preview:'ivEditPhoto',remove:'ivRemovePhoto',save:'ivSaveItem',message:'ivItemMessage'},group:{file:'ivGroupPhoto',preview:'ivGroupEditPhoto',remove:'ivGroupRemovePhoto',save:'ivSaveGroup',message:'ivGroupMessage'}};
+  const photoDraft=kind=>kind==='group'?groupDraft:itemDraft;
+  function renderEditPhoto(kind='item'){
+    const draft=photoDraft(kind),fields=photoFields[kind];if(!draft)return;const url=imageURL(draft.image),photo=$(fields.preview);
     if(url)photo.src=url;else photo.removeAttribute('src');
-    photo.hidden=!url;$('ivRemovePhoto').hidden=!url&&!draft.uploading;
-    $('ivSaveItem').disabled=!!draft.uploading;photo.classList.toggle('uploading',!!draft.uploading);
+    photo.hidden=!url;$(fields.remove).hidden=!url&&!draft.uploading;
+    $(fields.save).disabled=!!draft.uploading;photo.classList.toggle('uploading',!!draft.uploading);
   }
   function openItem(id=null,options={}){
     if(!linkReady)return toast('syncing');if(unreadable)return;
@@ -314,26 +334,28 @@
     const stockGroup=M.stockGroupById(state,item?.stockGroupId||options.stockGroup),systemGroup=M.groupById(state,item?.groupId||options.systemGroup);
     const stockPage=M.pageById(state,'stock',stockGroup?.pageId)||activePage('stock'),category=stockGroup?(stockGroup.manual?(stockPage.id===M.firstPage(state,'stock')?'':stockPage.name):(stockGroup.name==='Uncategorized'?'':stockGroup.name)):'';
     const initialKind=item?.kind||'consumable';
-    itemDraft={id,place:mode(),groupId:systemGroup?.id||null,original:signature(item),kind:initialKind,remaining:item?.remaining||'new',inUse:item?M.isUsing(item):!!options.active,image:item?.image||'',uploading:false,token:++uploadSequence};
+    const linked=purchasePrices.has(id),linkedPrice=M.priceText(purchasePrices.get(id));
+    itemDraft={id,place:mode(),groupId:systemGroup?.id||null,original:signature(item),kind:initialKind,remaining:item?.remaining||'new',inUse:item?M.isUsing(item):!!options.active,image:item?.image||'',manualPrice:item?.price||'',linked,uploading:false,token:++uploadSequence};
     $('ivItemTitle').textContent=t(id?'editItem':'newItem');
     $('ivItemName').value=item?.name||'';$('ivItemCategory').value=item?.category??category??'';$('ivItemNote').value=item?.note||'';
+    $('ivItemPrice').value=linked?linkedPrice:itemDraft.manualPrice;$('ivItemPrice').readOnly=linked;$('ivItemPriceSource').hidden=!linked;
     $('ivItemKind').value=initialKind;$('ivItemRemaining').value=itemDraft.remaining;$('ivItemUse').value=itemDraft.inUse?'using':'idle';$('ivItemGroup').value=systemGroup?.id||'';
     $('ivItemStockPage').value=stockPage.id;$('ivItemStockGroup').value=stockGroup?.id||'';$('ivItemSystemPage').value=systemGroup?.pageId||item?.systemPageId||activePage('system').id;
     itemOptions();$('ivItemPhoto').value='';$('ivDeleteItem').hidden=!id;message('ivItemMessage');renderEditPhoto();$('ivItemDialog').showModal();
   }
   function closeItem(){++uploadSequence;itemDraft=null;$('ivItemDialog').close();}
-  async function uploadPhoto(){
-    const draft=itemDraft,file=$('ivItemPhoto').files?.[0];if(!draft||!file)return;
-    const token=draft.token=++uploadSequence;draft.uploading=true;message('ivItemMessage','uploading');renderEditPhoto();
-    try{if(!global.CloudinaryAssets)throw new Error('no-image-service');const url=await global.CloudinaryAssets.uploadImage(file);if(itemDraft!==draft||draft.token!==token)return;if(!imageURL(url))throw new Error('invalid-image');draft.image=url;message('ivItemMessage');}
-    catch(error){if(itemDraft!==draft||draft.token!==token)return;console.warn('Techo inventory image upload failed:',error);message('ivItemMessage','uploadFailed',uploadDetail(error));}
-    finally{if(itemDraft===draft&&draft.token===token){draft.uploading=false;$('ivItemPhoto').value='';renderEditPhoto();}}
+  async function uploadPhoto(kind='item'){
+    const draft=photoDraft(kind),fields=photoFields[kind],file=$(fields.file).files?.[0];if(!draft||!file)return;
+    const token=draft.token=++uploadSequence;draft.uploading=true;message(fields.message,'uploading');renderEditPhoto(kind);
+    try{if(!global.CloudinaryAssets)throw new Error('no-image-service');const url=await global.CloudinaryAssets.uploadImage(file);if(photoDraft(kind)!==draft||draft.token!==token)return;if(!imageURL(url))throw new Error('invalid-image');draft.image=url;message(fields.message);}
+    catch(error){if(photoDraft(kind)!==draft||draft.token!==token)return;console.warn('Techo inventory image upload failed:',error);message(fields.message,'uploadFailed',uploadDetail(error));}
+    finally{if(photoDraft(kind)===draft&&draft.token===token){draft.uploading=false;$(fields.file).value='';renderEditPhoto(kind);}}
   }
-  function clearPhoto(){if(!itemDraft)return;itemDraft.token=++uploadSequence;itemDraft.image='';itemDraft.uploading=false;$('ivItemPhoto').value='';message('ivItemMessage');renderEditPhoto();}
+  function clearPhoto(kind='item'){const draft=photoDraft(kind),fields=photoFields[kind];if(!draft)return;draft.token=++uploadSequence;draft.image='';draft.uploading=false;$(fields.file).value='';message(fields.message);renderEditPhoto(kind);}
   function saveItem(event){
     event.preventDefault();const draft=itemDraft;if(!draft)return;
     if(draft.uploading)return message('ivItemMessage','waitUpload');
-    const fields={name:$('ivItemName').value.trim(),category:$('ivItemCategory').value.trim(),kind:$('ivItemKind').value,remaining:$('ivItemRemaining').value,inUse:$('ivItemUse').value==='using',note:$('ivItemNote').value,image:draft.image,groupId:draft.place==='stock'?draft.groupId:$('ivItemGroup').value||null,stockGroupId:$('ivItemStockGroup').value||null,stockPageId:$('ivItemStockPage').value,systemPageId:$('ivItemSystemPage').value};
+    const fields={name:$('ivItemName').value.trim(),category:$('ivItemCategory').value.trim(),price:draft.linked?draft.manualPrice:$('ivItemPrice').value.trim(),kind:$('ivItemKind').value,remaining:$('ivItemRemaining').value,inUse:$('ivItemUse').value==='using',note:$('ivItemNote').value,image:draft.image,groupId:draft.place==='stock'?draft.groupId:$('ivItemGroup').value||null,stockGroupId:$('ivItemStockGroup').value||null,stockPageId:$('ivItemStockPage').value,systemPageId:$('ivItemSystemPage').value};
     if(!fields.name){$('ivItemName').focus();return;}
     try{
       const id=draft.id||M.makeId('item');
@@ -382,14 +404,15 @@
   function openGroup(place=mode(),id=null){
     if(!linkReady)return toast('syncing');if(unreadable)return;const group=id?groupRecord(state,place,id):null;if(id&&!group)return toast('stale');
     const items=place==='stock'?M.stockItems(state):state.items,groups=place==='stock'?state.stockGroups:state.groups;
-    groupDraft={place,id,original:id?groupSignature(state,place,id):null,primary:group?.primaryId||'',items:items.map(item=>({...item})),assignments:new Map(items.map(item=>[item.id,assignment(item,place)])),groupNames:new Map(groups.map(group=>[group.id,group.name])),selected:new Set(id?groupItems(state,place,id).map(item=>item.id):[])};
+    groupDraft={place,id,original:id?groupSignature(state,place,id):null,primary:group?.primaryId||'',items:items.map(item=>({...item})),assignments:new Map(items.map(item=>[item.id,assignment(item,place)])),groupNames:new Map(groups.map(group=>[group.id,group.name])),selected:new Set(id?groupItems(state,place,id).map(item=>item.id):[]),image:group?.image||'',uploading:false,token:++uploadSequence};
     groupEditorLabels(groupDraft);$('ivGroupName').value=group?.name||'';pageOptions(place,'ivGroupPage',group?.pageId||activePage(place).id);
-    $('ivMemberQuery').value='';$('ivMemberQuery').hidden=groupDraft.items.length<=12;$('ivDeleteGroup').hidden=!id;message('ivGroupMessage');renderPicker();$('ivGroupDialog').showModal();
+    $('ivMemberQuery').value='';$('ivMemberQuery').hidden=groupDraft.items.length<=12;$('ivDeleteGroup').hidden=!id;$('ivGroupPhoto').value='';message('ivGroupMessage');renderEditPhoto('group');renderPicker();$('ivGroupDialog').showModal();
   }
-  function closeGroup(){groupDraft=null;$('ivGroupDialog').close();}
+  function closeGroup(){++uploadSequence;groupDraft=null;$('ivGroupDialog').close();}
   function saveGroup(event){
     event.preventDefault();const draft=groupDraft;if(!draft)return;
-    const fields={name:$('ivGroupName').value.trim(),pageId:$('ivGroupPage').value,primaryId:draft.primary||null,memberIds:[...draft.selected]};
+    if(draft.uploading)return message('ivGroupMessage','waitUpload');
+    const fields={name:$('ivGroupName').value.trim(),pageId:$('ivGroupPage').value,primaryId:draft.primary||null,memberIds:[...draft.selected],image:draft.image};
     if(!fields.name){$('ivGroupName').focus();return;}
     try{
       const stock=draft.place==='stock',groupId=draft.id||M.makeId(stock?'stock_group':'group');
@@ -618,6 +641,8 @@
     else if(action==='close-group')closeGroup();
     else if(action==='select-image')$('ivItemPhoto').click();
     else if(action==='remove-image')clearPhoto();
+    else if(action==='select-group-image')$('ivGroupPhoto').click();
+    else if(action==='remove-group-image')clearPhoto('group');
     else if(action==='delete-item')deleteItem();
     else if(action==='delete-group')deleteGroup();
     else if(action==='toggle-use')toggleUse(id);
@@ -631,6 +656,7 @@
     if(['ivItemKind','ivItemRemaining','ivItemUse','ivItemGroup'].includes(event.target.id))updateUsageFields();
     else if(event.target.id==='ivItemStockPage')stockGroupOptions();
     else if(event.target.id==='ivItemPhoto')uploadPhoto();
+    else if(event.target.id==='ivGroupPhoto')uploadPhoto('group');
   }
   function onInput(event){if(event.target.id==='ivMemberQuery')renderPicker();}
   function languageChange(){
@@ -664,9 +690,9 @@
     installSorting();
     $('ivItemForm').addEventListener('submit',saveItem);$('ivGroupForm').addEventListener('submit',saveGroup);$('ivPageForm').addEventListener('submit',savePage);
     $('ivItemDialog').addEventListener('close',()=>{if(!$('ivItemDialog').open){++uploadSequence;itemDraft=null;}});
-    $('ivGroupDialog').addEventListener('close',()=>{if(!$('ivGroupDialog').open)groupDraft=null;});
+    $('ivGroupDialog').addEventListener('close',()=>{if(!$('ivGroupDialog').open){++uploadSequence;groupDraft=null;}});
     $('ivPageDialog').addEventListener('close',()=>{if(!$('ivPageDialog').open)pageDraft=null;});
-    global.addEventListener('storage',event=>{if(event.key===M.KEY||event.key===null)refreshLinkedInventory();});
+    global.addEventListener('storage',event=>{if(event.key===M.KEY||event.key===global.StationeryEventsModel?.KEY||event.key===null)refreshLinkedInventory();});
     const releaseLink=()=>{linkReady=true;refreshLinkedInventory();};
     global.addEventListener('liminal-cloud-ready',releaseLink);
     if(!linkReady)Promise.resolve().then(()=>global.CloudSync.whenReady()).then(releaseLink,releaseLink);
