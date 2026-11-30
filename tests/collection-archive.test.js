@@ -236,7 +236,7 @@ test('catalog copy edits follow physical placement, preserve historical gifts, a
   assert.ok(fresh.inventoryId);
   assert.equal(I.normalize(inv).items.length,total);
 });
-test('photo lanes render one horizontal row, image-only tiles, gray/bright badges and accessible labels without verbose item text',()=>{
+test('photo groups wrap uniform, left-aligned image-only tiles and retain gray/bright badges and accessible labels',()=>{
   const {I,E,C}=models('fandom');
   const {inventory,eventLog}=Migration.project(activityFixture(),'fandom',I,E);
   const window={TechoInventoryModel:I,StationeryEventsModel:E,CollectionCatalogModel:C,AppLanguage:{uiLanguage:'zh'}};
@@ -249,7 +249,13 @@ test('photo lanes render one horizontal row, image-only tiles, gray/bright badge
   assert.match(html,/×3/);assert.match(html,/×2/);assert.match(html,/ca-status mixed/);assert.match(html,/ca-badge check/);
   assert.match(html,/src="cloud:\/\/owner\/catalog\/card.png"/);
   assert.doesNotMatch(html,/se-row-meta/);
-  assert.match(read('collection-catalog.css'),/\.ca-lane\{[^}]*flex-flow:row nowrap[^}]*overflow-x:auto/);
+  const css=read('collection-catalog.css'),lane=css.match(/\.ca-lane\{[^}]*\}/)[0];
+  assert.match(lane,/--ca-tile:clamp\(78px,8vw,104px\)/);
+  assert.match(lane,/flex-flow:row wrap;justify-content:flex-start/);
+  assert.doesNotMatch(lane,/overflow-x:auto|nowrap|scrollbar/);
+  assert.match(css,/\.ca-tile\{[^}]*flex:0 0 var\(--ca-tile\);width:var\(--ca-tile\);height:var\(--ca-tile\)/);
+  assert.match(css,/@media\(max-width:599px\)\{\.ca-lane\{--ca-tile:78px/);
+  for(const page of ['fandom.html','etc.html'])assert.match(read(page),/collection-catalog\.css\?v=20261201-photo-wrap1/);
   assert.match(read('collection-catalog.css'),/filter:grayscale\(100%\)/);
   assert.match(read('stationery-events.js'),/CollectionCatalogPage\.render\('event'/);
   assert.match(read('techo-inventory.js'),/CollectionCatalogPage\.render\('collection'/);

@@ -9,9 +9,7 @@
 .ca-lane-actions{display:flex;align-items:center;gap:12px;flex:0 0 auto}
 .ca-lane-actions .se-mini{padding:8px 0;font-size:11px;color:var(--se-faint)}
 .ca-lane-actions .se-section-add{width:28px;min-width:28px;min-height:38px;color:#ad9a7c;font-weight:400;font-size:15px;padding:0}
-.ca-lane{--ca-tile:clamp(88px,9vw,118px);display:flex;flex-flow:row nowrap;align-items:flex-start;gap:8px;min-width:0;width:100%;overflow-x:auto;overflow-y:hidden;padding:0 0 13px 13px;scrollbar-width:thin;scrollbar-color:#e5ded2 transparent;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
-.ca-lane::-webkit-scrollbar{height:4px}
-.ca-lane::-webkit-scrollbar-thumb{background:#e5ded2;border-radius:8px}
+.ca-lane{--ca-tile:clamp(78px,8vw,104px);display:flex;flex-flow:row wrap;justify-content:flex-start;align-items:flex-start;align-content:flex-start;gap:8px;min-width:0;width:100%;padding:0 0 13px 13px}
 .ca-lane[hidden],.ca-catalog-body[hidden]{display:none}
 .ca-tile{position:relative;display:grid;place-items:center;flex:0 0 var(--ca-tile);width:var(--ca-tile);height:var(--ca-tile);min-width:0;aspect-ratio:1;border:1px solid #e5e3df;border-radius:6px;background:#fff;overflow:hidden;padding:0;cursor:pointer;color:var(--se-faint);font:inherit}
 .ca-tile img{position:absolute;inset:0;width:100%;height:100%;padding:5px;object-fit:contain;background:#fff;display:block;filter:grayscale(100%) brightness(.87);pointer-events:none}
@@ -42,6 +40,6 @@
 .ca-dialog .ca-record-head{display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--se-section-rule);margin-top:14px}
 .ca-dialog .ca-record-head h3{font-size:12px;font-weight:500;letter-spacing:.5px}
 .ca-dialog .ca-record-head .se-btn{min-width:36px;text-align:right}
-@media(max-width:599px){.ca-lane{--ca-tile:84px;gap:7px;padding-left:9px;padding-bottom:10px}.ca-lane-head{padding-left:9px;gap:8px}.ca-lane-actions{gap:8px}.ca-tile img{padding:4px}.ca-tile{border-radius:5px}}
+@media(max-width:599px){.ca-lane{--ca-tile:78px;gap:7px;padding-left:9px;padding-bottom:10px}.ca-lane-head{padding-left:9px;gap:8px}.ca-lane-actions{gap:8px}.ca-tile img{padding:4px}.ca-tile{border-radius:5px}}
 
 .ca-dialog{--se-copy:#565450;--se-muted:#92908a;--se-faint:#aaa7a1;--se-accent:#a78645;--se-section-rule:#e6daca;--se-line:#efedeb}
