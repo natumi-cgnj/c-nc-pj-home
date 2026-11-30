@@ -29,6 +29,7 @@
     'reading.html': true,
     'recipe.html': true,
     'stationery-events.html': true,
+    'life.html': true,
     'techo.html': true
   };
 
@@ -303,7 +304,7 @@
   function backWithinHierarchicalView() {
     var view = activeHierarchicalView();
     if (['techo.html','bjd.html','fandom.html','etc.html'].includes(pageName()) && view && view.id === 'viewEvents' && global.StationeryEventsPage?.back()) return true;
-    if (['techo.html','bjd.html','fandom.html','etc.html'].includes(pageName()) && view && (view.id === 'viewInventory' || view.id === 'viewSystem') && global.TechoInventoryPage?.back?.()) return true;
+    if (['techo.html','bjd.html','fandom.html','etc.html','life.html'].includes(pageName()) && view && (view.id === 'viewInventory' || view.id === 'viewSystem') && global.TechoInventoryPage?.back?.()) return true;
     if (!view || isBaselineView(view)) return false;
     if (pageName() === 'cbi.html' && typeof global.handleBack === 'function') {
       global.handleBack();

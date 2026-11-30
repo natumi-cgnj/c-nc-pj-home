@@ -1,12 +1,16 @@
 /* Shared physical inventory model. Each archive has independent records and reference history. */
 (function (root, factory) {
-  const api = factory(['doll','fandom','etc'].includes(root.PhysicalArchiveModule) ? root.PhysicalArchiveModule : 'techo',typeof module==='object'&&module.exports?require('./collection-catalog-model.js'):root.CollectionCatalogModel);
+  const api = factory(['doll','fandom','etc','life'].includes(root.PhysicalArchiveModule) ? root.PhysicalArchiveModule : 'techo',typeof module==='object'&&module.exports?require('./collection-catalog-model.js'):root.CollectionCatalogModel);
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.TechoInventoryModel = api;
 })(globalThis, function (ARCHIVE,Catalog) {
   'use strict';
   const KEY = ARCHIVE + '_inventory_v1';
-  const TITLE = ({techo:'Techo',doll:'Doll',fandom:'Fandom',etc:'Etc.'})[ARCHIVE];
+  const TITLE = ({techo:'Techo',doll:'Doll',fandom:'Fandom',etc:'Etc.',life:'Life'})[ARCHIVE];
+  const LIFE = ARCHIVE==='life';
+  const LIFE_AREAS = Object.freeze(['home','closet','daily']);
+  const LIFE_HEADINGS = Object.freeze({home:'Home',closet:'Closet',daily:'Daily'});
+  function requireLifeArea(area){if(!LIFE_AREAS.includes(area))throw new Error('invalid-life-area');return area;}
   const COLLECTION = ARCHIVE==='fandom'||ARCHIVE==='etc';
   const STOCK_IS_HOLDINGS = true;
   const GROUP_LAYOUTS = Object.freeze(['list','grid']);
@@ -15,8 +19,8 @@
   const DEFAULT_KIND = ARCHIVE === 'techo' ? 'consumable' : 'durable';
   const KINDS = Object.freeze(['consumable', 'retained', 'durable', 'undecided']);
   const LEVELS = Object.freeze(['new', 'light', 'half', 'low', 'finished']);
-  const defaultPage = place => ({id:place+'_page_default',name:place==='system'&&COLLECTION?'COLLECTION':place.toUpperCase(),heading:place==='stock'?'Stock':COLLECTION?'Collection':'System'});
-  const empty = () => ({version:1,layoutVersion:1,stockPages:[defaultPage('stock')],systemPages:[defaultPage('system')],stockGroups:[],items:[],groups:[],history:[]});
+  const defaultPage = (place,area='home') => ({id:place+'_page_default',name:LIFE&&place==='stock'?LIFE_HEADINGS[requireLifeArea(area)].toUpperCase():place==='system'&&COLLECTION?'COLLECTION':place.toUpperCase(),heading:place==='stock'?(LIFE?LIFE_HEADINGS[requireLifeArea(area)]:'Stock'):COLLECTION?'Collection':'System'});
+  const empty = (area='home') => ({version:1,layoutVersion:1,stockPages:[defaultPage('stock',area)],systemPages:[defaultPage('system')],stockGroups:[],items:[],groups:[],history:[]});
   const text = value => typeof value === 'string' ? value.trim() : '';
   const priceText = value => typeof value==='number'&&Number.isFinite(value)&&value>=0?String(value):text(value);
   // Both EVENT and the physical collections use the same exact yen/unknown semantics.
@@ -65,11 +69,11 @@
       category: text(input.category),
       kind,
       remaining, // Kept when management type changes; shown for consumption and retained books.
-      inUse: input.inUse === true,
+      inUse: !LIFE && input.inUse === true,
       image: text(input.image),
       price: priceText(input.price),
       note: text(input.note),
-      groupId: text(input.groupId) || null,
+      groupId: LIFE ? null : text(input.groupId) || null,
       stockGroupId: text(input.stockGroupId) || null,
       systemPageId: text(input.systemPageId) || null
     };
@@ -124,7 +128,7 @@
     for(let i=2;stockGroupById(state,id);i++)id=base+'_'+i;
     state.stockGroups.push({id,name,pageId:destination,manual:false,image:'',layout:DEFAULT_GROUP_LAYOUT});return id;
   }
-  function normalize(value) {
+  function normalize(value,area='home') {
     if (!value || value.version !== 1 || !Array.isArray(value.items) || !Array.isArray(value.groups)) {
       throw new Error('invalid-inventory');
     }
@@ -134,7 +138,7 @@
     if(value.history!==undefined&&!Array.isArray(value.history))throw new Error('invalid-history');
     const result = {
       version:1,layoutVersion:1,
-      stockPages:legacy?[defaultPage('stock')]:value.stockPages.map(normalizePage),
+      stockPages:legacy?[defaultPage('stock',area)]:value.stockPages.map(normalizePage),
       systemPages:legacy?[defaultPage('system')]:value.systemPages.map(normalizePage),
       stockGroups:legacy?[]:value.stockGroups.map(group=>normalizeStockGroup(group,text(group.id))),
       items: value.items.map(item => normalizeItem(item, text(item.id))),
@@ -193,7 +197,29 @@
     });
     return normalize({...empty(),groups,items});
   }
-  function read(storage) {
+  // Life is one synced notebook containing three independent stock surfaces.
+  // Read-only initialization never writes empty areas or imports other stores.
+  function readLifeStore(storage) {
+    const raw=storage.getItem(KEY);
+    if(raw===null)return {version:1,areas:Object.fromEntries(LIFE_AREAS.map(area=>[area,empty(area)]))};
+    const store=JSON.parse(raw);
+    if(!store||store.version!==1||!store.areas||LIFE_AREAS.some(area=>!Object.hasOwn(store.areas,area)))throw new Error('invalid-inventory');
+    for(const area of LIFE_AREAS)normalize(store.areas[area],area);
+    return store;
+  }
+  function writeLifeArea(storage,area,state,expected) {
+    if(!LIFE)throw new Error('invalid-life-area');
+    requireLifeArea(area);
+    const store=readLifeStore(storage);
+    if(expected!==undefined&&JSON.stringify(normalize(store.areas[area],area))!==JSON.stringify(expected))throw new Error('stale');
+    const next=normalize(state,area);
+    // Re-read the whole store before a mutation and replace only this area.
+    // Other areas' latest records and layout are kept unchanged.
+    storage.setItem(KEY,JSON.stringify({...store,areas:{...store.areas,[area]:next}}));
+    return next;
+  }
+  function read(storage,area='home') {
+    if(LIFE)return normalize(readLifeStore(storage).areas[requireLifeArea(area)],area);
     const raw = storage.getItem(KEY);
     if(raw!==null)return normalize(JSON.parse(raw));
     if(ARCHIVE==='doll'){
@@ -338,8 +364,10 @@
   // All physical archive modules show every still-owned object in STOCK,
   // even while in use, in a combination, or sorted into a collection.
   // Completed retained objects remain held; spent consumables are history.
-  const placement=item=>item.groupId||isUsing(item)||isFinished(item)?'system':'stock';
-  const stockItems=state=>state.items.filter(isPresent);
+  // Life has no SYSTEM or automatic completion archive: spent items remain
+  // editable, grey, and in their original column until explicitly removed.
+  const placement=item=>LIFE?'stock':(item.groupId||isUsing(item)||isFinished(item)?'system':'stock');
+  const stockItems=state=>LIFE?state.items.slice():state.items.filter(isPresent);
   const activeItems=(state,pageId=null)=>state.items.filter(item=>!item.groupId&&isUsing(item)&&(!pageId||item.systemPageId===pageId));
   const completedItems=(state,pageId=null)=>state.items.filter(item=>!item.groupId&&isFinished(item)&&(!pageId||item.systemPageId===pageId));
   const stockGroupItems=(state,id)=>stockItems(state).filter(item=>item.stockGroupId===id);
@@ -412,5 +440,5 @@
     const term = text(query).toLocaleLowerCase();
     return state.groups.filter(group => !term || searchable([group.name, ...members(state, group.id).flatMap(item => [item.name, item.category, item.note])]).includes(term));
   }
-  return Object.freeze({KEY,ARCHIVE,TITLE,COLLECTION,STOCK_IS_HOLDINGS,GROUP_LAYOUTS,DEFAULT_GROUP_LAYOUT,DEFAULT_KIND,KINDS,LEVELS,empty,normalize,read,makeId,itemById,groupById,stockGroupById,historyById,pages,pageById,firstPage,progressKind,hasProgress,isFinished,isConsumed,isPresent,isUsing,light,levelBars,progressLevel,nextLevel,priceText,parseYen,spending,itemPrice,collectionSpending,createItem,updateItem,setRemaining,cycleRemaining,setUsing,removeItem,saveGroup,removeGroup,logCompletion,historyInPage,removeHistory,addPage,renamePage,setPageHeading,reorderPages,removePage,saveStockGroup,removeStockGroup,members,categories,placement,stockItems,activeItems,completedItems,stockGroupItems,stockGroupsInPage,systemsInPage,sortKeys,reorder,stats,filterItems,filterGroups});
+  return Object.freeze({KEY,ARCHIVE,TITLE,COLLECTION,LIFE,LIFE_AREAS,STOCK_IS_HOLDINGS,GROUP_LAYOUTS,DEFAULT_GROUP_LAYOUT,DEFAULT_KIND,KINDS,LEVELS,empty,normalize,read,writeLifeArea,makeId,itemById,groupById,stockGroupById,historyById,pages,pageById,firstPage,progressKind,hasProgress,isFinished,isConsumed,isPresent,isUsing,light,levelBars,progressLevel,nextLevel,priceText,parseYen,spending,itemPrice,collectionSpending,createItem,updateItem,setRemaining,cycleRemaining,setUsing,removeItem,saveGroup,removeGroup,logCompletion,historyInPage,removeHistory,addPage,renamePage,setPageHeading,reorderPages,removePage,saveStockGroup,removeStockGroup,members,categories,placement,stockItems,activeItems,completedItems,stockGroupItems,stockGroupsInPage,systemsInPage,sortKeys,reorder,stats,filterItems,filterGroups});
 });
