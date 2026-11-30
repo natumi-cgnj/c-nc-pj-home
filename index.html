@@ -291,6 +291,8 @@ body[data-world-id="cbi"][data-world-location="home"] #roomJane>.room-inner>.war
 .page-content{display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;max-width:360px;margin:0 auto;flex:1;gap:16px;padding:0 0 32px}
 .page-title{font-size:11px;font-weight:500;letter-spacing:3px;text-transform:uppercase;color:#bbb;text-align:center;margin-bottom:4px}
 .entry-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px 12px;width:100%;justify-items:center}
+/* Dailies reserve the lower-left cell pending the sixth module. An actual sixth card automatically removes the gap. */
+.entry-grid[data-section="daily"]:not(:has(> .entry-card:nth-child(6)))::before{content:"";grid-column:1;grid-row:2;pointer-events:none}
 .entry-card{display:flex;flex-direction:column;align-items:center;gap:5px;text-decoration:none;cursor:pointer;transition:opacity 0.2s,transform 0.2s;user-select:none;-webkit-user-select:none;touch-action:manipulation}
 .entry-card:active{opacity:0.6}
 .entry-icon{width:44px;height:44px;border-radius:11px;border:1px solid #E8E8E8;background:#fff;display:flex;align-items:center;justify-content:center;font-size:17px;color:#999;transition:border-color 0.2s}
@@ -3443,7 +3445,7 @@ window.addEventListener('resize',function(){
   function modeKey(){return window.innerWidth >= 700 ? 'desktop' : 'mobile';}
   function storageKey(section){
     // A fresh namespace preserves the old custom orders and establishes the new vertical pairs.
-    return (section==='collect'?'entry_order_v6_':'entry_order_v3_') + modeKey() + '_' + section;
+    return (section==='collect'?'entry_order_v6_':section==='daily'?'entry_order_v4_':'entry_order_v3_') + modeKey() + '_' + section;
   }
 
   grids.forEach(function(grid){

@@ -47,6 +47,8 @@ test('three retained categories preserve their intended slots and have no dead l
     }
   }
   assert.deepEqual(groups.daily.filter(c=>c.href).map(c=>c.href),['ledger.html','diet.html','earn.html','life.html','learn.html']);
+  assert.ok(html.includes('.entry-grid[data-section="daily"]:not(:has(> .entry-card:nth-child(6)))::before{content:"";grid-column:1;grid-row:2;pointer-events:none}'));
+  assert.ok(html.includes("section==='daily'?'entry_order_v4_'"));
   assert.deepEqual(groups.collect.filter(c=>c.href).map(c=>c.href),['reading.html','bjd.html','etc.html','cinema.html','techo.html','fandom.html']);
   assert.doesNotMatch(html,/id="pageEvents"|data-section="events"|data-entry-id="(?:stationery-events-slot|screen-events-slot|observe-events-1|doll-events-slot|collab-events-slot|observe-events-2)"/);
   assert.deepEqual([...html.matchAll(/class="db-block db-category" onclick="openCategoryPopup\('([^']+)'\)"/g)].map(match=>match[1]),['daily','collect','rewards']);
