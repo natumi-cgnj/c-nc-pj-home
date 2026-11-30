@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<script src="app-language-data.js?v=20261125-language1"></script>
+<script src="app-language.js?v=20261125-language1"></script>
+<script type="module" src="dialogue-translations.mjs?v=20261125-language1"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Etc.">
+<title>Etc.</title>
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="favicon.ico">
+<style>
+html{scrollbar-gutter:stable}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;background:#FAFAFA;color:#1a1a1a;min-height:100dvh;padding-bottom:62px}
+.top-bar{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px;padding:12px 20px;padding-top:max(12px,env(safe-area-inset-top,12px));border-bottom:1px solid #eee;background:#fff;position:sticky;top:0;z-index:50}
+.top-bar h1{font-size:13px;font-weight:500;letter-spacing:3px;text-transform:uppercase;color:#999}
+.top-bar>:first-child{justify-self:start}.top-bar>:last-child{justify-self:end}
+.top-title{display:flex;min-width:0;flex-direction:column;align-items:center;gap:3px}
+.back{font-size:13px;color:#bbb;text-decoration:none}
+.top-right{display:flex;gap:8px}
+.btn-s{font-size:11px;color:#999;background:none;border:1px solid #ddd;border-radius:6px;padding:4px 10px;cursor:pointer;font-family:inherit}
+
+/* Views */
+.view{display:none}.view.active{display:block}
+.tab-bar{position:fixed;bottom:0;left:0;right:0;display:flex;background:rgba(255,255,255,.94);border-top:1px solid rgba(0,0,0,.06);z-index:80;padding:0 12px env(safe-area-inset-bottom,0);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+.tab-bar button{position:relative;flex:1;padding:15px 0 13px;background:none;border:0;font-family:inherit;font-size:10px;line-height:1;letter-spacing:.25px;color:#bbb;cursor:pointer}
+.tab-bar button.active{color:#4e4a44}
+.tab-bar button.active::before{content:"";position:absolute;left:36%;right:36%;top:0;height:1px;background:#9c907c}
+
+.btn-row{display:flex;gap:10px;margin-top:16px}
+.btn{flex:1;padding:12px;border:none;border-radius:10px;font-size:13px;font-weight:500;cursor:pointer;font-family:inherit;text-align:center}
+.btn-cancel{background:#f5f5f5;color:#999}
+.btn-primary{background:#1a1a1a;color:#fff}
+.btn-del{background:none;border:1px solid #E85A5A;color:#E85A5A}
+.toast{position:fixed;bottom:70px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,0.7);color:#fff;font-size:11px;padding:8px 16px;border-radius:8px;display:none;z-index:300}
+.top-right .back{font-size:11px}
+</style>
+<link rel="stylesheet" href="techo-tags.css?v=20261129-refinement1">
+<link rel="stylesheet" href="techo-inventory.css?v=20261130-retain-history1">
+<link rel="stylesheet" href="stationery-events.css?v=20261130-cart-sort2">
+</head>
+<body>
+<div class="top-bar">
+  <a class="back" href="index.html?p=4">← Home</a>
+  <div class="top-title"><h1>Etc.</h1></div>
+  <div class="top-right"><a class="back" href="kitchen.html">Legacy</a></div>
+</div>
+<div class="view" id="viewEvents"><div id="seRoot"></div></div>
+<div class="view" id="viewInventory"><div id="ivContent"></div></div>
+<div class="view active" id="viewSystem"><div id="ivSystemContent"></div></div>
+<div id="ivDialogRoot"></div>
+<div class="tab-bar" aria-label="Etc. sections">
+  <button type="button" id="tab-events" onclick="switchTechoTab('events')">EVENT</button>
+  <button type="button" id="tab-stock" onclick="switchTechoTab('stock')">STOCK</button>
+  <button type="button" class="active" id="tab-system" onclick="switchTechoTab('system')" aria-current="page">COLLECTION</button>
+</div>
+<div class="toast" id="toast"></div>
+<script>window.PhysicalArchiveModule='etc';</script>
+<script src="cloudinary-upload.js?v=20261129-upload-diagnostics1"></script>
+<script src="cloud-sync.js?v=20261130-collections1"></script>
+<script src="techo-inventory-model.js?v=20261130-collections1"></script>
+<script src="techo-tags.js?v=20261129-refinement1"></script>
+<script src="techo-inventory.js?v=20261130-collections1"></script>
+<script src="stationery-events-model.js?v=20261130-collections1"></script>
+<script src="stationery-events.js?v=20261130-collections1"></script>
+<script src="app-back.js?v=20261130-collections1"></script>
+<script src="collection-archive-shell.js?v=20261130-collections1"></script>
+</body>
+</html>

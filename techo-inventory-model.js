@@ -1,15 +1,17 @@
 /* Shared physical inventory model. Each archive has independent records and reference history. */
 (function (root, factory) {
-  const api = factory(root.PhysicalArchiveModule === 'doll' ? 'doll' : 'techo');
+  const api = factory(['doll','fandom','etc'].includes(root.PhysicalArchiveModule) ? root.PhysicalArchiveModule : 'techo');
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.TechoInventoryModel = api;
 })(globalThis, function (ARCHIVE) {
   'use strict';
-  const KEY = ARCHIVE === 'doll' ? 'doll_inventory_v1' : 'techo_inventory_v1';
-  const DEFAULT_KIND = ARCHIVE === 'doll' ? 'durable' : 'consumable';
+  const KEY = ARCHIVE + '_inventory_v1';
+  const TITLE = ({techo:'Techo',doll:'Doll',fandom:'Fandom',etc:'Etc.'})[ARCHIVE];
+  const COLLECTION = ARCHIVE==='fandom'||ARCHIVE==='etc';
+  const DEFAULT_KIND = ARCHIVE === 'techo' ? 'consumable' : 'durable';
   const KINDS = Object.freeze(['consumable', 'retained', 'durable', 'undecided']);
   const LEVELS = Object.freeze(['new', 'light', 'half', 'low', 'finished']);
-  const defaultPage = place => ({id:place+'_page_default',name:place.toUpperCase(),heading:place==='stock'?'Stock':'System'});
+  const defaultPage = place => ({id:place+'_page_default',name:place==='system'&&COLLECTION?'COLLECTION':place.toUpperCase(),heading:place==='stock'?'Stock':COLLECTION?'Collection':'System'});
   const empty = () => ({version:1,layoutVersion:1,stockPages:[defaultPage('stock')],systemPages:[defaultPage('system')],stockGroups:[],items:[],groups:[],history:[]});
   const text = value => typeof value === 'string' ? value.trim() : '';
   const priceText = value => typeof value==='number'&&Number.isFinite(value)&&value>=0?String(value):text(value);
@@ -401,5 +403,5 @@
     const term = text(query).toLocaleLowerCase();
     return state.groups.filter(group => !term || searchable([group.name, ...members(state, group.id).flatMap(item => [item.name, item.category, item.note])]).includes(term));
   }
-  return Object.freeze({KEY,ARCHIVE,DEFAULT_KIND,KINDS,LEVELS,empty,normalize,read,makeId,itemById,groupById,stockGroupById,historyById,pages,pageById,firstPage,progressKind,hasProgress,isFinished,isConsumed,isPresent,isUsing,light,levelBars,progressLevel,nextLevel,priceText,parseYen,spending,itemPrice,collectionSpending,createItem,updateItem,setRemaining,cycleRemaining,setUsing,removeItem,saveGroup,removeGroup,logCompletion,historyInPage,removeHistory,addPage,renamePage,setPageHeading,reorderPages,removePage,saveStockGroup,removeStockGroup,members,categories,placement,stockItems,activeItems,completedItems,stockGroupItems,stockGroupsInPage,systemsInPage,sortKeys,reorder,stats,filterItems,filterGroups});
+  return Object.freeze({KEY,ARCHIVE,TITLE,COLLECTION,DEFAULT_KIND,KINDS,LEVELS,empty,normalize,read,makeId,itemById,groupById,stockGroupById,historyById,pages,pageById,firstPage,progressKind,hasProgress,isFinished,isConsumed,isPresent,isUsing,light,levelBars,progressLevel,nextLevel,priceText,parseYen,spending,itemPrice,collectionSpending,createItem,updateItem,setRemaining,cycleRemaining,setUsing,removeItem,saveGroup,removeGroup,logCompletion,historyInPage,removeHistory,addPage,renamePage,setPageHeading,reorderPages,removePage,saveStockGroup,removeStockGroup,members,categories,placement,stockItems,activeItems,completedItems,stockGroupItems,stockGroupsInPage,systemsInPage,sortKeys,reorder,stats,filterItems,filterGroups});
 });

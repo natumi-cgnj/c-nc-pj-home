@@ -98,6 +98,27 @@
     newCollection:['+ Collection','+ Collection','+ Collection'],newCollectionTitle:['新建栏目','コレクションを作成','New collection'],editCollection:['编辑栏目','コレクションを編集','Edit collection'],collectionName:['栏目名称','コレクション名','Collection name'],deleteCollection:['删除栏目','コレクションを削除','Remove collection'],deleteCollectionConfirm:['删除「{name}」？其中的物品记录会保留。','「{name}」を削除しますか？中のアイテムの記録は残ります。','Remove “{name}”? Its item records will be kept.'],page:['归属分类','所属カテゴリ','Category'],stockPage:['STOCK 分类','STOCK カテゴリ','Stock category'],stockCollection:['所属栏目','所属コレクション','Collection'],systemPage:['SYSTEM 分类','SYSTEM カテゴリ','System category'],autoCollection:['按物品类别归入','アイテムのカテゴリで分類','Use item category'],rowCount:['{n} 栏','{n} 件','{n} entries']
   };
   Object.assign(labels,extraLabels);
+  if(M.COLLECTION)Object.assign(labels,{
+    categoryHint:['','',''],groups:['收藏栏目','コレクション','Collections'],
+    addGroup:['+ Collection','+ Collection','+ Collection'],
+    newGroup:['新建栏目','コレクションを作成','New collection'],
+    editGroup:['编辑栏目','コレクションを編集','Edit collection'],
+    deleteGroup:['删除栏目','コレクションを削除','Remove collection'],
+    groupName:['栏目名称','コレクション名','Collection name'],
+    group:['所属栏目','所属コレクション','Collection'],
+    noneGroup:['不属于栏目','コレクションなし','No collection'],
+    members:['栏目物品','コレクション内のアイテム','Collection items'],
+    membersHeading:['ITEMS','ITEMS','ITEMS'],
+    noGroups:['暂无栏目','コレクションがありません','No collections yet'],
+    noMembers:['暂无物品','アイテムがありません','No items yet'],
+    using:['已整理','整理済み','Sorted'],idle:['待整理','未整理','Pending'],
+    usage:['整理状态','整理状況','Sorting status'],
+    systemHeading:['COLLECTION','COLLECTION','COLLECTION'],
+    activeHeading:['SORTED','SORTED','SORTED'],
+    systemPage:['COLLECTION 分类','COLLECTION カテゴリ','Collection category'],
+    dissolved:['已删除栏目','コレクションを削除しました','Collection removed'],
+    dissolveConfirm:['删除「{name}」？其中的物品记录会保留。','「{name}」を削除しますか？中のアイテムは残ります。','Remove “{name}”? Its item records will be kept.']
+  });
   Object.assign(labels,{
     log:['Log','Log','Log'],history:['HISTORY','HISTORY','HISTORY'],historyTitle:['保存组合履历','セット履歴を保存','Save combination history'],completedItem:['完成物品','使い終えたアイテム','Completed item'],completedDate:['完成日期','完了日','Completion date'],
     duplicateHistory:['这件物品已有完成履历','このアイテムの完了履歴は記録済みです','This item already has a completion record'],invalidHistoryDate:['请选择有效日期','有効な日付を選択してください','Choose a valid date'],noCompletedItem:['先将完成的物品标记为满圈','使い終えたアイテムを完了にしてください','Mark an item as completed first'],deleteHistory:['Delete','Delete','Delete'],deleteHistoryConfirm:['删除「{name}」这份履历？物品记录不会改变。','「{name}」の履歴を削除しますか？アイテムの記録は残ります。','Delete the history of “{name}”? Its physical records will be kept.']
@@ -107,7 +128,7 @@
   const renderTags=(field,choices,value)=>global.TechoTags.render(field,choices,value);
   const shortLevel=level=>t(levelKeys[level]||level);
   const dataValue=value=>esc(value??'');
-  const PLACES=['stock','system'],prefix=place=>place==='stock'?'ivStock':'ivSystem',pageKey=place=>(M.ARCHIVE==='doll'?'doll':'techo')+'_'+place+'_page_v1';
+  const PLACES=['stock','system'],prefix=place=>place==='stock'?'ivStock':'ivSystem',pageKey=place=>M.ARCHIVE+'_'+place+'_page_v1';
   function rememberedPage(place){try{return global.sessionStorage?.getItem(pageKey(place))||'';}catch{return '';}}
   const selectedPages={stock:rememberedPage('stock'),system:rememberedPage('system')};
   let root,stockRoot,systemRoot,state=M.empty(),unreadable=false,linkedFromEvents=false;
@@ -261,7 +282,7 @@
   }
   function pageMarkup(place){
     const p=prefix(place),attrs='data-place="'+place+'"';
-    return '<div class="se-subnav iv-subnav"><nav class="se-tabs" id="'+p+'Tabs" aria-label="'+place.toUpperCase()+' categories"><span id="'+p+'CustomTabs" class="se-custom-tabs"></span></nav><button class="se-btn se-add-category iv-page-action" type="button" id="'+p+'NewPage" data-action="new-page" '+attrs+'>'+h('newPage')+'</button></div><main class="se-shell"><div class="se-list-toolbar"><div class="se-heading"><h2 class="iv-page-heading" id="'+p+'Heading" tabindex="0" data-action="heading-tap" '+attrs+'></h2><span class="se-count" id="'+p+'Count"></span></div><div class="se-list-actions"><button class="se-btn iv-page-action" type="button" id="'+p+'Add" data-action="add-group" '+attrs+'>'+h(place==='stock'?'newCollection':'addGroup')+'</button></div></div><div class="se-event-list" id="'+p+'List"></div></main>';
+    return '<div class="se-subnav iv-subnav"><nav class="se-tabs" id="'+p+'Tabs" aria-label="'+(M.COLLECTION&&place==='system'?'COLLECTION':place.toUpperCase())+' categories"><span id="'+p+'CustomTabs" class="se-custom-tabs"></span></nav><button class="se-btn se-add-category iv-page-action" type="button" id="'+p+'NewPage" data-action="new-page" '+attrs+'>'+h('newPage')+'</button></div><main class="se-shell"><div class="se-list-toolbar"><div class="se-heading"><h2 class="iv-page-heading" id="'+p+'Heading" tabindex="0" data-action="heading-tap" '+attrs+'></h2><span class="se-count" id="'+p+'Count"></span></div><div class="se-list-actions"><button class="se-btn iv-page-action" type="button" id="'+p+'Add" data-action="add-group" '+attrs+'>'+h(place==='stock'?'newCollection':'addGroup')+'</button></div></div><div class="se-event-list" id="'+p+'List"></div></main>';
   }
   const pageIds=place=>M.pages(state,place).map(page=>page.id);
   function renderPageTabs(place){

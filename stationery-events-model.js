@@ -5,11 +5,11 @@
   else root.StationeryEventsModel = api;
 })(globalThis, function (Techo) {
   'use strict';
-  const KEY = Techo.ARCHIVE === 'doll' ? 'doll_event_log_v1' : 'stationery_event_log_v1';
+  const KEY = Techo.ARCHIVE === 'techo' ? 'stationery_event_log_v1' : Techo.ARCHIVE + '_event_log_v1';
   const REASONS = Object.freeze(['sold-out','expensive','unusable','hesitated']);
   const SOURCES = Object.freeze(['bought','bonus']);
   const DEFAULT_CATEGORY_ID = 'category_log';
-  const defaultCategory = (id=DEFAULT_CATEGORY_ID) => ({id,name:'LOG',heading:'Attended Events'});
+  const defaultCategory = (id=DEFAULT_CATEGORY_ID) => ({id,name:'LOG',heading:Techo.COLLECTION?'Events':'Attended Events'});
   const empty = () => ({version:1,categoryLayout:1,categories:[defaultCategory()],events:[],cart:[]});
   const text = value => typeof value === 'string' ? value.trim() : '';
   const lines = values => (Array.isArray(values) ? values : []).map(text).filter(Boolean);

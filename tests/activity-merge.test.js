@@ -147,7 +147,7 @@ test('IP grouping happens once and respects later user edits and daily character
   assert.equal(storage.read('kitchen_db')[0].category, '自定义');
 });
 
-test('retired shortcuts collapse into one global ACTIVITY while daily meals retain their world route', () => {
+test('retired shortcuts collapse into one Fandom shortcut while daily meals retain their world route', () => {
   const unrelated = { href: 'wallet.html', moduleId: 'wallet', label: '记账' };
   const meals = { href: 'kitchen.html', moduleId: 'kitchen', label: '饮食' };
   const result = migration.normalizeShortcuts([
@@ -156,8 +156,8 @@ test('retired shortcuts collapse into one global ACTIVITY while daily meals reta
   ]);
   assert.equal(result.length, 3);
   assert.deepEqual(result[0], unrelated);
-  assert.equal(result[1].label, 'ACTIVITY');
-  assert.equal(result[1].href, 'kitchen.html');
+  assert.equal(result[1].label, 'Fandom');
+  assert.equal(result[1].href, 'fandom.html');
   assert.equal(result[1].moduleId, '');
   assert.deepEqual(result[2], meals);
   assert.deepEqual(migration.normalizeShortcuts(result), result);

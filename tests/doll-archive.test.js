@@ -103,8 +103,8 @@ test('Doll uses exactly the shared Techo surfaces with separate sync and backup 
   assert.match(read('cloud-sync.js'),/'bjd\.html': \['doll_db2', 'doll_inventory_v1', 'doll_event_log_v1'\]/);
   assert.match(read('cloud-sync.js'),/'bjd-legacy\.html': \['doll_db2'\]/);
   for(const key of ['doll_db2','doll_inventory_v1','doll_event_log_v1'])assert.ok(read('backup.html').includes("key:'"+key+"'"));
-  assert.match(read('stationery-events.js'),/T\.ARCHIVE==='doll'\?'doll_event_view_v1'/);
-  assert.match(read('techo-inventory.js'),/M\.ARCHIVE==='doll'\?'doll':'techo'/);
+  assert.match(read('stationery-events.js'),/T\.ARCHIVE==='techo'\?'stationery_event_view_v1':T\.ARCHIVE\+'_event_view_v1'/);
+  assert.match(read('techo-inventory.js'),/pageKey=place=>M\.ARCHIVE\+'_'/);
 });
 
 function shell(url){
@@ -150,8 +150,8 @@ test('Doll opens SYSTEM by default and remembers URL page, retains scroll and pr
 function restoreArchive(mode,stored){
   const index=read('index.html');
   const source=index.slice(index.indexOf('  function entryOrderKey(card)'),index.indexOf('  function restoreAll(){'));
-  const order=['book','doll','food-archive','cinema','techo','collect-topic-2'];
-  const href={book:'reading.html',doll:'bjd.html','food-archive':'kitchen.html',cinema:'cinema.html',techo:'techo.html'};
+  const order=['book','doll','collect-topic-2','cinema','techo','food-archive'];
+  const href={book:'reading.html',doll:'bjd.html','food-archive':'fandom.html','collect-topic-2':'etc.html',cinema:'cinema.html',techo:'techo.html'};
   const children=order.map(id=>({dataset:{entryId:id},getAttribute:key=>key==='href'?href[id]||null:null}));
   const grid={dataset:{section:'collect'},querySelectorAll:()=>children,appendChild(card){children.splice(children.indexOf(card),1);children.push(card);}};
   const storage=new Storage(stored);
@@ -162,15 +162,17 @@ function restoreArchive(mode,stored){
 }
 test('home migration swaps only the requested vertical pairs on both desktop and mobile, once',()=>{
   for(const mode of ['desktop','mobile']){
-    const v4='entry_order_v4_'+mode+'_collect',v3='entry_order_v3_'+mode+'_collect',v5='entry_order_v5_'+mode+'_collect';
+    const v4='entry_order_v4_'+mode+'_collect',v3='entry_order_v3_'+mode+'_collect',v5='entry_order_v5_'+mode+'_collect',v6='entry_order_v6_'+mode+'_collect';
     const custom=['collect-topic-2','techo','book','cinema','doll','food-archive'];
     const old=restoreArchive(mode,{[v4]:JSON.stringify(custom)});
     assert.deepEqual(old.order,['collect-topic-2','doll','book','cinema','techo','food-archive']);
     assert.deepEqual(JSON.parse(old.storage.getItem(v4)),custom);
-    assert.deepEqual(JSON.parse(old.storage.getItem(v5)),old.order);
+    assert.deepEqual(JSON.parse(old.storage.getItem(v6)),old.order);
     const earlier=restoreArchive(mode,{[v3]:JSON.stringify(['cinema','techo','food-archive','book','doll','collect-topic-2'])});
-    assert.deepEqual(earlier.order,['book','doll','food-archive','cinema','techo','collect-topic-2']);
-    const manuallyReordered=restoreArchive(mode,{[v5]:JSON.stringify(custom)});
+    assert.deepEqual(earlier.order,['book','doll','collect-topic-2','cinema','techo','food-archive']);
+    const priorDoll=restoreArchive(mode,{[v5]:JSON.stringify(['book','doll','kitchen.html','cinema','techo','collect-topic-2'])});
+    assert.deepEqual(priorDoll.order,earlier.order);
+    const manuallyReordered=restoreArchive(mode,{[v6]:JSON.stringify(custom)});
     assert.deepEqual(manuallyReordered.order,custom);
     assert.equal(manuallyReordered.storage.writes.length,0);
   }

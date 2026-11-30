@@ -82,7 +82,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
 <div class="confirm-title" data-ui="确认恢复数据？">确认恢复数据？</div><div class="confirm-msg" id="confirmMsg"></div>
 <div class="confirm-btns"><button class="cbtn-cancel" onclick="hideConfirm()" data-ui="取消">取消</button><button class="cbtn-danger" onclick="runConfirmedRestore()" data-ui="覆盖恢复">覆盖恢复</button></div>
 </div></div>
-<script src="cloud-sync.js?v=20261130-doll1"></script>
+<script src="cloud-sync.js?v=20261130-collections1"></script>
 <script src="app-back.js?v=20261010-home-return2"></script>
 <script>
 if(window.__LIMINAL_REDIRECTING) throw new Error('Redirecting to cloud login');
@@ -124,6 +124,10 @@ const SYS=[
 {key:'doll_db2',name:'Doll · Legacy',color:'#9B8AE8',desc:d=>{if(!d)return'-';return(d.catalogs||[]).length+' List / '+(d.refs||[]).length+' Ref / '+(d.items||[]).length+' Items';}},
 {key:'doll_inventory_v1',name:'Doll · Stock / System',color:'#B39C71',desc:d=>{if(!d)return'-';return(d.items||[]).length+'件 / '+(d.groups||[]).length+'组';}},
 {key:'doll_event_log_v1',name:'Doll · Event',color:'#B9A27A',desc:d=>{if(!d)return'-';return(d.events||[]).length+'场 / '+(d.cart||[]).length+'件暂存';}},
+{key:'fandom_inventory_v1',name:'Fandom · Stock / Collection',color:'#B39C71',desc:d=>{if(!d)return'-';return(d.items||[]).length+'件 / '+(d.groups||[]).length+'组';}},
+{key:'fandom_event_log_v1',name:'Fandom · Event',color:'#B9A27A',desc:d=>{if(!d)return'-';return(d.events||[]).length+'场 / '+(d.cart||[]).length+'件暂存';}},
+{key:'etc_inventory_v1',name:'Etc. · Stock / Collection',color:'#B39C71',desc:d=>{if(!d)return'-';return(d.items||[]).length+'件 / '+(d.groups||[]).length+'组';}},
+{key:'etc_event_log_v1',name:'Etc. · Event',color:'#B9A27A',desc:d=>{if(!d)return'-';return(d.events||[]).length+'场 / '+(d.cart||[]).length+'件暂存';}},
 {key:'techo_db2',name:'\u624B\u8D26',color:'#5BA66B',desc:d=>{if(!d)return'-';return(d.entries||[]).length+'\u6761';}},
 {key:'shop_db',name:'\u5546\u57CE',color:'#D85A30',desc:d=>{if(!d)return'-';return(d.owned||[]).length+'\u4EF6';}},
 {key:'activity_db',name:'旧活动归档',color:'#9B6BCC',desc:collectionDesc},
@@ -143,7 +147,7 @@ const SYS=[
 {key:'event_presets',name:'\u65E7\u6D3B\u52A8\u6A21\u677F\uFF08\u4FDD\u7559\uFF09',color:'#D8C8AC',desc:d=>{if(!d)return'-';return'\u59D4'+(d.commissions||[]).length+' \u5361'+(d.cards||[]).length+' \u5468'+(d.goods||[]).length+' \u6C60'+((d.identities||[]).length+(d.tags||[]).length);}},
 {key:'home_lines',name:'\u9996\u9875\u53F0\u8BCD',color:'#888',desc:d=>{if(!d)return'\u9ED8\u8BA4';let n=0;['neal','jane','natumi'].forEach(z=>{n+=(d.neal&&d.neal[z]||[]).length+(d.jane&&d.jane[z]||[]).length;});return n+'\u6761';}},
 {key:'dungeon_db',name:'\u526F\u672C\u5E93\u5B58',color:'#7A8FB8',desc:d=>{if(!d)return'-';return(d.inventory||[]).length+'\u6761';}},
-{key:'kitchen_db',name:'ACTIVITY',color:'#8B6914',desc:collectionDesc},
+{key:'kitchen_db',name:'Activity · Legacy',color:'#8B6914',desc:collectionDesc},
 {key:'kitchen_project_categories_v1',name:'ACTIVITY 分组',color:'#8B6914',desc:d=>Array.isArray(d)?d.length+'个分组':'-'},
 {key:'kitchen_activity_merge_v1',name:'ACTIVITY 迁移记录',color:'#8B6914',desc:d=>d&&Array.isArray(d.projectIds)?d.projectIds.length+'个旧活动已迁入':'-'},
 {key:'meal_log_db',name:'\u73B0\u5B9E\u9910\u98DF',color:'#E8B96A',desc:d=>{if(!d||!d.days)return'-';return Object.values(d.days).reduce((n,day)=>n+Object.values(day||{}).reduce((m,list)=>m+(Array.isArray(list)?list.length:0),0),0)+'\u6761';}},

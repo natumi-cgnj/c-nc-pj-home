@@ -66,12 +66,14 @@
     deleteWish:['删除这条心动记录及其暂存条目？','未購入記録とリスト項目を削除しますか？','Delete this missed-item history and its saved-list entry?'],
     eventCount:['{n} 场','{n} 件','{n} events'],itemCount:['{n} 件','{n} 件','{n} items']
   };
-  if(T.ARCHIVE==='doll'){
-    for(const key of Object.keys(L))L[key]=L[key].map(value=>value.replaceAll('Techo','Doll'));
+  if(T.ARCHIVE!=='techo'){
+    for(const key of Object.keys(L))L[key]=L[key].map(value=>value.replaceAll('Techo',T.TITLE));
     Object.assign(L,{
-      title:['Doll 活动','ドールイベント','Doll events'],
+      title:[T.TITLE+' 活动',T.TITLE+' イベント',T.TITLE+' events'],
       eventName:['活动名称','イベント名','Event name'],
       newEventTitle:['添加活动记录','イベント記録を追加','New event record'],
+      deleteEvent:['删除这个活动记录和对应的暂存条目？'+T.TITLE+' 物品会保留。','イベント記録と対応するリスト項目を削除しますか？'+T.TITLE+' のアイテムは残ります。','Delete this event and its saved-list entries? '+T.TITLE+' items will be kept.'],
+      deletePurchase:['删除这条活动入手记录？'+T.TITLE+' 物品会保留。','購入記録を削除しますか？'+T.TITLE+' のアイテムは残ります。','Delete the purchase history? Its '+T.TITLE+' item will be kept.'],
       readError:['无法读取活动记录，请刷新后重试','イベント記録を読み込めません','Could not read the event log']
     });
   }
@@ -97,7 +99,7 @@
   let root,state=M.empty(),inventory=T.empty(),logError=false,inventoryError=false;
   let syncPending=typeof global.CloudSync?.whenReady==='function';
   const mutations=new Set(['new-category','delete-tab','new-event','edit-event','edit-summary','add-purchase','add-wish','edit-purchase','edit-wish','toggle-cart']);
-  const VIEW_KEY=T.ARCHIVE==='doll'?'doll_event_view_v1':'stationery_event_view_v1';
+  const VIEW_KEY=T.ARCHIVE==='techo'?'stationery_event_view_v1':T.ARCHIVE+'_event_view_v1';
   function readViewSelection(){
     try{
       const saved=JSON.parse(global.sessionStorage?.getItem(VIEW_KEY)||'null');

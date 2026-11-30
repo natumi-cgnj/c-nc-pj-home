@@ -179,10 +179,10 @@
         if (techoAdded) return;
         techoAdded = true;
         result.push({ ...shortcut, href: 'techo.html', label: 'Techo', icon: '✎', category: 'collect', moduleId: '', draft: false });
-      } else if (['kitchen.html', 'event.html', 'merch.html'].includes(path) && shortcut.moduleId !== 'kitchen') {
+      } else if ((['kitchen.html', 'event.html', 'merch.html'].includes(path) || (path === 'fandom.html' && !/[?#]/.test(shortcut.href || ''))) && shortcut.moduleId !== 'kitchen') {
         if (activityAdded) return;
         activityAdded = true;
-        result.push({ ...shortcut, href: 'kitchen.html', label: 'ACTIVITY', icon: '🎟', category: 'collect', moduleId: '', draft: false });
+        result.push({ ...shortcut, href: 'fandom.html', label: 'Fandom', icon: 'fandom-line', category: 'collect', moduleId: '', draft: false });
       } else result.push(shortcut);
     });
     return result;
