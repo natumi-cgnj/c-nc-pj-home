@@ -8,6 +8,7 @@
   const KEY = ARCHIVE + '_inventory_v1';
   const TITLE = ({techo:'Techo',doll:'Doll',fandom:'Fandom',etc:'Etc.'})[ARCHIVE];
   const COLLECTION = ARCHIVE==='fandom'||ARCHIVE==='etc';
+  const STOCK_IS_HOLDINGS = ARCHIVE==='techo';
   const DEFAULT_KIND = ARCHIVE === 'techo' ? 'consumable' : 'durable';
   const KINDS = Object.freeze(['consumable', 'retained', 'durable', 'undecided']);
   const LEVELS = Object.freeze(['new', 'light', 'half', 'low', 'finished']);
@@ -330,9 +331,12 @@
   }
   const members = (state, groupId) => state.items.filter(item => item.groupId === groupId);
   const categories = state => [...new Set(state.items.map(item => item.category).filter(Boolean))].sort((a,b) => a.localeCompare(b));
-  // The two working pages are views of the same physical records, not separate archives.
+  // placement is the preferred working page, not necessarily exclusive visibility.
+  // Techo STOCK includes every still-owned object, even while in use or in a
+  // combination. Completed retained books stay; spent consumables are history.
+  // The other archives keep their existing pending/sorted workflow.
   const placement=item=>item.groupId||isUsing(item)||isFinished(item)?'system':'stock';
-  const stockItems=state=>state.items.filter(item=>placement(item)==='stock');
+  const stockItems=state=>state.items.filter(item=>STOCK_IS_HOLDINGS?isPresent(item):placement(item)==='stock');
   const activeItems=(state,pageId=null)=>state.items.filter(item=>!item.groupId&&isUsing(item)&&(!pageId||item.systemPageId===pageId));
   const completedItems=(state,pageId=null)=>state.items.filter(item=>!item.groupId&&isFinished(item)&&(!pageId||item.systemPageId===pageId));
   const stockGroupItems=(state,id)=>stockItems(state).filter(item=>item.stockGroupId===id);
@@ -405,5 +409,5 @@
     const term = text(query).toLocaleLowerCase();
     return state.groups.filter(group => !term || searchable([group.name, ...members(state, group.id).flatMap(item => [item.name, item.category, item.note])]).includes(term));
   }
-  return Object.freeze({KEY,ARCHIVE,TITLE,COLLECTION,DEFAULT_KIND,KINDS,LEVELS,empty,normalize,read,makeId,itemById,groupById,stockGroupById,historyById,pages,pageById,firstPage,progressKind,hasProgress,isFinished,isConsumed,isPresent,isUsing,light,levelBars,progressLevel,nextLevel,priceText,parseYen,spending,itemPrice,collectionSpending,createItem,updateItem,setRemaining,cycleRemaining,setUsing,removeItem,saveGroup,removeGroup,logCompletion,historyInPage,removeHistory,addPage,renamePage,setPageHeading,reorderPages,removePage,saveStockGroup,removeStockGroup,members,categories,placement,stockItems,activeItems,completedItems,stockGroupItems,stockGroupsInPage,systemsInPage,sortKeys,reorder,stats,filterItems,filterGroups});
+  return Object.freeze({KEY,ARCHIVE,TITLE,COLLECTION,STOCK_IS_HOLDINGS,DEFAULT_KIND,KINDS,LEVELS,empty,normalize,read,makeId,itemById,groupById,stockGroupById,historyById,pages,pageById,firstPage,progressKind,hasProgress,isFinished,isConsumed,isPresent,isUsing,light,levelBars,progressLevel,nextLevel,priceText,parseYen,spending,itemPrice,collectionSpending,createItem,updateItem,setRemaining,cycleRemaining,setUsing,removeItem,saveGroup,removeGroup,logCompletion,historyInPage,removeHistory,addPage,renamePage,setPageHeading,reorderPages,removePage,saveStockGroup,removeStockGroup,members,categories,placement,stockItems,activeItems,completedItems,stockGroupItems,stockGroupsInPage,systemsInPage,sortKeys,reorder,stats,filterItems,filterGroups});
 });

@@ -187,17 +187,21 @@ test('STOCK uses custom collection pages and keeps management kinds in the item 
   assert.equal(inv.itemById(inv.read(store),stored.id).remaining,'light');
 });
 
-test('STOCK and SYSTEM partition the same physical records without duplication or migration',()=>{
+test('STOCK includes every owned record and SYSTEM is an overlapping working/history view without duplicate stored items',()=>{
   let state=fixture();
   state=inv.saveGroup(state,{name:'日常本',primaryId:'notebook-a',memberIds:['tape']},null,'daily');
   state=inv.setUsing(state,'notebook-b',true);
   state=inv.setRemaining(state,'refill','finished');
-  assert.deepEqual(inv.stockItems(state).map(item=>item.id),['charm']);
+  const snapshot=JSON.stringify(state);
+  assert.deepEqual(inv.stockItems(state).map(item=>item.id),['charm','tape','notebook-b','notebook-a']);
+  assert.ok(inv.stockItems(state).every(inv.isPresent));
   assert.deepEqual(inv.activeItems(state).map(item=>item.id),['notebook-b']);
   assert.deepEqual(inv.completedItems(state).map(item=>item.id),['refill']);
   const visible=[...inv.stockItems(state),...inv.activeItems(state),...inv.completedItems(state),...state.groups.flatMap(group=>inv.members(state,group.id))];
-  assert.equal(visible.length,state.items.length);
+  assert.ok(visible.length>state.items.length,'the two views overlap');
   assert.equal(new Set(visible.map(item=>item.id)).size,state.items.length);
+  assert.equal(new Set(inv.stockItems(state).map(item=>item.id)).size,inv.stockItems(state).length);
+  assert.equal(JSON.stringify(state),snapshot,'rendering views never changes records');
   assert.equal(inv.placement(inv.itemById(state,'tape')),'system');
   state=inv.removeGroup(state,'daily');
   assert.equal(inv.placement(inv.itemById(state,'notebook-a')),'stock');
@@ -285,7 +289,7 @@ function workView(seed,initial='system',priorSession=null){
   return {node,click,submit,change,read:()=>inv.read(storage),setMode,storage,window,switches,drag,dragPage,storageEvent:key=>listeners.get('storage')?.({key})};
 }
 
-test('the new rows expand in place, and placing or unplacing a record moves it between the two working pages',()=>{
+test('the same grouped and active items stay in STOCK while SYSTEM adds or removes its active view',()=>{
   let seed=fixture();
   seed=inv.saveGroup(seed,{name:'日常手账体系',primaryId:'notebook-a',memberIds:['tape']},null,'daily');
   seed=inv.setUsing(seed,'notebook-b',true);
@@ -298,17 +302,22 @@ test('the new rows expand in place, and placing or unplacing a record moves it b
   assert.doesNotMatch(system(),/mt 纸胶带|替换内页/);
   v.click('toggle-system',{id:'daily'},'viewSystem');
   assert.match(system(),/Rollbahn 换芯本/);assert.match(system(),/mt 纸胶带/);
-  assert.doesNotMatch(stock(),/Rollbahn 换芯本|mt 纸胶带|Rollbahn 消耗本/);
-  v.click('toggle-system-section',{id:'finished'},'viewSystem');
+  v.setMode('stock');
+  const notebookGroup=inv.itemById(v.read(),'notebook-b').stockGroupId,tapeGroup=inv.itemById(v.read(),'tape').stockGroupId;
+  v.click('toggle-stock-group',{id:notebookGroup},'viewInventory');
+  v.click('toggle-stock-group',{id:tapeGroup},'viewInventory');
+  assert.match(stock(),/Rollbahn 换芯本/);assert.match(stock(),/mt 纸胶带/);assert.match(stock(),/Rollbahn 消耗本/);
+  assert.match(stock(),/iv-static-state[^>]*>在用/);
+  assert.doesNotMatch(stock(),/替换内页/);
+  v.setMode('system');v.click('toggle-system-section',{id:'finished'},'viewSystem');
   assert.match(system(),/替换内页/);
   v.click('toggle-use',{id:'notebook-b'},'viewSystem');
   assert.doesNotMatch(system(),/Rollbahn 消耗本/);
   v.setMode('stock');
-  const notebookGroup=inv.itemById(v.read(),'notebook-b').stockGroupId;
-  // Returning to STOCK reveals the original collection automatically.
+  // The original collection stays visible; using and stopping are the same record.
   assert.match(stock(),/Rollbahn 消耗本/);
   v.click('toggle-use',{id:'notebook-b'},'viewInventory');
-  assert.doesNotMatch(stock(),/Rollbahn 消耗本/);
+  assert.match(stock(),/Rollbahn 消耗本/);
   assert.match(system(),/Rollbahn 消耗本/);
   assert.equal(inv.itemById(v.read(),'notebook-b').stockGroupId,notebookGroup);
   v.setMode('system');
@@ -382,9 +391,9 @@ test('categories, collection titles, and physical membership are independent acr
   assert.deepEqual(inv.stockGroupsInPage(state,'tape-page').map(group=>group.id),['bgm','mt']);
   assert.equal(inv.itemById(state,'tape').stockGroupId,'mt');
   state=inv.saveGroup(state,{name:'Plotter M5',primaryId:'notebook-a',memberIds:['tape','refill'],pageId:'m5-page'},null,'plotter');
-  assert.equal(inv.stockGroupItems(state,'mt').length,0);assert.equal(inv.itemById(state,'tape').systemPageId,'m5-page');
+  assert.deepEqual(inv.stockGroupItems(state,'mt').map(item=>item.id),['tape']);assert.equal(inv.itemById(state,'tape').systemPageId,'m5-page');
   state=inv.saveGroup(state,{name:'Plotter M5',primaryId:'notebook-a',memberIds:['refill'],pageId:'m5-page'},'plotter');
-  assert.deepEqual(inv.stockGroupItems(state,'mt').map(item=>item.id),['tape'],'removed member returns to its original collection');
+  assert.deepEqual(inv.stockGroupItems(state,'mt').map(item=>item.id),['tape'],'removing a system member never changes its stock collection');
   state=inv.reorderPages(state,'stock',['tape-page',stockDefault],[stockDefault,'tape-page']);
   assert.deepEqual(inv.pages(state,'stock').map(page=>page.id),['tape-page',stockDefault]);
   assert.throws(()=>inv.reorderPages(state,'stock',[stockDefault,'tape-page'],[stockDefault,'tape-page']),/stale/);
@@ -565,7 +574,7 @@ test('retained notebooks and consumables have five phases, but completion distin
   const book=inv.itemById(state,'book'),tape=inv.itemById(state,'tape');
   assert.equal(inv.light(book),'finished');assert.equal(inv.isPresent(book),true);assert.equal(inv.isFinished(book),true);
   assert.equal(inv.light(tape),'consumed');assert.equal(inv.isPresent(tape),false);assert.equal(inv.isFinished(tape),true);
-  assert.equal(inv.isUsing(book),false);assert.equal(inv.isUsing(tape),false);assert.deepEqual(inv.stockItems(state),[]);
+  assert.equal(inv.isUsing(book),false);assert.equal(inv.isUsing(tape),false);assert.deepEqual(inv.stockItems(state).map(item=>item.id),['book']);
   assert.equal(inv.stats(state).retained,1);assert.equal(inv.stats(state).finished,2);assert.equal(inv.stats(state).consumables,1);
   assert.equal(state.items.length,2);assert.equal(state.history.length,0,'completion alone never creates a historical composition');
   state=inv.cycleRemaining(state,'tape');assert.equal(inv.isPresent(inv.itemById(state,'tape')),true,'an accidental full-circle tap can be corrected');
@@ -617,4 +626,67 @@ test('SYSTEM completion circles use distinct colors and its Log action saves a r
   assert.match(refreshed.node('ivSystemList').innerHTML,/HISTORY/);refreshed.click('toggle-history',{id:page},'viewSystem');refreshed.click('toggle-history-entry',{id:entry.id},'viewSystem');
   historyHTML=refreshed.node('ivSystemList').innerHTML.split('class="iv-history-section"')[1];assert.match(historyHTML,/Daily notebook/);assert.match(historyHTML,/狐狸挂件/);assert.match(historyHTML,/iv-progress-static/);
   const before=JSON.stringify(refreshed.read().items);refreshed.click('delete-history',{id:entry.id},'viewSystem');assert.equal(refreshed.read().history.length,0);assert.equal(JSON.stringify(refreshed.read().items),before);
+});
+
+test('editing and reclassifying a system member from STOCK preserves its current combination, usage and identity',()=>{
+  let seed=fixture();
+  seed=inv.addPage(seed,'stock','Pens','pens');
+  seed=inv.saveStockGroup(seed,{name:'New stock collection',pageId:'pens',memberIds:[]},null,'stock-new');
+  seed=inv.addPage(seed,'system','Daily','daily-page');
+  seed=inv.setUsing(seed,'tape',true);
+  seed=inv.saveGroup(seed,{name:'Daily system',primaryId:'notebook-a',memberIds:['tape'],pageId:'daily-page'},null,'daily-system');
+  const v=workView(seed,'stock'),old=inv.itemById(v.read(),'tape');
+  const stockGroup=old.stockGroupId;
+  v.click('toggle-stock-group',{id:stockGroup},'viewInventory');
+  assert.match(v.node('ivStockList').innerHTML,/mt 纸胶带/);
+  v.click('edit-item',{id:'tape'},'viewInventory');
+  assert.equal(v.node('ivItemGroupField').hidden,true);
+  assert.equal(v.node('ivItemStockPlacement').hidden,false);
+  assert.equal(v.node('ivItemUseField').hidden,true);
+  v.node('ivItemNote').value='edited from stock';
+  v.node('ivItemStockPage').value='pens';v.change('ivItemStockPage');
+  v.node('ivItemStockGroup').value='stock-new';
+  v.node('ivItemGroup').value='';v.node('ivItemUse').value='idle'; // Hidden UI must not clear membership or usage.
+  v.submit('ivItemForm');
+  const current=inv.itemById(v.read(),'tape');
+  assert.equal(current.groupId,'daily-system');assert.equal(current.systemPageId,'daily-page');
+  assert.equal(current.inUse,true);assert.equal(current.stockGroupId,'stock-new');
+  assert.equal(current.note,'edited from stock');assert.equal(current.remaining,old.remaining);
+  assert.equal(v.read().items.length,seed.items.length);
+  assert.equal(v.node('ivStockHeading').textContent,'Pens');
+  assert.match(v.node('ivStockList').innerHTML,/mt 纸胶带/);
+  v.click('cycle-progress',{id:'tape'},'viewInventory');
+  assert.equal(inv.itemById(v.read(),'tape').remaining,'light');
+  assert.equal(inv.itemById(v.read(),'tape').groupId,'daily-system');
+  v.setMode('system');
+  v.click('page-tab',{place:'system',id:'daily-page'},'viewSystem');
+  v.click('toggle-system',{id:'daily-system'},'viewSystem');
+  assert.match(v.node('ivSystemList').innerHTML,/edited from stock/);
+  assert.match(v.node('ivSystemList').innerHTML,/iv-progress-dot s1/);
+});
+test('editing stock collections includes grouped and in-use records without changing SYSTEM placement',()=>{
+  let state=fixture();
+  state=inv.saveGroup(state,{name:'System set',primaryId:'notebook-a',memberIds:['tape']},null,'s');
+  state=inv.setUsing(state,'notebook-b',true);
+  state=inv.saveStockGroup(state,{name:'All held',memberIds:['notebook-a','notebook-b','tape']},null,'all-held');
+  assert.deepEqual(inv.stockGroupItems(state,'all-held').map(i=>i.id).sort(),['notebook-a','notebook-b','tape']);
+  assert.equal(inv.itemById(state,'notebook-a').groupId,'s');
+  assert.equal(inv.itemById(state,'tape').groupId,'s');
+  assert.equal(inv.itemById(state,'notebook-b').inUse,true);
+  assert.equal(state.items.length,5);
+  const v=workView(state,'stock');v.click('edit-group',{place:'stock',id:'all-held'},'viewInventory');
+  assert.match(v.node('ivMemberPicker').innerHTML,/Rollbahn 换芯本/);assert.match(v.node('ivMemberPicker').innerHTML,/Rollbahn 消耗本/);
+});
+test('Doll, Fandom and Etc retain their existing separate stock and system/collection queues',()=>{
+  const vm=require('node:vm');
+  for(const module of ['doll','fandom','etc']){
+    const ctx=vm.createContext({PhysicalArchiveModule:module});
+    for(const script of ['collection-catalog-model.js','techo-inventory-model.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,'..',script),'utf8'),ctx);
+    const M=ctx.TechoInventoryModel;assert.equal(M.STOCK_IS_HOLDINGS,false);
+    let state=M.createItem(M.empty(),{name:'Idle'},'idle');
+    state=M.createItem(state,{name:'Active',inUse:true},'active');
+    state=M.createItem(state,{name:'Grouped'},'grouped');
+    state=M.saveGroup(state,{name:'Set',memberIds:['grouped']},null,'set');
+    assert.deepEqual(Array.from(M.stockItems(state),x=>x.id),['idle']);
+  }
 });

@@ -36,7 +36,8 @@
 .se-btn.iv-plus:hover,.se-btn.iv-plus:focus-visible{color:var(--se-accent)}
 .iv-row-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:5px;flex:0 0 auto;max-width:42%}
 .iv-row-actions .iv-state-tag{font-size:10px;min-height:28px;padding:4px 8px;border-radius:4px;background:#fff;border-color:#ece9e5;color:#a39d94;white-space:nowrap}
-.iv-row-actions .iv-state-tag[aria-pressed=true]{color:#a58349;border-color:#e6cb9e;background:#fffaf0}
+.iv-row-actions .iv-state-tag[aria-pressed=true],.iv-row-actions .iv-static-state{color:#a58349;border-color:#e6cb9e;background:#fffaf0}
+.iv-row-actions .iv-static-state{cursor:default}
 /* Same small gold circle as the nutrition check-in, extended to five fill levels. */
 .iv-progress{appearance:none;-webkit-appearance:none;display:grid;place-items:center;width:34px;height:34px;flex:0 0 34px;padding:0;background:transparent;border:0;cursor:pointer;touch-action:manipulation}
 .iv-progress-dot{display:block;width:18px;height:18px;padding:0;border-radius:50%;border:1px solid #d8d4ca;background:transparent}
