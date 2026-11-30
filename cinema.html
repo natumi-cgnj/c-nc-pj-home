@@ -223,7 +223,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
   .add-item-btn{max-width:600px;margin-left:auto;margin-right:auto;display:block}
 }
 </style>
-<link rel="stylesheet" href="archive-media.css?v=20261130-three-pages1">
+<link rel="stylesheet" href="archive-media.css?v=20261130-continue1">
 </head>
 <body>
 
@@ -470,7 +470,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
 <script src="cloud-sync.js?v=20261130-media-archive1"></script>
 <script src="app-back.js?v=20261010-home-return2"></script>
 <script src="cinema-follow.js?v=20261126-cinema-follow1"></script>
-<script src="archive-media.js?v=20261130-three-pages1"></script>
+<script src="archive-media.js?v=20261130-continue1"></script>
 <script>
 if(window.__LIMINAL_REDIRECTING) throw new Error('Redirecting to cloud login');
 
@@ -534,6 +534,29 @@ function followItemBadge(p,item,index){
   const next=model.linkedIndex(p,index,record);
   if(next>=0&&p.items[next].collected)return '';
   return '<div class="item-follow-meta">'+esc(followUi('下一季'))+' · '+esc(followDateText(record))+' · '+esc(followUi(followStatusLabel(model.status(record))))+'</div>';
+}
+function renderEpisodeProgress(item){
+  if(item?.collected||!window.ArchiveMedia?.readProgress)return '';
+  const progress=ArchiveMedia.readProgress(item.watchProgress);
+  return '<div class="ma-detail-progress"><div><span class="ma-detail-progress-label">PROGRESS</span>'+
+    (progress?'<strong>'+esc(ArchiveMedia.progressText(progress))+'</strong>'+(progress.paused?'<small>ON HOLD</small>':''):'')+
+    '</div><button type="button" class="ma-action" onclick="openCurrentProgress()">'+(progress?'Edit':'+ Episode')+'</button></div>';
+}
+function openCurrentProgress(){if(mediaArchive&&curItemIdx!==null)mediaArchive.editProgress(curProjectId,curItemIdx);}
+function commitWatchProgress(ref,before,record){
+  const model=window.CinemaFollow;
+  if(!model||!ref||!window.ArchiveMedia?.makeProgress)throw Error('观看进度暂时无法保存');
+  const latest=latestCinemaForFollow(),found=model.locate(latest,ref);
+  if(!found||found.item.collected)throw Error('该记录已更新或已看完，请重新打开');
+  if(JSON.stringify(found.item.watchProgress??null)!==before)throw Error('观看进度已在其他设备更新，请重新打开');
+  // Merge only the progress field, keeping notes, ratings, follow plans, and
+  // every other title intact. Reaching the total never marks a title watched.
+  if(record===null)delete found.item.watchProgress;
+  else found.item.watchProgress=ArchiveMedia.makeProgress(record);
+  localStorage.setItem(SK,JSON.stringify(latest));projects=latest;
+  if(document.getElementById('viewItem').classList.contains('active')){
+    curProjectId=found.project.id;openItem(found.index);
+  }
 }
 function renderNextSeasonCard(p,index){
   const model=window.CinemaFollow,item=p?.items?.[index];if(!model||!item)return '';
@@ -820,7 +843,7 @@ function buildSectionDrafts(p){
   if(off<p.items.length){if(!drafts.length)drafts.push({name:'',count:0,_items:[]});const last=drafts[drafts.length-1];last._items.push(...p.items.slice(off));last.count=last._items.length;}
   return drafts;
 }
-function itemHasSavedContent(item){return !!(item&&(item.collected||item.img||item.note||item.checkinNote||item.checkinImg||item.releaseDate||item.studio||item.duration||item.nextSeason||!isGenericItemName(item.name)));}
+function itemHasSavedContent(item){return !!(item&&(item.collected||item.img||item.note||item.checkinNote||item.checkinImg||item.releaseDate||item.studio||item.duration||item.nextSeason||item.watchProgress||!isGenericItemName(item.name)));}
 function finalizeSectionDrafts(){
   const sections=[],items=[];let preserved=0;
   _sections.filter(s=>s.name||s.count>0||(s._items&&s._items.length)).forEach(sec=>{
@@ -961,6 +984,7 @@ function renderItemRows(items,globalOffset){
       <div class="item-row-body">
         <div class="item-row-name">${displayName?esc(displayName):('Title '+(idx+1))}${item.rating?`<span class="rating-badge r-${item.rating}">${item.rating.charAt(0).toUpperCase()+item.rating.slice(1)}</span>`:''}</div>
         ${subHtml?`<div class="item-row-sub">${subHtml}</div>`:''}
+        ${!item.collected&&window.ArchiveMedia?.readProgress(item.watchProgress)?'<div class="item-row-sub ma-legacy-progress">'+esc(ArchiveMedia.progressText(item.watchProgress))+(item.watchProgress.paused?' · ON HOLD':'')+'</div>':''}
         ${followItemBadge(getProject(curProjectId),item,idx)}
       </div>
       <div class="item-row-check ${item.collected?'done':''}">${item.collected?'✓':''}</div>
@@ -1042,7 +1066,7 @@ function saveAddSection(){
 function handleItemClick(idx){
   if(itemArrangeMode||Date.now()<itemClickSuppressedUntil)return;const p=getProject(curProjectId);if(!p||!p.items[idx])return;
   curItemIdx=idx;const item=p.items[idx];
-  if(item.collected||window.CinemaFollow?.read(item.nextSeason)){openItem(idx);return;}
+  if(item.collected||window.CinemaFollow?.read(item.nextSeason)||window.ArchiveMedia?.readProgress(item.watchProgress)){openItem(idx);return;}
   if(item.img||!isGenericItemName(item.name)||item.note||item.releaseDate||item.studio||item.duration){openCheckin();return;}
   openEditItem();
 }
@@ -1068,6 +1092,7 @@ function openItem(idx){
   if(item.studio)infoParts.push(esc(item.studio));
   if(item.duration)infoParts.push(esc(item.duration));
   if(infoParts.length)html+=`<div class="card-detail-info">${infoParts.map(t=>'<span class="info-tag">'+t+'</span>').join('')}</div>`;
+  if(!item.collected)html+=renderEpisodeProgress(item);
   if(item.collected&&item.collectedDate)html+=`<div class="card-detail-date">Watched ${esc(item.collectedDate)}${item.rating?` <span class="rating-badge r-${item.rating}">${item.rating.charAt(0).toUpperCase()+item.rating.slice(1)}</span>`:''}</div>`;
   if(item.note)html+=`<div class="card-detail-item-note"><span class="card-detail-item-note-label" data-ui="影片备注">影片备注</span>${esc(item.note)}</div>`;
   if(item.collected){
@@ -1371,7 +1396,9 @@ if(window.ArchiveMedia){
     deleteProject:(event,id)=>handleProjectDeleteClick(event,id),
     readImage:file=>optimizedImageDataUrl(file,1000),
     uploadImage:(data,id)=>window.CloudSync?CloudSync.uploadDataUrl(data,'archive-media/cinema/event_'+id+'.'+imagePathExt(data)):Promise.resolve(data),
-    renderFollow:()=>renderFollowView()
+    renderFollow:()=>renderFollowView(),
+    progressRef:(project,index)=>window.CinemaFollow?.sourceRef(project,index),
+    saveProgress:commitWatchProgress
   });
   const updateArchiveHeader=()=>document.documentElement.style.setProperty('--ma-top',(document.querySelector('#viewHome .top-bar')?.offsetHeight||42)+'px');
   updateArchiveHeader();window.addEventListener('resize',updateArchiveHeader);
@@ -1386,7 +1413,7 @@ window.addEventListener('omniverse:languagechange',refreshFollowSurface);
 window.addEventListener('pageshow',refreshFollowSurface);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshFollowSurface();});
 window.addEventListener('storage',event=>{
-  if(event.key!==SK||document.querySelector('.modal-bg.show,.action-sheet-bg.show,.confirm-bg.show'))return;
+  if(event.key!==SK||document.querySelector('.modal-bg.show,.action-sheet-bg.show,.confirm-bg.show,.ma-dialog[open]'))return;
   if(!document.getElementById('viewHome').classList.contains('active')&&!document.getElementById('viewFollow').classList.contains('active'))return;
   try{projects=latestCinemaForFollow();}catch(e){return;}
   if(document.getElementById('viewHome').classList.contains('active'))renderProjects();else refreshFollowSurface();

@@ -14,7 +14,7 @@
   const id=()=>globalThis.crypto?.randomUUID?.()||'m_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2);
   const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');};
   const unique=values=>[...new Set(values.map(clean).filter(Boolean))];
-  const SHELF='shelf:',ALL='all',FOLLOW='follow',DEFAULT='default';
+  const SHELF='shelf:',ALL='all',FOLLOW='follow',CONTINUE='continue',UNSORTED='unsorted',NONE='',DEFAULT='default';
   const defaults=()=>({version:1,eventCategories:[{id:DEFAULT,label:'LOG'}],shelves:[],headings:{},events:[]});
   function metadata(raw){
     const input=raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{};
@@ -36,12 +36,43 @@
     return {index:-1,name:''};
   }
   function groups(projects,tab,category=ALL){
-    const shelf=category.startsWith(SHELF)?category.slice(SHELF.length):null;
-    return ordered(projects).filter(p=>shelf===null||clean(p.shelf)===shelf).map(project=>{
+    const shelf=String(category??'').startsWith(SHELF)?String(category).slice(SHELF.length):null;
+    // ALL is only the internal projection used by the model and progress
+    // summary. It is never offered as a visible category.
+    const matches=p=>category===ALL||(category===UNSORTED&&!clean(p.shelf))||(shelf!==null&&clean(p.shelf)===shelf);
+    return ordered(projects).filter(matches).map(project=>{
       const items=arr(project.items);
       const rows=items.flatMap((item,index)=>item&&((tab==='log')===!!item.collected)?[{item,index,section:sectionAt(project,index)}]:[]);
       return {project,rows,total:items.length,done:items.filter(item=>item?.collected).length};
     }).filter(group=>group.rows.length||(tab==='queue'&&group.total===0));
+  }
+  function episodeNumber(value,optional=false){
+    if(value===null||value===undefined||clean(value)===''){
+      if(optional)return null;
+      throw Error('请输入已看到的集数');
+    }
+    const raw=clean(value);
+    if(!/^\d{1,4}$/.test(raw))throw Error('集数请输入 0–9999 的整数');
+    return Number(raw);
+  }
+  function makeProgress(input){
+    const episode=episodeNumber(input?.episode),total=episodeNumber(input?.total,true);
+    if(total!==null&&(total<1||total<episode))throw Error('总集数不能小于已看到的集数');
+    return {episode,total,paused:input?.paused===true||input?.paused==='1'};
+  }
+  function readProgress(record){
+    if(!record||typeof record!=='object'||Array.isArray(record))return null;
+    try{return makeProgress(record);}catch{return null;}
+  }
+  function progressText(record){
+    const progress=readProgress(record);if(!progress)return '';
+    return 'EP '+String(progress.episode).padStart(2,'0')+(progress.total!==null?' / '+String(progress.total).padStart(2,'0'):'');
+  }
+  function progressRows(projects){
+    return groups(projects,'queue').flatMap(group=>group.rows.flatMap(row=>{
+      const progress=readProgress(row.item.watchProgress);
+      return progress?[{...row,project:group.project,progress}]:[];
+    }));
   }
   function eventRows(meta,category){
     const first=meta.eventCategories[0]?.id||DEFAULT;
@@ -63,8 +94,9 @@
     const cinema=kind==='cinema',key=kind+'_archive_v1';
     const doc=root.ownerDocument,win=doc.defaultView;
     const params=new URLSearchParams(win.location.search);
-    let tab=tabFrom(params.get('tab'),kind),category=params.get('category')||(tab==='event'?DEFAULT:ALL);
+    let tab=tabFrom(params.get('tab'),kind),category=params.get('category')||(tab==='event'?DEFAULT:NONE);
     let expanded=new Set(),memory=new Set(),meta=read(storage,key);
+    const selectedByTab={};
     const filterKey=()=>tab+':'+category;
     const labels={event:'EVENT',queue:cinema?'WATCH LIST':'STOCK',log:'LOG'};
     const titles={event:'Attended Events',queue:cinema?'Watch List':'Stock',log:cinema?'Viewing Log':'Reading Log'};
@@ -75,17 +107,26 @@
     const saveMeta=value=>{storage.setItem(key,JSON.stringify(value));meta=value;};
     function categories(){
       if(tab==='event')return meta.eventCategories.map(c=>({id:c.id,label:c.label,editable:true}));
-      return [...(cinema&&tab==='queue'?[{id:FOLLOW,label:'FOLLOW'}]:[]),{id:ALL,label:'ALL'},
-        ...shelves(getProjects(),meta.shelves).map(name=>({id:SHELF+name,label:name,editable:true}))];
+      const lists=getProjects();
+      return [...(cinema&&tab==='queue'?[{id:FOLLOW,label:'FOLLOW'},{id:CONTINUE,label:'CONTINUE'}]:[]),
+        ...shelves(lists,meta.shelves).map(name=>({id:SHELF+name,label:name,editable:true})),
+        ...(lists.some(p=>p&&!clean(p.shelf))?[{id:UNSORTED,label:'UNSORTED'}]:[])];
     }
     function ensureCategory(){
       const valid=categories();
-      if(!valid.some(c=>c.id===category))category=tab==='event'?valid[0].id:ALL;
+      if(!valid.some(c=>c.id===category)){
+        if(tab==='event')category=valid[0]?.id||DEFAULT;
+        else{
+          const regular=valid.filter(c=>c.id!==FOLLOW&&c.id!==CONTINUE);
+          category=regular.find(c=>groups(getProjects(),tab,c.id).length)?.id||regular[0]?.id||valid[0]?.id||NONE;
+        }
+      }
+      selectedByTab[tab]=category;
     }
     function remember(){
       const url=new URL(win.location.href);
       url.searchParams.set('tab',tab==='queue'?(cinema?'watch':'stock'):tab);
-      if(category===ALL||(tab==='event'&&category===meta.eventCategories[0]?.id))url.searchParams.delete('category');
+      if(!category||(tab==='event'&&category===meta.eventCategories[0]?.id))url.searchParams.delete('category');
       else url.searchParams.set('category',category);
       win.history.replaceState(win.history.state,'',url.href);
     }
@@ -93,7 +134,7 @@
       if(!Object.hasOwn(labels,next))return;
       clearTimeout(categoryDblclickTimer);
       options.exitArrange?.();
-      if(tab!==next){tab=next;category=selected||(next==='event'?(meta.eventCategories[0]?.id||DEFAULT):ALL);}
+      if(tab!==next){tab=next;category=selected||selectedByTab[next]||(next==='event'?(meta.eventCategories[0]?.id||DEFAULT):NONE);}
       else if(selected)category=selected;
       render();remember();win.scrollTo(0,0);
     }
@@ -114,11 +155,17 @@
     function titleRow(project,row){
       const item=row.item,title=options.getTitle?.(project,item,row.index)||item.name||'—';
       const info=cinema?[item.releaseDate,item.studio,item.duration]:[item.author,item.publisher,item.format];
-      const detail=(tab==='log'?[item.collectedDate,...info]:info).map(clean).filter(Boolean).join(' · ');
+      const inSummary=cinema&&tab==='queue'&&category===CONTINUE;
+      const detail=(tab==='log'?[item.collectedDate,...info]:inSummary?[project.name!==title?project.name:'',...info]:info).map(clean).filter(Boolean).join(' · ');
       const rating=tab==='log'&&item.rating?'<span class="ma-rating" data-rating="'+esc(item.rating)+'">'+esc(item.rating)+'</span>':'';
-      return '<button class="ma-title-row" type="button" data-ma-action="open-title" data-id="'+esc(project.id)+'" data-index="'+row.index+'">'+
+      const main='<button class="ma-title-row" type="button" data-ma-action="open-title" data-id="'+esc(project.id)+'" data-index="'+row.index+'">'+
         imageMarkup(item.img||item.checkinImg,'','ma-title-cover')+'<span class="ma-title-copy"><strong>'+esc(title)+'</strong>'+
         (detail?'<small>'+esc(detail)+'</small>':'')+(item.note?'<small class="ma-item-note">'+esc(item.note)+'</small>':'')+'</span>'+rating+'</button>';
+      if(!cinema||tab!=='queue'||!options.saveProgress)return main;
+      const progress=readProgress(item.watchProgress);
+      const marker='<button class="ma-progress-action'+(progress?' tracked':'')+(progress?.paused?' paused':'')+'" type="button" data-ma-action="edit-progress" data-id="'+esc(project.id)+'" data-index="'+row.index+'" aria-label="'+esc((progress?'Edit progress — ':'Set episode progress — ')+title)+'">'+
+        '<span>'+esc(progress?progressText(progress):'EP +')+'</span>'+(progress?.paused?'<small>ON HOLD</small>':'')+'</button>';
+      return '<div class="ma-title-line">'+main+marker+'</div>';
     }
     function collectionCard(group){
       const {project,rows,total,done}=group,pid=esc(project.id),open=expanded.has(tab+':'+project.id),count=tab==='log'?done:total-done;
@@ -143,13 +190,17 @@
       nav.innerHTML=Object.entries(labels).map(([value,label])=>'<button type="button" data-ma-tab="'+value+'" '+(tab===value?'class="active" aria-current="page"':'aria-current="false"')+'>'+label+'</button>').join('');
       const cats=categories();
       const tabs=cats.map(c=>'<button type="button" class="'+(category===c.id?'active ':'')+'ma-category" data-ma-action="category" data-id="'+esc(c.id)+'" '+(c.editable?'data-ma-editable="true" title="Double-click to edit"':'')+' aria-pressed="'+(category===c.id)+'">'+esc(c.label)+'</button>').join('');
-      let title=meta.headings[filterKey()]||(category.startsWith(SHELF)?category.slice(SHELF.length):tab==='event'&&category!==(meta.eventCategories[0]?.id)?cats.find(c=>c.id===category)?.label:titles[tab]);
+      let title=meta.headings[filterKey()]||(category.startsWith(SHELF)?category.slice(SHELF.length):category===UNSORTED?'Unsorted':tab==='event'&&category!==(meta.eventCategories[0]?.id)?cats.find(c=>c.id===category)?.label:titles[tab]);
       let inner;
       if(tab==='event'){
         const rows=eventRows(meta,category);
         inner=toolbar(title,rows.length+' 场','new-event','+ Event')+'<div class="ma-list">'+(rows.map(eventCard).join('')||empty('暂无活动'))+'</div>';
       }else if(cinema&&tab==='queue'&&category===FOLLOW){
         inner=toolbar(meta.headings[filterKey()]||'Follow','',null,'')+'<div class="ma-list ma-follow" id="archiveFollowList"></div>';
+      }else if(cinema&&tab==='queue'&&category===CONTINUE){
+        const rows=progressRows(getProjects());
+        inner=toolbar(meta.headings[filterKey()]||'Continue',rows.length+' 部',null,'')+'<div class="ma-list ma-continue">'+
+          (rows.map(row=>titleRow(row.project,row)).join('')||empty('暂无观看进度'))+'</div>';
       }else{
         const rows=groups(getProjects(),tab,category),count=rows.reduce((n,g)=>n+g.rows.length,0);
         inner=toolbar(title,count+' '+(cinema?'部':'本'),'new-project','+ List')+'<div class="ma-list">'+
@@ -206,7 +257,7 @@
         }else{
           // A deleted category never deletes its lists or titles.
           getProjects().forEach(p=>{if(clean(p.shelf)===old)p.shelf='';});options.saveProjects?.();
-          next.shelves=next.shelves.filter(s=>s!==old);delete next.headings['queue:'+SHELF+old];delete next.headings['log:'+SHELF+old];category=ALL;
+          next.shelves=next.shelves.filter(s=>s!==old);delete next.headings['queue:'+SHELF+old];delete next.headings['log:'+SHELF+old];category=UNSORTED;
         }
         saveMeta(next);
       }:null);
@@ -254,6 +305,24 @@
         event.notes=clean(f.elements.notes.value);saveMeta(next);memory.add(eventId);
       });
     }
+    function editProgress(projectId,index){
+      if(!cinema||!options.progressRef||!options.saveProgress)return;
+      const project=getProjects().find(p=>p?.id===projectId),item=project?.items?.[index];
+      if(!item||item.collected)return;
+      const ref=options.progressRef(project,index);if(!ref)return;
+      const before=JSON.stringify(item.watchProgress??null),progress=readProgress(item.watchProgress);
+      const paused=progress?.paused?'1':'0',title=options.getTitle?.(project,item,index)||item.name||'—';
+      form('Episode Progress','<p class="ma-progress-title">'+esc(title)+'</p><div class="ma-form-grid">'+
+        input('episode','已看到第几集',progress?.episode??'','number','min="0" max="9999" step="1" inputmode="numeric" required')+
+        input('total','总集数（可空）',progress?.total??'','number','min="1" max="9999" step="1" inputmode="numeric"')+'</div>'+
+        '<label>Status</label><input type="hidden" name="paused" value="'+paused+'"><div class="ma-tags">'+
+        [['0','WATCHING'],['1','ON HOLD']].map(([value,label])=>'<button type="button" class="ma-tag '+(value===paused?'active':'')+'" data-value="'+value+'" aria-pressed="'+(value===paused)+'">'+label+'</button>').join('')+'</div>',
+        f=>options.saveProgress(ref,before,makeProgress({episode:f.elements.episode.value,total:f.elements.total.value,paused:f.elements.paused.value})),
+        item.watchProgress!=null?()=>options.saveProgress(ref,before,null):null);
+      const f=dialog.querySelector('form');if(!f)return;
+      f.querySelectorAll('.ma-tag').forEach(button=>{button.onclick=()=>{f.elements.paused.value=button.dataset.value;
+        f.querySelectorAll('.ma-tag').forEach(tag=>{tag.classList.toggle('active',tag===button);tag.setAttribute('aria-pressed',String(tag===button));});};});
+    }
     function toggle(set,key){if(set.has(key))set.delete(key);else set.add(key);render();}
     function doAction(action,value,index,event){
       if(action==='category'){category=value;render();remember();win.scrollTo(0,0);}
@@ -268,6 +337,7 @@
       else if(action==='manage-project')options.manageProject?.(value);
       else if(action==='add-title')options.addTitle?.(value);
       else if(action==='open-title')options.openTitle?.(value,Number(index));
+      else if(action==='edit-progress')editProgress(value,Number(index));
       else if(action==='delete-project')options.deleteProject?.(event,value);
     }
     let categoryDblclickTimer=null;
@@ -291,10 +361,10 @@
     nav.addEventListener('click',event=>{const button=event.target.closest('[data-ma-tab]');if(button)navigate(button.dataset.maTab);});
     dialog.addEventListener('cancel',e=>{if(working)e.preventDefault();});
     root.closest('#viewHome')?.classList.add('ma-enabled');
-    render();
-    return {render,navigate,isFollowing:()=>tab==='queue'&&category===FOLLOW,
-      afterNewProject:shelf=>{navigate('queue',clean(shelf)?SHELF+clean(shelf):ALL);},
+    render();remember();
+    return {render,navigate,editProgress,isFollowing:()=>tab==='queue'&&category===FOLLOW,
+      afterNewProject:shelf=>{navigate('queue',clean(shelf)?SHELF+clean(shelf):UNSORTED);},
       exportMetadata:()=>fresh()};
   }
-  return {mount,defaults,metadata,groups,shelves,eventRows,sectionAt,tabFrom};
+  return {mount,defaults,metadata,groups,shelves,eventRows,sectionAt,tabFrom,makeProgress,readProgress,progressText,progressRows};
 });

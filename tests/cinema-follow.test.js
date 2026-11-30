@@ -191,3 +191,28 @@ test('new labels are translatable and cinema retains its existing sync/backup ke
   assert.match(fs.readFileSync(require.resolve('../cloud-sync.js'),'utf8'),/'cinema\.html': \['cinema_db', 'cinema_archive_v1'\]/);
   assert.match(fs.readFileSync(require.resolve('../backup.html'),'utf8'),/key:'cinema_db'/);
 });
+
+test('production episode-progress writes merge against latest cinema data, not a copied viewing list',()=>{
+  const seed=project();seed.items[1].collected=false;seed.items[1].collectedDate=null;
+  seed.items[1].nextSeason=plan('Another S2','year','2028');
+  const r=runtime([seed]),c=r.context;c.ArchiveMedia=require('../archive-media.js');
+  c.openProject('p');c.openItem(1);
+  assert.match(r.get('itemContent').innerHTML,/\+ Episode/);
+  const ref=model.sourceRef(seed,1);
+  const remote=r.data();remote[0].items[2].note='other device edit';remote[0].items[1].note='new note';
+  r.values.set('cinema_db',JSON.stringify(remote));
+  c.commitWatchProgress(ref,'null',{episode:4,total:10,paused:true});
+  const saved=r.data()[0];assert.equal(saved.items.length,3);
+  assert.deepEqual(saved.items[1].watchProgress,{episode:4,total:10,paused:true});
+  assert.equal(saved.items[1].note,'new note');assert.equal(saved.items[2].note,'other device edit');
+  assert.deepEqual(saved.items[1].nextSeason,seed.items[1].nextSeason);
+  assert.equal(saved.items[1].collected,false);
+  assert.match(r.get('itemContent').innerHTML,/EP 04 \/ 10/);assert.match(r.get('itemContent').innerHTML,/ON HOLD/);
+  assert.throws(()=>c.commitWatchProgress(ref,'null',{episode:5,total:10,paused:false}),/其他设备更新/);
+  c.commitWatchProgress(ref,JSON.stringify(saved.items[1].watchProgress),{episode:10,total:10,paused:false});
+  assert.equal(r.data()[0].items[1].collected,false,'the last episode does not replace manual check-in');
+  const record=r.data()[0].items[1].watchProgress;c.commitWatchProgress(ref,JSON.stringify(record),null);
+  assert.equal(r.data()[0].items[1].watchProgress,undefined);assert.equal(r.data()[0].items[1].note,'new note');
+  assert.equal(c.itemHasSavedContent({name:'Title 1',watchProgress:{episode:3,total:null,paused:true}}),true,'section resizing preserves a progress-only placeholder');
+  assert.ok(r.writes.every(key=>key==='cinema_db'));
+});

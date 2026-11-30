@@ -137,3 +137,21 @@ body #viewHome.ma-enabled.active{background:#fff;min-height:calc(100dvh - 62px);
 .ma-tag:focus-visible,.ma-action:focus-visible{outline:1px solid #b29b72;outline-offset:2px}
 @media(min-width:700px){.ma-shell{padding-top:24px}.ma-collection-cover{width:86px;flex-basis:86px}.ma-event-cover{width:100px;flex-basis:100px}.ma-enabled .ma-collection-row{padding:16px 0}.ma-title-row{padding:12px 0}.ma-title-cover{width:48px;flex-basis:48px}.ma-row{gap:20px}.ma-dialog{width:min(480px,calc(100vw - 40px))}}
 @media(max-width:480px){.ma-subnav{gap:10px}.ma-categories{gap:18px}.ma-row,.ma-enabled .ma-collection-row{gap:12px;padding:13px 0}.ma-event-cover{width:80px;flex-basis:80px}.ma-collection-cover{width:64px;flex-basis:64px}.ma-copy>strong{font-size:14px}.ma-child-list{padding-left:10px}.ma-title-cover{width:40px;flex-basis:40px}.ma-title-row{gap:10px}.ma-dialog{margin:auto 0 0;width:100%;max-width:none;border-radius:16px 16px 0 0;max-height:85dvh}.ma-form{padding:20px 20px max(20px,env(safe-area-inset-bottom))}}
+
+/* Episode progress is an optional field of the original Cinema title. */
+.ma-title-line{display:flex;align-items:center;gap:14px;border-bottom:1px solid var(--ma-line);min-width:0}
+.ma-title-line:last-child{border-bottom:0}
+.ma-title-line>.ma-title-row{flex:1;min-width:0;width:auto;border-bottom:0}
+.ma-progress-action{display:flex;flex:0 0 auto;flex-direction:column;align-items:flex-end;justify-content:center;gap:4px;min-height:44px;max-width:42%;padding:8px 0 8px 8px;border:0;background:none;color:var(--ma-faint);font:inherit;font-size:11px;line-height:1.4;letter-spacing:.35px;text-align:right;cursor:pointer;touch-action:manipulation}
+.ma-progress-action.tracked{color:var(--ma-accent);font-variant-numeric:tabular-nums}
+.ma-progress-action.paused{color:var(--ma-muted)}
+.ma-progress-action small{font-size:9px;letter-spacing:.7px;color:var(--ma-faint)}
+.ma-progress-action:hover,.ma-progress-action:focus-visible{color:var(--ma-accent);outline:0;text-decoration:underline}
+.ma-continue>.ma-title-line{padding:0}
+.ma-progress-title{font-size:13px;line-height:1.6;color:var(--ma-ink);white-space:pre-wrap;overflow-wrap:anywhere}
+.ma-detail-progress{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--ma-rule);padding:8px 0;margin-top:12px}
+.ma-detail-progress>div{display:flex;align-items:baseline;flex-wrap:wrap;gap:9px;min-width:0}
+.ma-detail-progress-label,.ma-detail-progress small{font-size:10px;letter-spacing:.5px;color:var(--ma-muted)}
+.ma-detail-progress strong{font-size:13px;font-weight:500;color:var(--ma-accent);font-variant-numeric:tabular-nums}
+@media(max-width:480px){.ma-title-line{gap:8px}.ma-progress-action{font-size:10px;min-height:44px;padding-left:4px;max-width:38%}}
+.ma-legacy-progress{color:var(--ma-accent);font-variant-numeric:tabular-nums}

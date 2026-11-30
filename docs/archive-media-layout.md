@@ -16,10 +16,18 @@ The middle and right pages project the same `reading_db` or `cinema_db` list
 objects. The existing check-in flag is the boundary: uncompleted titles belong
 in the middle, completed titles in LOG. Existing project IDs, order, sections,
 covers, notes, ratings, dates and next-season links are retained. Shelves are
-category tags across both pages. The original project/item editors and sort
+category tags across both pages. There is no aggregate ALL tab. Only existing
+uncategorized lists have an UNSORTED tab; empty Book starts without preset
+shelves. A legacy ALL URL selects the first actual category with content. The original project/item editors and sort
 controls remain accessible; the full item detail returns to the selected tab
 when opened from an expanded collection. Cinema's original next-season feature
-is presented as the FOLLOW subcategory of WATCH LIST. The URL retains the
+is presented as the FOLLOW subcategory of WATCH LIST. CONTINUE shows original
+unwatched titles with an optional `watchProgress` record: episode, optional
+total, and a paused flag. Set it from the title row or title detail and edit
+it from either the original category or CONTINUE. Updates merge only this
+field against the latest title data. ON HOLD does not complete or remove the
+title; even reaching the total requires manual check-in. A completed title
+moves to LOG and retains its prior progress invisibly. The URL retains the
 current tab/category through refresh.
 
 Each independent event log uses its own `reading_archive_v1` or
