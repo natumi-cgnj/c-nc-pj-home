@@ -36,6 +36,24 @@
     }
     return {index:-1,name:''};
   }
+  // Preserve the original section membership and title order without a
+  // separate management page. A stale drag never overwrites cloud changes.
+  function reorderTitles(projects,projectId,from,to,expected){
+    if(!Array.isArray(projects))throw Error('列表无法读取，请刷新');
+    const next=copy(projects),project=next.find(p=>p?.id===projectId);
+    if(!project||!Array.isArray(project.items)||JSON.stringify(project.items)!==expected)throw Error('列表已更新，请重新打开');
+    const items=project.items;
+    if(!Number.isInteger(from)||!Number.isInteger(to)||!items[from]||!items[to])throw Error('列表已更新，请重新打开');
+    if(from===to)return next;
+    const fromSection=sectionAt(project,from).index,toSection=sectionAt(project,to).index;
+    if(fromSection>=0&&toSection>=0&&fromSection!==toSection){
+      project.sections[fromSection].count=Math.max(0,(parseInt(project.sections[fromSection].count,10)||0)-1);
+      project.sections[toSection].count=(parseInt(project.sections[toSection].count,10)||0)+1;
+    }
+    items.splice(to,0,items.splice(from,1)[0]);
+    items.forEach((item,index)=>{if(item&&(!clean(item.name)||/^(?:Title \d+|影片\d+)$/.test(clean(item.name))))item.name='Title '+(index+1);});
+    project.count=items.length;return next;
+  }
   function groups(projects,tab,category=ALL){
     const shelf=String(category??'').startsWith(SHELF)?String(category).slice(SHELF.length):null;
     // ALL is only the internal projection used by the model and progress
@@ -151,6 +169,7 @@
     const progressReader=cinema?readProgress:readReadingProgress;
     const progressFormatter=cinema?progressText:readingProgressText;
     let expanded=new Set(),memory=new Set(),meta=read(storage,key);
+    let lastProjectTap=null,titlePress=null,suppressTitleClick=false;
     const selectedByTab={};
     const filterKey=()=>tab+':'+category;
     const labels={event:'EVENT',queue:cinema?'WATCH':'READ',log:'LIST'};
@@ -188,7 +207,7 @@
     function navigate(next,selected){
       if(!Object.hasOwn(labels,next))return;
       if(next==='queue'&&isListCategory(selected))next='log';
-      clearTimeout(categoryDblclickTimer);
+      clearTimeout(categoryDblclickTimer);lastProjectTap=null;clearTitlePress();
       options.exitArrange?.();
       if(tab!==next){tab=next;category=selected||selectedByTab[next]||(next==='event'?(meta.eventCategories[0]?.id||DEFAULT):NONE);}
       else if(selected)category=selected;
@@ -232,21 +251,20 @@
       let contents='',previous=-2;
       if(open){
         for(const row of rows){
-          if(row.section.index!==previous){previous=row.section.index;if(row.section.name)contents+='<div class="ma-section-label">'+esc(row.section.name)+'</div>';}
+          if(row.section.index!==previous){previous=row.section.index;if(row.section.name&&row.section.name.toLocaleLowerCase()!=='all')contents+='<div class="ma-section-label">'+esc(row.section.name)+'</div>';}
           contents+=titleRow(project,row);
         }
       }
-      return '<article class="ma-entry ma-collection"><div class="project-row ma-row ma-collection-row" role="button" tabindex="0" data-ma-action="toggle-project" data-id="'+pid+'" aria-expanded="'+open+'">'+
+      return '<article class="ma-entry ma-collection"><div class="project-row ma-row ma-collection-row" role="button" tabindex="0" data-ma-action="toggle-project" data-id="'+pid+'" title="Double-click to edit" aria-keyshortcuts="F2" aria-expanded="'+open+'">'+
         imageMarkup(project.icon,clean(project.name).slice(0,1),'ma-collection-cover')+'<span class="ma-copy"><strong>'+esc(project.name||'—')+'</strong>'+
         (project.shelf?'<span>'+esc(project.shelf)+'</span>':'')+(project.note?'<small class="ma-item-note">'+esc(project.note)+'</small>':'')+'</span>'+countMarkup+
         '<button class="project-delete-x" type="button" data-ma-action="delete-project" data-id="'+pid+'" aria-label="Delete">×</button></div>'+
-        (open?'<div class="ma-expanded ma-collection-expanded"><div class="ma-tools">'+
-          '<button type="button" class="ma-action" data-ma-action="manage-project" data-id="'+pid+'">Edit</button>'+
-          (tab==='queue'||fullList()?'<button type="button" class="ma-action ma-plus" aria-label="Add title" data-ma-action="add-title" data-id="'+pid+'">+</button>':'')+
-          '</div><div class="ma-child-list">'+(contents||empty('—'))+'</div></div>':'')+'</article>';
+        (open?'<div class="ma-expanded ma-collection-expanded"><div class="ma-child-list">'+
+          (tab==='queue'||fullList()?'<div class="ma-tools ma-column-actions"><button type="button" class="ma-action ma-plus" aria-label="Add title" data-ma-action="add-title" data-id="'+pid+'">+</button></div>':'')+
+          (contents||empty('—'))+'</div></div>':'')+'</article>';
     }
     function render(){
-      meta=fresh();ensureCategory();
+      clearTitlePress();meta=fresh();ensureCategory();
       nav.innerHTML=Object.entries(labels).map(([value,label])=>'<button type="button" data-ma-tab="'+value+'" '+(tab===value?'class="active" aria-current="page"':'aria-current="false"')+'>'+label+'</button>').join('');
       const cats=categories();
       const tabs=cats.map(c=>'<button type="button" class="'+(category===c.id?'active ':'')+'ma-category" data-ma-action="category" data-id="'+esc(c.id)+'" '+(c.editable?'data-ma-editable="true" title="Double-click to edit"':'')+' aria-pressed="'+(category===c.id)+'">'+esc(c.label)+'</button>').join('');
@@ -400,17 +418,86 @@
       else if(action==='toggle-memory')toggle(memory,value);
       else if(action==='edit-memory')editMemory(value);
       else if(action==='new-project')options.addProject?.(category.startsWith(SHELF)?category.slice(SHELF.length):'');
-      else if(action==='toggle-project'){if(options.canToggleProject?.()!==false)toggle(expanded,tab+':'+value);}
+      else if(action==='toggle-project')projectTap(value,event);
       else if(action==='manage-project')options.manageProject?.(value);
       else if(action==='add-title')options.addTitle?.(value);
       else if(action==='open-title')options.openTitle?.(value,Number(index));
       else if(action==='edit-progress')editProgress(value,Number(index));
       else if(action==='delete-project')options.deleteProject?.(event,value);
     }
+    function projectTap(value,event){
+      if(options.canToggleProject?.()===false){lastProjectTap=null;return;}
+      const key=tab+':'+value,now=Number.isFinite(event?.timeStamp)?event.timeStamp:Date.now(),previous=lastProjectTap,wasOpen=expanded.has(key);
+      const paired=previous?.key===key&&now>=previous.at;
+      if(event?.detail!==0&&paired&&now-previous.at<=450){
+        lastProjectTap=null;previous.wasOpen?expanded.add(key):expanded.delete(key);render();options.manageProject?.(value);return;
+      }
+      lastProjectTap=event?.detail!==0?{key,at:now,wasOpen,paired}:null;toggle(expanded,key);
+    }
+    function clearTitlePress(){
+      const press=titlePress;if(!press)return;
+      titlePress=null;clearTimeout(press.timer);
+      press.row.classList?.remove('ma-title-dragging');press.target?.classList?.remove('ma-title-drop');
+      if(press.held){
+        suppressTitleClick=true;
+        try{if(press.kind==='pointer'&&root.hasPointerCapture?.(press.pointerId))root.releasePointerCapture(press.pointerId);}catch{}
+      }
+    }
+    function beginTitlePress(target,kind,pointerId,x,y){
+      const control=target.closest?.('[data-ma-action]'),dataset=control?.dataset;
+      if(!titlePress)suppressTitleClick=false;
+      if(titlePress||!fullList()||!options.moveTitle||dataset?.maAction!=='open-title'||options.canToggleProject?.()===false)return;
+      const project=getProjects().find(p=>p.id===dataset.id),index=Number(dataset.index);
+      if(!project?.items?.[index]||project.items.length<2)return;
+      const press=titlePress={row:control,kind,pointerId,id:project.id,index,targetIndex:index,x,y,expected:JSON.stringify(project.items),held:false};
+      press.timer=setTimeout(()=>{
+        if(titlePress!==press||control.isConnected===false)return;
+        press.held=true;lastProjectTap=null;control.classList.add('ma-title-dragging');
+        try{if(kind==='pointer')root.setPointerCapture?.(press.pointerId);}catch{}
+      },420);
+    }
+    function moveTitlePress(kind,pointerId,x,y,event){
+      const press=titlePress;if(!press||press.kind!==kind||press.pointerId!==pointerId)return;
+      if(!press.held){if(Math.hypot(x-press.x,y-press.y)>10)clearTitlePress();return;}
+      if(event.cancelable===false){finishTitlePress(kind,pointerId,true);return;}
+      event.preventDefault();
+      const target=doc.elementFromPoint?.(x,y)?.closest?.('[data-ma-action="open-title"]');
+      if(target?.dataset.id!==press.id||!root.contains(target))return;
+      press.target?.classList.remove('ma-title-drop');press.target=target;press.targetIndex=Number(target.dataset.index);
+      if(target!==press.row)target.classList.add('ma-title-drop');
+    }
+    function finishTitlePress(kind,pointerId,cancelled=false){
+      const press=titlePress;if(!press||press.kind!==kind||press.pointerId!==pointerId)return;
+      clearTitlePress();
+      if(press.held&&!cancelled&&press.index!==press.targetIndex)options.moveTitle?.(press.id,press.index,press.targetIndex,press.expected);
+    }
+    root.addEventListener('pointerdown',event=>{
+      const dataset=event.target.closest?.('[data-ma-action]')?.dataset;
+      if(dataset?.maAction!=='toggle-project'||lastProjectTap?.key!==tab+':'+dataset.id)lastProjectTap=null;
+      if(!titlePress)suppressTitleClick=false;
+      if(event.pointerType!=='touch'&&event.button===0)beginTitlePress(event.target,'pointer',event.pointerId,event.clientX,event.clientY);
+    });
+    root.addEventListener('pointermove',event=>moveTitlePress('pointer',event.pointerId,event.clientX,event.clientY,event),{passive:false});
+    root.addEventListener('pointerup',event=>finishTitlePress('pointer',event.pointerId));
+    root.addEventListener('pointercancel',event=>finishTitlePress('pointer',event.pointerId,true));
+    root.addEventListener('touchstart',event=>{
+      if(event.touches.length!==1){if(titlePress?.kind==='touch')finishTitlePress('touch',titlePress.pointerId,true);return;}
+      const point=event.touches[0];beginTitlePress(event.target,'touch',point.identifier,point.clientX,point.clientY);
+    },{passive:true});
+    root.addEventListener('touchmove',event=>{
+      if(titlePress?.kind!=='touch')return;
+      if(event.touches.length!==1){finishTitlePress('touch',titlePress.pointerId,true);return;}
+      const point=event.touches[0];moveTitlePress('touch',point.identifier,point.clientX,point.clientY,event);
+    },{passive:false});
+    const finishTouch=(event,cancelled)=>{if(titlePress?.kind==='touch'&&Array.from(event.changedTouches).some(point=>point.identifier===titlePress.pointerId))finishTitlePress('touch',titlePress.pointerId,cancelled);};
+    root.addEventListener('touchend',event=>finishTouch(event,false));root.addEventListener('touchcancel',event=>finishTouch(event,true));
+    root.addEventListener('contextmenu',event=>{if(options.moveTitle&&event.target.closest?.('[data-ma-action="open-title"]'))event.preventDefault();});
     let categoryDblclickTimer=null;
     root.addEventListener('click',event=>{
-      const element=event.target.closest('[data-ma-action]');if(!element||!root.contains(element))return;
+      const element=event.target.closest('[data-ma-action]');if(!element||!root.contains(element)){lastProjectTap=null;return;}
       const {maAction:action,id:value,index}=element.dataset;
+      if(action!=='toggle-project')lastProjectTap=null;
+      if(action==='open-title'&&suppressTitleClick){suppressTitleClick=false;event.preventDefault();return;}
       if(action==='category'&&element.dataset.maEditable){
         if(value===category)return;
         if(event.detail>1){clearTimeout(categoryDblclickTimer);return;}
@@ -419,10 +506,16 @@
       doAction(action,value,index,event);
     });
     root.addEventListener('dblclick',event=>{
+      const control=event.target.closest('[data-ma-action]');
+      if(control?.dataset.maAction==='toggle-project'){
+        if(lastProjectTap?.paired&&lastProjectTap.key===tab+':'+control.dataset.id&&options.canToggleProject?.()!==false){lastProjectTap=null;options.manageProject?.(control.dataset.id);}
+        return;
+      }
       const button=event.target.closest('[data-ma-editable]');if(button){clearTimeout(categoryDblclickTimer);editCategory(button.dataset.id);}
       else if(event.target.closest('[data-ma-heading]'))editHeading();
     });
     root.addEventListener('keydown',event=>{
+      if(event.key==='F2'&&event.target.matches('[data-ma-action="toggle-project"]')&&options.canToggleProject?.()!==false){event.preventDefault();lastProjectTap=null;options.manageProject?.(event.target.dataset.id);return;}
       if((event.key==='Enter'||event.key===' ')&&event.target.matches('[role=button]')){event.preventDefault();event.target.click();}
     });
     nav.addEventListener('click',event=>{const button=event.target.closest('[data-ma-tab]');if(button)navigate(button.dataset.maTab);});
@@ -433,5 +526,5 @@
       afterNewProject:shelf=>{navigate('log',clean(shelf)?SHELF+clean(shelf):UNSORTED);},
       exportMetadata:()=>fresh()};
   }
-  return {mount,defaults,metadata,groups,shelves,eventRows,sectionAt,tabFrom,makeProgress,readProgress,progressText,progressRows,makeReadingProgress,readReadingProgress,readingProgressText,readingFollowRows,readingRef,updateReadingTracking};
+  return {mount,defaults,metadata,groups,shelves,eventRows,sectionAt,reorderTitles,tabFrom,makeProgress,readProgress,progressText,progressRows,makeReadingProgress,readReadingProgress,readingProgressText,readingFollowRows,readingRef,updateReadingTracking};
 });

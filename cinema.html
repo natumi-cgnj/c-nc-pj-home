@@ -223,7 +223,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
   .add-item-btn{max-width:600px;margin-left:auto;margin-right:auto;display:block}
 }
 </style>
-<link rel="stylesheet" href="archive-media.css?v=20261201-media-full-list2">
+<link rel="stylesheet" href="archive-media.css?v=20261202-direct-editor1">
 </head>
 <body>
 
@@ -326,6 +326,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
     <input type="text" id="inputItemDuration">
     <label>Notes</label>
     <textarea id="inputItemNote"></textarea>
+    <div id="archiveTitleTools" class="ma-title-edit-tools" hidden></div>
     <div class="btn-row">
       <button class="btn btn-cancel" onclick="closeModal('itemModal')">Cancel</button>
       <button class="btn btn-del" id="itemDeleteBtn" style="display:none" onclick="deleteEditingItem()">Delete</button>
@@ -470,14 +471,14 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
 <script src="cloud-sync.js?v=20261130-media-archive1"></script>
 <script src="app-back.js?v=20261010-home-return2"></script>
 <script src="cinema-follow.js?v=20261126-cinema-follow1"></script>
-<script src="archive-media.js?v=20261201-media-full-list2"></script>
+<script src="archive-media.js?v=20261202-direct-editor1"></script>
 <script>
 if(window.__LIMINAL_REDIRECTING) throw new Error('Redirecting to cloud login');
 
 /* ═══ DATA ═══ */
 const SK='cinema_db';
 let projects=[];
-let mediaArchive=null,archiveItemOrigin=false;
+let mediaArchive=null,archiveItemOrigin=false,archiveEditBaseline=null;
 try{projects=JSON.parse(localStorage.getItem(SK))||[];}catch(e){projects=[];}
 
 let curProjectId=null,curItemIdx=null,editProjectId=null,editItemIdx=null,editSectionIdx=null,checkinEditMode=false;
@@ -554,7 +555,8 @@ function commitWatchProgress(ref,before,record){
   if(record===null)delete found.item.watchProgress;
   else found.item.watchProgress=ArchiveMedia.makeProgress(record);
   localStorage.setItem(SK,JSON.stringify(latest));projects=latest;
-  if(document.getElementById('viewItem').classList.contains('active')){
+  if(archiveHomeActive()){refreshArchiveTitleEditor(found.project.id,found.index);renderProjects();}
+  else if(document.getElementById('viewItem').classList.contains('active')){
     curProjectId=found.project.id;openItem(found.index);
   }
 }
@@ -656,7 +658,7 @@ function commitFollowChange(ref,before,update){
 }
 function refreshFollowAfterEdit(result){
   renderFollowHome();
-  if(mediaArchive?.isFollowing()&&document.getElementById('viewHome').classList.contains('active'))renderProjects();
+  if(archiveHomeActive()){refreshArchiveTitleEditor(result.projectId,result.sourceIndex);renderProjects();}
   else if(document.getElementById('viewFollow').classList.contains('active'))renderFollowView();
   else if(document.getElementById('viewItem').classList.contains('active')){curProjectId=result.projectId;openItem(result.sourceIndex);}
   else if(document.getElementById('viewDetail').classList.contains('active'))renderDetail();
@@ -680,9 +682,10 @@ function stopNextSeason(){
   },{yes:followUi('停止追更'),no:followUi('取消')});
 }
 function continueFollowing(ref,before){
+  if(archiveTitleDirty()){showToast('请先保存当前影片信息');return;}
   const result=commitFollowChange(ref,before,(p,index)=>window.CinemaFollow.queue(p,index,gid()));
   if(!result)return;
-  if(mediaArchive&&(archiveItemOrigin||document.getElementById('viewHome').classList.contains('active'))){curProjectId=result.projectId;archiveItemOrigin=true;openItem(result.index);}else{openProject(result.projectId);openItem(result.index);}
+  if(mediaArchive&&(archiveItemOrigin||archiveHomeActive())){openArchiveTitleEditor(result.projectId,result.index);renderProjects();}else{openProject(result.projectId);openItem(result.index);}
   if(result.created)showToast(followUi('已加入待看'));
 }
 function continueCurrentFollow(){
@@ -705,6 +708,7 @@ function currentScrollY(){return window.scrollY||document.documentElement.scroll
 function rememberDetailScroll(){if(curProjectId)detailScrollByProject[curProjectId]=currentScrollY();}
 function restoreDetailScroll(y){const t=Math.max(0,Number(y)||0);requestAnimationFrame(()=>requestAnimationFrame(()=>window.scrollTo(0,t)));}
 function returnToDetail(){
+  if(archiveHomeActive()){renderProjects();renderArchiveTitleTools();return;}
   const p=getProject(curProjectId);if(!p)return;
   const active=document.getElementById('viewDetail').classList.contains('active');
   const target=active?currentScrollY():(detailScrollByProject[curProjectId]||0);
@@ -943,7 +947,7 @@ async function saveProject(){
   const fin=finalizeSectionDrafts();
   if(editProjectId){const p=getProject(editProjectId);if(p){p.name=name;p.note=note;p.shelf=shelf;p.duty=duty;if(icon)p.icon=icon;p.sections=fin.sections;p.items=fin.items;p.count=fin.items.length;}}
   else projects.push({id:stableProjectId,name,note,shelf,icon:icon||'',count:fin.items.length,duty,items:fin.items,sections:fin.sections,order:projects.length});
-  save();closeModal('projectModal');if(fin.preserved)showToast(`Preserved ${fin.preserved} titles with data`);if(editProjectId)renderDetail();else if(mediaArchive)mediaArchive.afterNewProject(shelf);renderProjects();
+  save();closeModal('projectModal');if(fin.preserved)showToast(`Preserved ${fin.preserved} titles with data`);if(editProjectId){if(!archiveHomeActive())renderDetail();}else if(mediaArchive)mediaArchive.afterNewProject(shelf);renderProjects();
 }
 function deleteProject(){deleteProjectById(curProjectId);}
 
@@ -1180,7 +1184,8 @@ async function saveCheckin(){
   item.rating=ratingVal||null;
   if(checkinEditMode){item.checkinImg=cImg;}else{if(cImg)item.checkinImg=cImg;}
   save();closeModal('checkinModal');
-  if(fromItemView)openItem(curItemIdx);else returnToDetail();
+  if(archiveHomeActive()){refreshArchiveTitleEditor(curProjectId,curItemIdx);renderProjects();}
+  else if(fromItemView)openItem(curItemIdx);else returnToDetail();
   if(!checkinEditMode)showCheckinCelebration(p.duty);
 }
 function toggleMonthOnly(){
@@ -1197,7 +1202,7 @@ function pickRating(val){
 function uncollect(){
   const p=getProject(curProjectId);if(!p||curItemIdx===null)return;const item=p.items[curItemIdx];
   item.collected=false;item.collectedDate=null;item.checkinNote='';item.checkinImg='';item.rating=null;
-  save();openItem(curItemIdx);
+  save();if(archiveHomeActive()){refreshArchiveTitleEditor(curProjectId,curItemIdx);renderProjects();}else openItem(curItemIdx);
 }
 
 /* ═══ ITEM MODAL ═══ */
@@ -1214,14 +1219,67 @@ function renderItemSectionSelect(p,selectedIdx){
   }
 }
 function getSelectedItemSection(p){if(!p.sections||!p.sections.length)return -1;const idx=parseInt(document.getElementById('inputItemSection').value);return Number.isInteger(idx)&&idx>=0&&idx<p.sections.length?idx:0;}
+function archiveHomeActive(){return !!mediaArchive&&document.getElementById('viewHome').classList.contains('active');}
+function archiveTitleEditorActive(){return archiveHomeActive()&&editItemIdx!==null&&document.getElementById('itemModal').classList.contains('show');}
+const archiveTitleFields={inputItemName:'name',inputItemNote:'note',inputItemRelease:'releaseDate',inputItemStudio:'studio',inputItemDuration:'duration'};
+function archiveTitleForm(){
+  const fields=Object.fromEntries(Object.keys(archiveTitleFields).map(key=>[key,document.getElementById(key).value]));
+  const preview=document.getElementById('itemImgPreview');
+  return {...fields,image:preview.style.display==='none'?'':preview.dataset.source||'',section:document.getElementById('inputItemSection').value};
+}
+function archiveTitleDirty(){return archiveTitleEditorActive()&&archiveEditBaseline&&JSON.stringify(archiveTitleForm())!==JSON.stringify(archiveEditBaseline);}
+function renderArchiveTitleTools(){
+  const tools=document.getElementById('archiveTitleTools');if(!tools)return;
+  const p=getProject(curProjectId),item=editItemIdx!==null?p?.items?.[editItemIdx]:null;
+  tools.hidden=!archiveHomeActive()||!item;if(tools.hidden){tools.innerHTML='';return;}
+  const record=[item.collected?item.collectedDate:'',item.collected?item.rating:''].filter(Boolean).map(esc).join(' · ');
+  tools.innerHTML=renderEpisodeProgress(item)+renderNextSeasonCard(p,curItemIdx)+
+    '<div class="ma-editor-record"><div><span class="ma-detail-progress-label">'+(item.collected?'WATCHED':'UNWATCHED')+'</span>'+
+    (record?'<strong>'+record+'</strong>':'')+'</div><div class="ma-editor-record-actions">'+
+    (item.collected?'<button type="button" class="ma-action" onclick="openEditCheckin()">Edit Record</button><button type="button" class="ma-action" onclick="uncollect()">Undo</button>':'<button type="button" class="ma-action" onclick="openCheckin()">Check In</button>')+'</div></div>';
+}
+function refreshArchiveTitleEditor(projectId,index){
+  if(!archiveTitleEditorActive())return;
+  const p=getProject(projectId),item=p?.items?.[index];if(!item){closeModal('itemModal');return;}
+  const previous=archiveEditBaseline||archiveTitleForm(),current=archiveTitleForm();
+  curProjectId=projectId;curItemIdx=index;editItemIdx=index;
+  const baseline={};
+  for(const [key,field] of Object.entries(archiveTitleFields)){
+    const value=item[field]||'';if(current[key]===previous[key])document.getElementById(key).value=value;baseline[key]=value;
+  }
+  const preview=document.getElementById('itemImgPreview'),image=item.img||'';
+  if(current.image===previous.image){
+    if(image){preview.src=image;preview.dataset.source=image;preview.style.display='block';}
+    else{preview.style.display='none';delete preview.dataset.source;}
+  }
+  const actualSection=getItemSectionIndex(p,index);
+  renderItemSectionSelect(p,current.section===previous.section?actualSection:Number(current.section));
+  archiveEditBaseline={...baseline,image,section:p.sections?.length?String(Math.max(0,actualSection)):''};
+  renderArchiveTitleTools();
+}
+function openArchiveTitleEditor(projectId,index){
+  if(!getProject(projectId)?.items?.[index])return;
+  if(!archiveHomeActive()){switchView('viewHome');renderProjects();}
+  curProjectId=projectId;curItemIdx=index;archiveItemOrigin=true;openEditItem();
+}
+function openArchiveProjectEditor(projectId){
+  if(!getProject(projectId))return;curProjectId=projectId;archiveItemOrigin=false;openEditProject();
+}
+function commitArchiveTitleOrder(projectId,from,to,expected){
+  try{
+    const raw=localStorage.getItem(SK),latest=raw===null?projects:JSON.parse(raw);
+    projects=ArchiveMedia.reorderTitles(latest,projectId,from,to,expected);
+    save();renderProjects();
+  }catch(error){showToast(error.message||'列表已更新，请重新打开');renderProjects();}
+}
 function openAddItem(){
-  const p=getProject(curProjectId);if(!p)return;editItemIdx=null;
+  const p=getProject(curProjectId);if(!p)return;editItemIdx=null;archiveEditBaseline=null;
   document.getElementById('itemModalTitle').textContent='New Title';
   document.getElementById('inputItemName').value='';document.getElementById('inputItemNote').value='';
   document.getElementById('inputItemRelease').value='';document.getElementById('inputItemStudio').value='';document.getElementById('inputItemDuration').value='';
   document.getElementById('itemImgPreview').style.display='none';delete document.getElementById('itemImgPreview').dataset.source;
   document.getElementById('itemDeleteBtn').style.display='none';
-  renderItemSectionSelect(p,0);openModal('itemModal');
+  renderItemSectionSelect(p,0);renderArchiveTitleTools();openModal('itemModal');
 }
 function openEditItem(){
   const p=getProject(curProjectId);if(!p||curItemIdx===null)return;const item=p.items[curItemIdx];editItemIdx=curItemIdx;
@@ -1231,7 +1289,7 @@ function openEditItem(){
   if(item.img){const pr=document.getElementById('itemImgPreview');pr.src=item.img;pr.dataset.source=item.img;pr.style.display='block';}
   else{document.getElementById('itemImgPreview').style.display='none';delete document.getElementById('itemImgPreview').dataset.source;}
   document.getElementById('itemDeleteBtn').style.display='';
-  renderItemSectionSelect(p,getItemSectionIndex(p,curItemIdx));openModal('itemModal');
+  renderItemSectionSelect(p,getItemSectionIndex(p,curItemIdx));archiveEditBaseline=archiveHomeActive()?archiveTitleForm():null;renderArchiveTitleTools();openModal('itemModal');
 }
 function previewItemImg(input){if(!input.files||!input.files[0])return;optimizedImageDataUrl(input.files[0],1000).then(d=>{const p=document.getElementById('itemImgPreview');p.dataset.source=d;p.src=d;p.style.display='block';}).catch(()=>showToast((globalThis.AppLanguage?.ui('图片读取失败') ?? ('图片读取失败'))));}
 async function saveItem(){
@@ -1390,9 +1448,9 @@ if(window.ArchiveMedia){
     exitArrange:()=>{if(projectArrangeMode)setProjectArrangeMode(false);},
     canToggleProject:()=>!projectArrangeMode&&Date.now()>=projectClickSuppressed,
     addProject:shelf=>{openAddProject();document.getElementById('inputProjectShelf').value=shelf;},
-    manageProject:id=>openProject(id),
+    manageProject:openArchiveProjectEditor,
     addTitle:id=>{if(!getProject(id))return;curProjectId=id;openAddItem();},
-    openTitle:(id,index)=>{if(!getProject(id)?.items?.[index])return;curProjectId=id;archiveItemOrigin=true;openItem(index);window.scrollTo(0,0);},
+    openTitle:openArchiveTitleEditor,moveTitle:commitArchiveTitleOrder,
     deleteProject:(event,id)=>handleProjectDeleteClick(event,id),
     readImage:file=>optimizedImageDataUrl(file,1000),
     uploadImage:(data,id)=>window.CloudSync?CloudSync.uploadDataUrl(data,'archive-media/cinema/event_'+id+'.'+imagePathExt(data)):Promise.resolve(data),

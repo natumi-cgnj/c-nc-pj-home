@@ -83,7 +83,7 @@ test('Archive vertical pairs retain Book above Cinema, Doll above Techo and Etc.
 function surface(kind,seed=[],archive=null,url='https://unit.test/'+kind+'.html'){
   const writes=[],values=new Map(),actions=[],listeners={};
   if(archive)values.set(kind+'_archive_v1',JSON.stringify(archive));
-  let current=new URL(url),dialog;
+  let current=new URL(url),dialog,dropTarget=null;
   const home={classList:{add(){}}};
   const win={get location(){return current;},history:{state:null,replaceState(_state,_title,url){current=new URL(url);}},requestAnimationFrame:fn=>fn(),scrollTo(){}};
   class Control{
@@ -106,7 +106,7 @@ function surface(kind,seed=[],archive=null,url='https://unit.test/'+kind+'.html'
     querySelector(q){if(q==='form')return this.form;if(!this.controls.has(q))this.controls.set(q,new Control());return this.controls.get(q);}
     showModal(){this.open=true;}close(){this.open=false;}addEventListener(){}
   }
-  const doc={defaultView:win,createElement(){dialog=new FakeDialog();return dialog;},body:{append(){}}};
+  const doc={defaultView:win,createElement(){dialog=new FakeDialog();return dialog;},body:{append(){}},elementFromPoint:()=>dropTarget};
   const root={ownerDocument:doc,innerHTML:'',addEventListener(name,cb){listeners['root:'+name]=cb;},contains(){return true;},closest(){return home;},
    querySelector(selector){if(selector==='[data-ma-heading]')return {textContent:this.innerHTML.match(/data-ma-heading>([^<]*)</)?.[1]||''};return null;}};
   const nav={innerHTML:'',addEventListener(name,cb){listeners['nav:'+name]=cb;}};
@@ -114,6 +114,7 @@ function surface(kind,seed=[],archive=null,url='https://unit.test/'+kind+'.html'
   const controller=require('../archive-media.js').mount({kind,storage,root,nav,getProjects:()=>seed,
     addProject:shelf=>actions.push(['add-project',shelf]),addTitle:id=>actions.push(['add-title',id]),
     manageProject:id=>actions.push(['manage-project',id]),openTitle:(id,i)=>actions.push(['open-title',id,i]),
+    moveTitle:(id,from,to,expected)=>{const next=require('../archive-media.js').reorderTitles(seed,id,from,to,expected);seed.splice(0,seed.length,...next);actions.push(['move-title',id,from,to]);storage.setItem(kind+'_db',JSON.stringify(seed));controller.render();},
     canToggleProject:()=>true,renderFollow:()=>actions.push(['follow']),saveProjects:()=>actions.push(['save-projects']),
     ...(kind==='cinema'?{
       progressRef:(project,index)=>({projectId:project.id,itemId:project.items[index].id}),
@@ -131,9 +132,11 @@ function surface(kind,seed=[],archive=null,url='https://unit.test/'+kind+'.html'
         storage.setItem('reading_db',JSON.stringify(seed));
       }
     })});
-  const dispatch=(action,id,index)=>{const target={dataset:{maAction:action,id,index},closest(){return this;}};listeners['root:click']({target,detail:1});};
+  const targetFor=(action,id,index)=>({dataset:{maAction:action,id,index},closest(){return this;},classList:{add(){},remove(){}}});
+  const gesture=(type,target,props={})=>listeners['root:'+type]({type,target,detail:1,preventDefault(){},...props});
+  const dispatch=(action,id,index,props={})=>gesture('click',targetFor(action,id,index),props);
   const submit=async(fields)=>{for(const [name,value] of Object.entries(fields))dialog.form.elements[name].value=value;await dialog.form.onsubmit({preventDefault(){}});assert.equal(dialog.open,false,dialog.querySelector('.ma-error').textContent);};
-  return {root,nav,controller,dispatch,submit,storage,writes,actions,dialog:()=>dialog,url:()=>current.href,meta:()=>JSON.parse(storage.getItem(kind+'_archive_v1'))};
+  return {root,nav,controller,dispatch,gesture,targetFor,dropOn:target=>{dropTarget=target;},submit,storage,writes,actions,dialog:()=>dialog,url:()=>current.href,meta:()=>JSON.parse(storage.getItem(kind+'_archive_v1'))};
 }
 
 test('CINEMA keeps complete lists on the right and preserves their original indices and refresh URL',()=>{
@@ -364,7 +367,7 @@ test('the actual Book tracking handler uses fresh localStorage and keeps legacy 
  const writes=[];let persisted=latest;
  const storage={getItem:()=>JSON.stringify(persisted),setItem:(key,value)=>{persisted=JSON.parse(value);writes.push({key,data:persisted});}};
  const api=new Function('ArchiveMedia','window','localStorage','document','initial',
-   'const SK="reading_db";let projects=initial,curProjectId="series",curItemIdx=1;const getProject=id=>projects.find(p=>p.id===id);const esc=s=>String(s);function showToast(message){throw Error(message)}'+source+';return {commitReadingProgress,renderReadingTracking,toggleCurrentReadingFollow,getProjects:()=>projects};'
+   'const SK="reading_db";let projects=initial,curProjectId="series",curItemIdx=1;const getProject=id=>projects.find(p=>p.id===id);const esc=s=>String(s);function showToast(message){throw Error(message)}function archiveHomeActive(){return false;}'+source+';return {commitReadingProgress,renderReadingTracking,toggleCurrentReadingFollow,getProjects:()=>projects};'
  )(model,{ArchiveMedia:model},storage,{getElementById:()=>({classList:{contains:()=>false}})},cached);
  api.commitReadingProgress(readingRef(cached[0],1),'null',{page:10,total:50,paused:false});
  assert.equal(writes[0].key,'reading_db');assert.equal(writes[0].data[0].items[1].note,'remote note');
@@ -376,4 +379,47 @@ test('the actual Book tracking handler uses fresh localStorage and keeps legacy 
  api.toggleCurrentReadingFollow();assert.equal(persisted[0].items[1].readingFollow,undefined);
  assert.match(html,/progressRef:\(project,index\)=>ArchiveMedia\.readingRef\(project,index\),\s*saveProgress:commitReadingProgress/);
  assert.match(html,/item\.readingProgress\|\|item\.readingFollow===true/);
+});
+
+test('Book and Cinema columns open inline, hide only the default all heading, keep the rule and +, and double-click edits the list',()=>{
+  for(const kind of ['cinema','reading']){
+    const data=[{id:'series',name:'Series',shelf:'TV',sections:[{name:'all',count:1},{name:'Specials',count:1}],items:[{id:'a',name:'One',collected:false},{id:'b',name:'Two',collected:true}]}];
+    const v=surface(kind,data,null,'https://unit.test/'+kind+'.html?tab=log&category=shelf%3ATV');
+    v.dispatch('toggle-project','series',undefined,{timeStamp:1000});
+    assert.match(v.root.innerHTML,/class="ma-child-list"><div class="ma-tools ma-column-actions"><button[^>]*data-ma-action="add-title"/);
+    assert.doesNotMatch(v.root.innerHTML,/data-ma-action="manage-project"|class="ma-section-label">all<\/div>/i);
+    assert.match(v.root.innerHTML,/class="ma-section-label">Specials<\/div>/);
+    assert.match(v.root.innerHTML,/<strong>One<\/strong>[\s\S]*<strong>Two<\/strong>/);
+    v.dispatch('toggle-project','series',undefined,{timeStamp:1200});
+    assert.deepEqual(v.actions.at(-1),['manage-project','series']);
+    assert.doesNotMatch(v.root.innerHTML,/ma-child-list/,'double-click preserves the previous folded state');
+    v.dispatch('toggle-project','series',undefined,{timeStamp:2100});
+    v.dispatch('open-title','series','0');assert.deepEqual(v.actions.at(-1),['open-title','series',0]);
+    assert.equal(v.writes.length,0);
+    const html=fs.readFileSync(path.join(root,kind+'.html'),'utf8');
+    assert.match(html,/manageProject:openArchiveProjectEditor/);
+    assert.match(html,/openTitle:openArchiveTitleEditor/);
+    assert.match(html,/id="archiveTitleTools"/);
+  }
+  const css=fs.readFileSync(path.join(root,'archive-media.css'),'utf8');
+  assert.match(css,/\.ma-child-list\{border-left:1px solid var\(--ma-rule\)/);
+});
+
+test('long-press reorders titles within a full list without opening an editor and keeps sections and records',async()=>{
+ const data=[{id:'p',name:'List',shelf:'TV',sections:[{name:'all',count:2},{name:'S2',count:1}],items:[{id:'a',name:'A',collected:true,checkinNote:'Keep'},{id:'b',name:'B',watchProgress:{episode:3,total:5,paused:true}},{id:'c',name:'C'}]}];
+ const v=surface('cinema',data,null,'https://unit.test/cinema.html?tab=log&category=shelf%3ATV');
+ v.dispatch('toggle-project','p');
+ const target=v.targetFor('open-title','p','0'),destination=v.targetFor('open-title','p','2');
+ v.gesture('pointerdown',target,{button:0,pointerType:'mouse',pointerId:1,clientX:20,clientY:20});
+ await new Promise(resolve=>setTimeout(resolve,450));
+ v.dropOn(destination);v.gesture('pointermove',target,{pointerId:1,clientX:20,clientY:200,cancelable:true});
+ v.gesture('pointerup',target,{pointerId:1});
+ assert.deepEqual(v.actions.at(-1),['move-title','p',0,2]);
+ assert.deepEqual(data[0].items.map(item=>item.id),['b','c','a']);
+ assert.deepEqual(data[0].sections.map(s=>s.count),[1,2]);
+ assert.equal(data[0].items[2].checkinNote,'Keep');assert.equal(data[0].items[0].watchProgress.episode,3);
+ v.dispatch('open-title','p','2');assert.deepEqual(v.actions.at(-1),['move-title','p',0,2],'release click is not an edit');
+ v.gesture('pointerdown',destination,{button:0,pointerType:'mouse',pointerId:2,clientX:20,clientY:200});
+ v.gesture('pointerup',destination,{pointerId:2});v.dispatch('open-title','p','2');assert.deepEqual(v.actions.at(-1),['open-title','p',2]);
+ assert.throws(()=>require('../archive-media.js').reorderTitles(data,'p',0,1,'stale'),/更新/);
 });

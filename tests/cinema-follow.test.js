@@ -89,8 +89,9 @@ test('source reference is stable across moves and rejects removed sources',()=>{
   assert.equal(model.locate([p],ref),null);
 });
 
-function runtime(seed=[project()]) {
-  const values=new Map([['cinema_db',JSON.stringify(seed)]]),writes=[],events={},els=new Map();
+function runtime(seed=[project()],page='cinema') {
+  const pageHtml=page==='cinema'?html:fs.readFileSync(require.resolve('../reading.html'),'utf8'),key=page+'_db';
+  const values=new Map([[key,JSON.stringify(seed)]]),writes=[],events={},els=new Map();
   class Element {
     constructor(id, classes='') {
       this.id=id;this.value='';this.innerHTML='';this.textContent='';this.style={};this.dataset={};this.hidden=false;
@@ -100,7 +101,7 @@ function runtime(seed=[project()]) {
     }
     addEventListener(){} focus(){} select(){} click(){} querySelector(){return new Element('child');}
   }
-  for(const match of html.matchAll(/<([a-z][\w-]*)\b([^>]*\bid="([^"]+)"[^>]*)>/gi)){
+  for(const match of pageHtml.matchAll(/<([a-z][\w-]*)\b([^>]*\bid="([^"]+)"[^>]*)>/gi)){
     const [,tag,attrs,id]=match,classes=attrs.match(/\bclass="([^"]*)"/)?.[1]||'';
     if(!els.has(id))els.set(id,new Element(id,classes));
   }
@@ -116,9 +117,9 @@ function runtime(seed=[project()]) {
     requestAnimationFrame:fn=>fn(),setTimeout:()=>1,clearTimeout(){},navigator:{},
     addEventListener:(name,fn)=>events[name]=fn, AppLanguage:{ui:s=>s,setText:(node,s)=>{node.textContent=s;}}});
   context.window=context;
-  const source=[...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)].at(-1)[1];
-  vm.runInContext(source,context,{filename:'cinema.html'});
-  return {context,get,values,writes,events,data:()=>JSON.parse(values.get('cinema_db'))};
+  const source=[...pageHtml.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)].at(-1)[1];
+  vm.runInContext(source,context,{filename:page+'.html'});
+  return {context,get,values,writes,events,data:()=>JSON.parse(values.get(key))};
 }
 
 test('actual page: watched title -> track next season -> overview -> watchlist -> normal check-in',async()=>{
@@ -215,4 +216,84 @@ test('production episode-progress writes merge against latest cinema data, not a
   assert.equal(r.data()[0].items[1].watchProgress,undefined);assert.equal(r.data()[0].items[1].note,'new note');
   assert.equal(c.itemHasSavedContent({name:'Title 1',watchProgress:{episode:3,total:null,paused:true}}),true,'section resizing preserves a progress-only placeholder');
   assert.ok(r.writes.every(key=>key==='cinema_db'));
+});
+
+test('actual Cinema and Book editors open directly on the archive and keep metadata, progress and check-ins together',async()=>{
+  const archiveModel=require('../archive-media.js');
+  for(const page of ['cinema','reading']){
+    const p=project();p.shelf='TV';p.items[1].collected=false;p.items[1].collectedDate=null;
+    if(page==='reading')for(const i of p.items){i.author='Author';i.publisher='Publisher';i.format='Paper';}
+    const r=runtime([p],page),c=r.context,key=page+'_db';
+    c.ArchiveMedia=archiveModel;
+    vm.runInContext('mediaArchive={render(){},isFollowing(){return false;},afterNewProject(){},editProgress(){}}',c);
+    c.openArchiveProjectEditor('p');
+    assert.equal(r.get('projectModal').classList.contains('show'),true);
+    assert.equal(r.get('viewHome').classList.contains('active'),true);
+    assert.equal(r.get('viewDetail').classList.contains('active'),false);
+    r.get('inputProjectName').value='Renamed list';await c.saveProject();
+    assert.equal(r.data()[0].name,'Renamed list');
+    assert.deepEqual(r.data()[0].items,p.items);
+    c.openArchiveTitleEditor('p',1);
+    assert.equal(r.get('itemModal').classList.contains('show'),true);
+    assert.equal(r.get('viewHome').classList.contains('active'),true);
+    assert.equal(r.get('viewItem').classList.contains('active'),false);
+    assert.equal(r.get('inputItemName').value,'Another');
+    assert.match(r.get('archiveTitleTools').innerHTML,page==='cinema'?/\+ Episode/:/\+ Page/);
+    assert.match(r.get('archiveTitleTools').innerHTML,/Check In/);
+    r.get('inputItemNote').value='Draft not saved yet';
+    const latest=r.data();latest[0].items[2].note='Remote note';
+    if(page==='cinema')latest[0].items[1].studio='Remote studio';else latest[0].items[1].publisher='Remote publisher';
+    r.values.set(key,JSON.stringify(latest));
+    if(page==='cinema')c.commitWatchProgress(model.sourceRef(p,1),'null',{episode:3,total:8,paused:true});
+    else c.commitReadingProgress(archiveModel.readingRef(p,1),'null',{page:30,total:100,paused:true});
+    assert.equal(r.get('inputItemNote').value,'Draft not saved yet','nested progress does not discard unsaved fields');
+    assert.match(r.get('archiveTitleTools').innerHTML,page==='cinema'?/EP 03 \/ 08/:/P\. 30 \/ 100/);
+    assert.equal(r.get('inputItemStudio').value,page==='cinema'?'Remote studio':'Remote publisher');
+    await c.saveItem();
+    let saved=r.data()[0];assert.equal(saved.items[1].note,'Draft not saved yet');assert.equal(saved.items[2].note,'Remote note');
+    assert.equal(page==='cinema'?saved.items[1].watchProgress.episode:saved.items[1].readingProgress.page,page==='cinema'?3:30);
+    assert.equal(r.get('itemModal').classList.contains('show'),false);
+    assert.equal(r.get('viewHome').classList.contains('active'),true);
+    c.openArchiveTitleEditor('p',1);c.openCheckin();
+    r.get('checkinDate').value='2026-12-02';r.get('checkinNote').value='Watched/read notes';r.get('ratingValue').value='like';
+    await c.saveCheckin();
+    assert.equal(r.data()[0].items[1].collected,true);assert.equal(r.data()[0].items[1].checkinNote,'Watched/read notes');
+    assert.equal(r.get('itemModal').classList.contains('show'),true);assert.equal(r.get('viewHome').classList.contains('active'),true);
+    assert.match(r.get('archiveTitleTools').innerHTML,/Edit Record[\s\S]*Undo/);
+    c.openEditCheckin();assert.equal(r.get('checkinNote').value,'Watched/read notes');
+    r.get('checkinNote').value='Revised record';await c.saveCheckin();
+    assert.equal(r.data()[0].items[1].checkinNote,'Revised record');assert.equal(r.data()[0].items[1].rating,'like');
+    c.uncollect();assert.equal(r.data()[0].items[1].collected,false);
+    assert.equal(r.get('viewHome').classList.contains('active'),true);
+    assert.equal(r.get('viewDetail').classList.contains('active'),false);
+    assert.equal(r.get('viewItem').classList.contains('active'),false);
+    c.closeModal('itemModal');
+    c.openArchiveTitleEditor('p',1);c.customConfirm=(_message,callback)=>callback();c.deleteEditingItem();
+    assert.equal(r.data()[0].items.some(i=>i.id==='b'),false);
+    assert.equal(r.get('viewHome').classList.contains('active'),true,'deleting from direct editing returns to the archive');
+  }
+});
+
+test('next-season tracking from the direct Cinema editor stays on the list and preserves a pending title draft',()=>{
+  const p=project(),r=runtime([p]),c=r.context;
+  c.ArchiveMedia=require('../archive-media.js');
+  vm.runInContext('mediaArchive={render(){},isFollowing(){return false;},afterNewProject(){},editProgress(){}}',c);
+  c.openArchiveTitleEditor('p',0);
+  assert.match(r.get('archiveTitleTools').innerHTML,/追踪下一季/);
+  r.get('inputItemNote').value='Pending metadata edit';
+  c.openCurrentFollow();r.get('followTitle').value='Example Season 2';r.get('followPrecision').value='month';r.get('followDate').value='2099-05';
+  c.saveNextSeason();
+  assert.equal(r.data()[0].items[0].nextSeason.title,'Example Season 2');
+  assert.equal(r.get('itemModal').classList.contains('show'),true);
+  assert.equal(r.get('inputItemNote').value,'Pending metadata edit');
+  assert.equal(r.get('viewHome').classList.contains('active'),true);
+  c.continueCurrentFollow();assert.equal(r.data()[0].items.length,3,'do not discard the pending title draft while opening its linked season');
+  assert.match(r.get('toast').textContent,/先保存/);
+  r.get('inputItemNote').value=p.items[0].note;
+  c.continueCurrentFollow();
+  assert.equal(r.data()[0].items.length,4);
+  assert.equal(r.get('inputItemName').value,'Example Season 2');
+  assert.equal(r.get('itemModal').classList.contains('show'),true);
+  assert.equal(r.get('viewItem').classList.contains('active'),false);
+  assert.equal(r.get('viewHome').classList.contains('active'),true);
 });
