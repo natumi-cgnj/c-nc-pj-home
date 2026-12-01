@@ -734,7 +734,7 @@ test('Doll, Fandom and Etc use the same complete physical holdings view, preserv
     assert.equal(M.isPresent(M.itemById(state,'spent')),false);
     const page=readModulePage(module);
     for(const script of ['techo-inventory-model.js','techo-inventory.js','techo-inventory.css']){
-      const version=module==='techo'?(script.endsWith('.css')?'20261201-grid-ten1':'20261202-reset-progress1'):script==='techo-inventory.js'?'20261201-arrange-blank1':'20261201-collection-layout1';
+      const version=module==='techo'?(script.endsWith('.css')?'20261201-grid-ten1':script==='techo-inventory.js'?'20261202-page-count1':'20261202-reset-progress1'):script==='techo-inventory.js'?'20261201-arrange-blank1':'20261201-collection-layout1';
       assert.ok(page.includes(script+'?v='+version));
     }
   }
@@ -1314,4 +1314,37 @@ test('the SYSTEM percentage is scoped to Techo and other collection modules reta
     assert.match(v.node('ivSystemList').innerHTML,/<span class="se-event-spend"[^>]*>¥900<\/span>/);
     assert.doesNotMatch(v.node('ivSystemList').innerHTML,/iv-system-progress/);
   }
+});
+
+test('Techo category headers show columns and unique physical items on the selected STOCK and SYSTEM pages',()=>{
+  let seed=mirrorPens(true);
+  seed=inv.createItem(seed,{name:'Notebook',kind:'retained',category:'Book'},'book');
+  seed=inv.createItem(seed,{name:'Clip',kind:'durable',category:'Tools'},'clip');
+  seed=inv.saveStockGroup(seed,{name:'Book and clip',pageId:'pen-stock',memberIds:['book','clip']},null,'extras');
+  seed=inv.createItem(seed,{name:'Other category pen',kind:'consumable',category:'Other'},'other');
+  seed=inv.setUsing(seed,'yellow',true);seed=inv.setUsing(seed,'silver',true);seed=inv.setUsing(seed,'book',true);
+  const v=workView(seed,'stock'),stock=()=>v.node('ivStockCount').textContent,system=()=>v.node('ivSystemCount').textContent;
+  v.click('page-tab',{place:'stock',id:'pen-stock'},'viewInventory');
+  v.click('page-tab',{place:'system',id:'pen-system'},'viewSystem');
+  assert.equal(stock(),'2 栏 · 5 件');
+  assert.equal(system(),'2 栏 · 3 件');
+  v.click('toggle-stock-group',{id:'zig'},'viewInventory');
+  v.click('toggle-stock-bundle',{stockGroup:'zig',stockBundle:'双头系列'},'viewInventory');
+  assert.equal(stock(),'2 栏 · 5 件','subgroups do not double-count or depend on expanded state');
+  v.setMode('system');
+  const penGroup=inv.itemById(v.read(),'yellow').groupId,bookGroup=inv.itemById(v.read(),'book').groupId;
+  v.click('toggle-system',{id:penGroup},'viewSystem');
+  for(let i=0;i<4;i++)v.click('cycle-progress',{id:'yellow'},'viewSystem');
+  assert.equal(stock(),'2 栏 · 4 件','a consumed item is preserved as a record but no longer held');
+  assert.equal(system(),'2 栏 · 2 件');
+  v.click('toggle-system',{id:bookGroup},'viewSystem');
+  for(let i=0;i<4;i++)v.click('cycle-progress',{id:'book'},'viewSystem');
+  assert.equal(stock(),'2 栏 · 4 件','a completed retained notebook still physically exists');
+  assert.equal(system(),'1 栏 · 1 件');
+  v.setMode('stock');v.click('restore-completion',{id:'yellow'},'viewInventory');
+  assert.equal(stock(),'2 栏 · 5 件');assert.equal(system(),'1 栏 · 2 件');
+  v.click('page-tab',{place:'stock',id:inv.firstPage(seed,'stock')},'viewInventory');
+  assert.equal(stock(),'1 栏 · 1 件','another category has its own count');
+  const refreshed=workView(v.read(),'stock',v.window.sessionStorage);
+  assert.equal(refreshed.node('ivStockCount').textContent,'1 栏 · 1 件');
 });

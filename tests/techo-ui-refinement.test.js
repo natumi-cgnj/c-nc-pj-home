@@ -53,7 +53,7 @@ test('expanded collection details use the light shopping bundle treatment rather
   assert.match(css,/\.iv-detail-heading\{[^}]*min-height:34px;[^}]*padding-left:13px;border-left:1px solid var\(--se-section-rule\)/);
   assert.match(css,/\.iv-detail-group \.se-bundle-items>\.se-item-row\{padding-block:8px\}/);
   assert.match(event,/\.se-bundle-items\{padding-left:13px;border-left:1px solid var\(--se-section-rule\)\}/);
-  assert.match(html,/techo-inventory\.js\?v=20261202-reset-progress1/);
+  assert.match(html,/techo-inventory\.js\?v=20261202-page-count1/);
 });
 test('shared tag selections preserve exact custom text and dispatch the original field change',()=>{
   const subscribers=new Map(),events=[];

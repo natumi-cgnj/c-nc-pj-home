@@ -367,7 +367,13 @@
     const groups=place==='stock'?M.stockGroupsInPage(state,page.id):M.systemsInPage(state,page.id);
     const used=place==='system'&&!M.MIRROR_STOCK_SYSTEM?M.activeItems(state,page.id):[],completed=place==='system'?M.completedItems(state,page.id):[];
     const rows=groups.map(place==='stock'?stockRow:systemRow).join('')+(used.length?systemSection(page.id,'using','activeHeading',used):'')+(completed.length?systemSection(page.id,'finished','completedHeading',completed):'')+(place==='system'?renderHistory(page.id):'');
-    $(p+'Count').textContent=unreadable?'':!linkReady?t('syncing'):t('rowCount',{n:groups.length+Number(used.length>0)+Number(completed.length>0)});
+    let count=t('rowCount',{n:groups.length+Number(used.length>0)+Number(completed.length>0)});
+    if(SIMPLE_ITEMS){
+      const groupIds=new Set(groups.map(group=>group.id));
+      const held=state.items.filter(item=>M.isPresent(item)&&groupIds.has(place==='stock'?item.stockGroupId:item.groupId)).length;
+      count+=' · '+t('itemCount',{n:held});
+    }
+    $(p+'Count').textContent=unreadable?'':!linkReady?t('syncing'):count;
     list.innerHTML=unreadable?emptyView('readFailed'):rows||emptyView(place==='stock'?'noItems':'noGroups');
   }
   function render(){
