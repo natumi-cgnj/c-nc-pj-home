@@ -489,7 +489,7 @@
     openCategoryEditor(node.dataset.action==='category-tab'?node.dataset.id:activeCategoryId,node.dataset.action==='category-tab'?'tab':'heading');
   }
   function startTabPress(ev){
-    suppressTabClick=false;
+    if(!tabPress)suppressTabClick=false;
     const node=ev.target.closest?.('[data-action="category-tab"]');
     if(!node||tabPress||ev.button!==0||syncPending||logError)return;
     const press=tabPress={id:node.dataset.id,pointerId:ev.pointerId,startX:ev.clientX,startY:ev.clientY,scroll:$('seTabs').scrollLeft,order:categoryIds(),held:false,moved:false};
@@ -801,10 +801,16 @@
     if(press.held&&ev.cancelable)ev.preventDefault();
     finishProductPress('touch',press.id,cancelled);
   }
+  function settleTabArrangement(ev){
+    if(!arranging||tabPress||suppressTabClick)return;
+    const action=ev.target?.closest?.('[data-action]')?.dataset?.action;
+    if(action==='category-tab'||action==='delete-tab')return;
+    arranging=false;lastNameTap=null;renderTabs();
+  }
   function onClick(ev){
     if(suppressProductClick){suppressProductClick=false;ev.preventDefault();return;}
+    settleTabArrangement(ev);
     const button=ev.target.closest('[data-action]');
-    if(arranging&&!ev.target.closest('.se-tabs')){arranging=false;renderTabs();}
     if(!button||button.disabled)return;
     const {action,id,event,form,add,section,bundle}=button.dataset;
     if(action!=='category-tab'&&action!=='heading-tap')lastNameTap=null;
@@ -868,6 +874,11 @@
     root.addEventListener('click',onClick);root.addEventListener('change',onChange);
     root.addEventListener('dblclick',onNameEdit);root.addEventListener('keydown',onNameEdit);
     root.addEventListener('contextmenu',event=>{if(event.target.closest?.('[data-action="category-tab"],[data-sort-handle]'))event.preventDefault();});
+    global.addEventListener('pointerdown',event=>{
+      if(tabPress||event.button!==0)return;
+      suppressTabClick=false;settleTabArrangement(event);
+    },true);
+    global.addEventListener('click',settleTabArrangement,true);
     root.addEventListener('pointerdown',event=>{startTabPress(event);startProductPointer(event);});
     global.addEventListener('pointermove',event=>{moveTabPress(event);moveProductPress('pointer',event.pointerId,event.clientX,event.clientY,event);},{passive:false});
     global.addEventListener('pointerup',event=>{finishTabPress(event);finishProductPress('pointer',event.pointerId);});

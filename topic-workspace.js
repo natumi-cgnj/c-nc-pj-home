@@ -281,6 +281,22 @@
     lastTap={action,id:category,time:now};
     return false;
   }
+  function settleCategoryArrangement(event){
+    if(!arranging||gesture)return;
+    const action=event.target?.closest?.('button[data-action]')?.dataset?.action;
+    if(action==='category'||action==='remove-category')return;
+    arranging=false;lastTap=null;
+    root.querySelector('.se-tabs')?.classList.remove('arranging');
+  }
+  // The reorder is saved upon release. A new press outside the page tags
+  // exits arrangement mode, without interpreting the release click as a tap.
+  window.addEventListener('pointerdown',event=>{
+    if(gesture||event.button!==0)return;
+    ignoreClickUntil=0;settleCategoryArrangement(event);
+  },true);
+  window.addEventListener('click',event=>{
+    if(Date.now()>=ignoreClickUntil)settleCategoryArrangement(event);
+  },true);
   root.addEventListener('click',event=>{
     const control=event.target.closest('button[data-action]');
     if(!control || invalid)return;

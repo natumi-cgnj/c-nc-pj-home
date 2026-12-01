@@ -184,3 +184,41 @@ test('Admin is wired to authenticated sync and the shared topic layout without l
   assert.ok(sync.includes("'admin.html': ['admin_topics_v1']"));
   assert.ok(fs.readFileSync('backup.html','utf8').includes("key:'admin_topics_v1'"));
 });
+
+test('blank-space taps confirm category arrangement in Earn, Learn and Admin without another write',()=>{
+  const vm=require('node:vm'),source=fs.readFileSync('topic-workspace.js','utf8');
+  for(const mode of ['earn','learn','admin']){
+    const db=M.empty(mode),key=M.config(mode).key;
+    M.saveCategory(db,{id:'second',name:'Second'});
+    const values=new Map([[key,JSON.stringify(db)],[key+'_category','second']]),writes=[],events={},handlers={},timers=new Map();
+    let seq=0;
+    const storage={getItem:k=>values.get(k)??null,setItem(k,v){writes.push(k);values.set(k,String(v));}};
+    function classList(){const classes=new Set();return{add:k=>classes.add(k),remove:k=>classes.delete(k),contains:k=>classes.has(k)};}
+    const tabs={scrollLeft:0,classList:classList(),contains:()=>true,querySelectorAll:()=>[]};
+    const wrap={classList:classList()},candidate={dataset:{categoryWrap:'default'},classList:classList()};
+    const root={style:{setProperty(){}},querySelector:s=>s==='.se-tabs'?tabs:null,addEventListener:(n,f)=>handlers[n]=f};
+    Object.defineProperty(root,'innerHTML',{get(){return this.markup;},set(value){this.markup=value;if(value.includes('class="se-tabs arranging"'))tabs.classList.add('arranging');else tabs.classList.remove('arranging');}});
+    const control={dataset:{action:'category',category:'second'},closest:s=>s==='.se-tabs'?tabs:wrap};
+    const document={body:{dataset:{workspace:mode}},getElementById:id=>({seRoot:root,topicHeader:{getBoundingClientRect:()=>({height:42})},topicDialog:{addEventListener(){}}}[id]),elementFromPoint:()=>({closest:()=>candidate})};
+    const window={TopicWorkspaceModel:M,addEventListener:(n,f)=>events[n]=f};
+    vm.runInNewContext(source,{window,document,localStorage:storage,setTimeout(fn){timers.set(++seq,fn);return seq;},clearTimeout:id=>timers.delete(id)});
+    const press={target:{closest:()=>control},button:0,pointerId:1,clientX:140,clientY:15};
+    const hold=()=>{events.pointerdown(press);handlers.pointerdown(press);const pending=Array.from(timers.entries()).at(-1);timers.delete(pending[0]);pending[1]();};
+    hold();
+    events.pointermove({...press,clientX:15});events.pointerup(press);
+    assert.deepEqual(M.parse(values.get(key),mode).categories.map(c=>c.id),['second','default']);
+    assert.equal(tabs.classList.contains('arranging'),true);
+    const stored=values.get(key),count=writes.length,blank={target:{closest:()=>null},button:0,pointerId:2};
+    events.click(blank);
+    assert.equal(tabs.classList.contains('arranging'),true);
+    events.pointerdown(blank);events.click(blank);
+    assert.equal(tabs.classList.contains('arranging'),false);
+    assert.equal(values.get(key),stored);assert.equal(values.get(key+'_category'),'second');assert.equal(writes.length,count);
+    hold();events.pointerup(press);
+    events.pointerdown({...blank,target:{closest:()=>({dataset:{action:'remove-category',category:'second'}})}});
+    assert.equal(tabs.classList.contains('arranging'),true);
+    events.pointerdown(blank);
+    assert.equal(tabs.classList.contains('arranging'),false);
+    assert.equal(writes.length,count);
+  }
+});

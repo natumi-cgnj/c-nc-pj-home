@@ -803,3 +803,28 @@ test('old CART groups are preserved but a deliberate edit can clear the legacy c
   assert.equal(M.cartGroupName(wish),'');
   assert.equal(M.cartGroupName(M.wishById(M.normalize(read()),'a','old')),'');
 });
+
+test('a fresh blank-space tap outside the EVENT category strip confirms arrangement without another write',()=>{
+  const v=eventView(base());
+  v.click('new-category');v.element('seCategoryName').value='Second';v.submit('seCategoryForm');
+  const second=v.read().categories.find(c=>c.name==='Second').id;
+  const heading=v.element('seLogHeading').textContent;
+  const press=v.hold(second);v.move({...press,clientX:15});v.release({...press,clientX:15});
+  assert.deepEqual(v.read().categories.map(c=>c.id),[second,M.DEFAULT_CATEGORY_ID]);
+  assert.equal(v.element('seTabs').classList.contains('arranging'),true);
+  const snapshot=JSON.stringify(v.read()),writes=v.storage.writes.length;
+  const blank={target:{closest:()=>null},button:0,pointerId:3,preventDefault(){}};
+  v.emit('click',blank);
+  assert.equal(v.element('seTabs').classList.contains('arranging'),true,'the drag release click is not a confirmation');
+  v.emit('pointerdown',blank);v.emit('click',blank);
+  assert.equal(v.element('seTabs').classList.contains('arranging'),false);
+  assert.equal(JSON.stringify(v.read()),snapshot);
+  assert.equal(v.storage.writes.length,writes);
+  assert.equal(v.element('seLogHeading').textContent,heading);
+  v.release(v.hold(second));
+  v.emit('pointerdown',{...blank,target:{closest:()=>({dataset:{action:'delete-tab',id:second}})}});
+  assert.equal(v.element('seTabs').classList.contains('arranging'),true,'the delete control must remain available');
+  v.emit('pointerdown',blank);
+  assert.equal(v.element('seTabs').classList.contains('arranging'),false);
+  assert.equal(v.storage.writes.length,writes);
+});

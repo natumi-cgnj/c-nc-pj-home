@@ -841,7 +841,20 @@
     if(press.held&&ev.cancelable)ev.preventDefault();
     finishSortPress('touch',press.id,cancelled);
   }
+  // Order is committed on release; a fresh outside press simply closes
+  // arrangement mode. Ignore the synthetic click emitted by the drag itself.
+  function settlePageArrangement(event){
+    if(!arrangingPlace||pagePress||suppressPageClick)return;
+    const control=event.target?.closest?.('[data-action]')?.dataset;
+    if(control?.place===arrangingPlace&&['page-tab','delete-page'].includes(control.action))return;
+    const place=arrangingPlace;arrangingPlace='';lastNameTap=null;renderPageTabs(place);
+  }
   function installSorting(){
+    global.addEventListener('pointerdown',event=>{
+      if(pagePress||event.button!==0)return;
+      suppressPageClick=false;settlePageArrangement(event);
+    },true);
+    global.addEventListener('click',settlePageArrangement,true);
     for(const surface of [$('viewInventory'),$('viewSystem')].filter(Boolean)){
       surface.addEventListener('contextmenu',event=>{if(event.target.closest?.('[data-iv-sort-handle],[data-action="page-tab"]'))event.preventDefault();});
       surface.addEventListener('pointerdown',event=>{startPagePress(event);startSortPointer(event);});
@@ -863,6 +876,7 @@
   }
   function onClick(event){
     if(suppressSortClick){suppressSortClick=false;event.preventDefault();return;}
+    settlePageArrangement(event);
     const button=event.target.closest('[data-action]');if(!button||button.disabled)return;
     const {action,id,active,stockGroup,stockBundle,systemGroup}=button.dataset,place=PLACES.includes(button.dataset.place)?button.dataset.place:mode();
     if(action!=='page-tab'&&action!=='heading-tap')lastNameTap=null;

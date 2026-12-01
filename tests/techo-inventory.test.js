@@ -289,7 +289,7 @@ function workView(seed,initial='system',priorSession=null,model=inv,catalog=null
     handlers.get(surface+':pointerdown')(ev(x));const hold=Array.from(timers).find(([_,t])=>t.ms===460);assert.ok(hold);timers.delete(hold[0]);hold[1].fn();
     return {move(pos){listeners.get('pointermove')(ev(pos));},finish(){listeners.get('pointerup')(ev(x));}};
   }
-  return {node,click,submit,change,read:()=>model.read(storage),setMode,storage,window,switches,drag,dragPage,storageEvent:key=>listeners.get('storage')?.({key})};
+  return {node,click,submit,change,read:()=>model.read(storage),setMode,storage,window,switches,drag,dragPage,emitGlobal:(type,event)=>listeners.get(type)?.(event),storageEvent:key=>listeners.get('storage')?.({key})};
 }
 
 test('the same grouped and active items stay in STOCK while SYSTEM adds or removes its active view',()=>{
@@ -728,7 +728,7 @@ test('Doll, Fandom and Etc use the same complete physical holdings view, preserv
     assert.equal(M.isPresent(M.itemById(state,'spent')),false);
     const page=readModulePage(module);
     for(const script of ['techo-inventory-model.js','techo-inventory.js','techo-inventory.css']){
-      const version=module==='techo'?(script.endsWith('.css')?'20261201-grid-ten1':'20261201-completion-stock1'):'20261201-collection-layout1';
+      const version=script==='techo-inventory.js'?'20261201-arrange-blank1':module==='techo'?(script.endsWith('.css')?'20261201-grid-ten1':'20261201-completion-stock1'):'20261201-collection-layout1';
       assert.ok(page.includes(script+'?v='+version));
     }
   }
@@ -1203,4 +1203,35 @@ test('a completed grid item stays in its original STOCK column without a progres
   assert.equal(inv.itemById(v.read(),'yellow').groupId,groupId);
   assert.equal(v.read().items.length,seed.items.length);
   v.setMode('system');assert.match(v.node('ivSystemList').innerHTML,/iv-progress-dot s3/);
+});
+
+test('a fresh blank-space tap closes STOCK and SYSTEM page arrangement without writing or switching pages',()=>{
+  let seed=fixture();
+  seed=inv.addPage(seed,'stock','Second stock','stock-second');
+  seed=inv.addPage(seed,'system','Second system','system-second');
+  for(const place of ['stock','system']){
+    const v=workView(seed,place),p=place==='stock'?'ivStock':'ivSystem',surface=place==='stock'?'viewInventory':'viewSystem',second=place+'-second';
+    v.click('page-tab',{place,id:second},surface);
+    const heading=v.node(p+'Heading').textContent;
+    assert.equal(heading,inv.pageById(seed,place,second).heading);
+    const drag=v.dragPage(place,second);drag.move(-50);drag.finish();
+    assert.deepEqual(inv.pages(v.read(),place).map(page=>page.id),[second,inv.firstPage(seed,place)]);
+    assert.equal(v.node(p+'Tabs').classList.contains('arranging'),true);
+    const snapshot=JSON.stringify(v.read()),writes=v.storage.writes;
+    const blank={target:{closest:()=>null},button:0,pointerId:3,preventDefault(){}};
+    v.emitGlobal('click',blank);
+    assert.equal(v.node(p+'Tabs').classList.contains('arranging'),true,'the drag release click is not a confirmation');
+    v.emitGlobal('pointerdown',blank);v.emitGlobal('click',blank);
+    assert.equal(v.node(p+'Tabs').classList.contains('arranging'),false);
+    assert.equal(JSON.stringify(v.read()),snapshot);
+    assert.equal(v.storage.writes,writes);
+    assert.equal(v.node(p+'Heading').textContent,heading);
+    v.dragPage(place,second).finish();
+    const deleteButton={...blank,target:{closest:()=>({dataset:{action:'delete-page',place,id:second}})}};
+    v.emitGlobal('pointerdown',deleteButton);
+    assert.equal(v.node(p+'Tabs').classList.contains('arranging'),true,'the delete control must remain available');
+    v.emitGlobal('pointerdown',blank);
+    assert.equal(v.node(p+'Tabs').classList.contains('arranging'),false);
+    assert.equal(v.storage.writes,writes);
+  }
 });
