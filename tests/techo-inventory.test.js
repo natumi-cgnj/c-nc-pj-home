@@ -497,7 +497,8 @@ test('expanded SYSTEM and STOCK details keep their item groups and controls in c
   assert.match(system(),/data-action="cycle-progress" data-id="tape"/);
   v.setMode('stock');const group=inv.itemById(v.read(),'charm').stockGroupId;
   v.click('toggle-stock-group',{id:group},'viewInventory');
-  assert.match(stock(),/<h3>ITEMS<\/h3>[\s\S]*?data-stock-group=[\s\S]*?class="se-bundle-items se-item-list" data-iv-sort-scope="stock-items"/);
+  assert.doesNotMatch(stock(),/<h3>ITEMS<\/h3>/);
+  assert.match(stock(),/class="iv-detail-heading iv-detail-heading-untitled"><button[^>]*data-action="add-item" data-stock-group=[\s\S]*?class="se-bundle-items se-item-list" data-iv-sort-scope="stock-items"/);
   assert.doesNotMatch(stock(),/class="se-section"|class="se-section-head"/);
   assert.match(stock(),/狐狸挂件/);assert.equal(v.storage.writes,0);
 });
@@ -752,7 +753,7 @@ test('Doll, Fandom and Etc use the same complete physical holdings view, preserv
     assert.equal(M.isPresent(M.itemById(state,'spent')),false);
     const page=readModulePage(module);
     for(const script of ['techo-inventory-model.js','techo-inventory.js','techo-inventory.css']){
-      const version=module==='techo'?(script.endsWith('.css')?'20261201-grid-ten1':script==='techo-inventory.js'?'20261202-column-metadata1':'20261202-reset-progress1'):script==='techo-inventory.js'?'20261201-arrange-blank1':'20261201-collection-layout1';
+      const version=module==='techo'?(script==='techo-inventory-model.js'?'20261202-reset-progress1':'20261202-detail-title1'):script==='techo-inventory.js'?'20261201-arrange-blank1':'20261201-collection-layout1';
       assert.ok(page.includes(script+'?v='+version));
     }
   }
@@ -1415,4 +1416,30 @@ test('non-Techo collection modules keep their existing member and primary picker
   assert.match(v.node('ivDialogRoot').innerHTML,/id="ivGroupPrimaryField"[\s\S]*id="ivMemberPicker"/);
   v.click('add-group',{place:'system'},'viewSystem');v.node('ivGroupName').value='Existing picker';v.click('set-primary',{id:'doll-item'});v.submit('ivGroupForm');
   assert.equal(v.read().groups.find(group=>group.name==='Existing picker').primaryId,'doll-item');
+});
+
+test('expanded Techo columns without a primary use untitled indented details and retain their add buttons',()=>{
+  let seed=mirrorPens(true);
+  seed=inv.setUsing(seed,'yellow',true);seed=inv.setUsing(seed,'silver',true);
+  const groupId=inv.itemById(seed,'yellow').groupId;
+  assert.equal(inv.groupById(seed,groupId).primaryId,null);
+  const v=workView(seed,'stock');
+  v.click('page-tab',{place:'stock',id:'pen-stock'},'viewInventory');
+  v.click('toggle-stock-group',{id:'zig'},'viewInventory');
+  const stock=v.node('ivStockList').innerHTML;
+  assert.doesNotMatch(stock,/<h3>ITEMS<\/h3>/);
+  assert.match(stock,/<section class="iv-detail-group"><div class="iv-detail-heading iv-detail-heading-untitled"><button[^>]*data-action="add-item" data-stock-group="zig"[^>]*>\+<\/button><\/div><div class="se-bundle-items iv-photo-grid"/);
+  v.setMode('system');v.click('page-tab',{place:'system',id:'pen-system'},'viewSystem');
+  v.click('toggle-system',{id:groupId},'viewSystem');
+  const system=()=>v.node('ivSystemList').innerHTML;
+  assert.doesNotMatch(system(),/<h3>(?:PRIMARY|MEMBERS)<\/h3>/);
+  assert.match(system(),/<section class="iv-detail-group"><div class="iv-detail-heading iv-detail-heading-untitled"><button[^>]*data-action="add-item" data-system-group="[^"]+"[^>]*>\+<\/button><\/div><div class="se-bundle-items iv-photo-grid"/);
+  assert.match(system(),/data-action="cycle-progress" data-id="yellow"/);
+  v.click('add-item',{systemGroup:groupId},'viewSystem');assert.equal(v.node('ivItemDialog').open,true);
+  assert.equal(v.node('ivItemGroup').value,groupId);
+  v.click('close-item');
+  v.click('edit-group',{place:'system',id:groupId},'viewSystem');
+  v.node('ivGroupLayout').value='list';v.submit('ivGroupForm');
+  assert.doesNotMatch(system(),/<h3>MEMBERS<\/h3>/);
+  assert.match(system(),/iv-detail-heading-untitled[\s\S]*?class="se-bundle-items se-item-list" data-iv-sort-scope="members"/);
 });

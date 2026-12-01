@@ -27,6 +27,7 @@
 .iv-detail-group{min-width:0}
 .iv-detail-group+.iv-detail-group{border-top:1px solid var(--se-line)}
 .iv-detail-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:34px;padding-left:13px;border-left:1px solid var(--se-section-rule);font-size:12px;line-height:1.45;font-weight:400;color:var(--se-muted);letter-spacing:.3px}
+.iv-detail-heading.iv-detail-heading-untitled{justify-content:flex-end}
 .iv-detail-heading h3{min-width:0;overflow-wrap:anywhere;font:inherit}
 .iv-detail-heading .se-btn.iv-plus{min-height:34px}
 .iv-detail-group .se-bundle-items>.se-item-row{padding-block:8px}
