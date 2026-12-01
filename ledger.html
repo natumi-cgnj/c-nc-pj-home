@@ -93,7 +93,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
 </div>
 <div id="viewDraft" class="view">
   <div class="ledger-world-scene" aria-hidden="true"></div>
-  <section class="asset-board" aria-label="世界" data-ui-aria-label="世界">
+  <section class="asset-board" aria-label="故事" data-ui-aria-label="故事">
     <div class="asset-stage-story" id="assetStageStory" aria-label="任务小剧情" data-ui-aria-label="任务小剧情"><p class="asset-stage-empty" data-ui="暂无">暂无</p></div>
     <div class="asset-account-summary asset-stage-summary" id="assetStageSummary"></div>
   </section>
@@ -230,14 +230,15 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
 
 <nav class="tab-bar" aria-label="Fund">
   <button type="button" id="ledgerTabAccounts" data-ledger-tab="viewAccounts" onclick="switchTab('viewAccounts',this)" data-ui="账户">账户</button>
-  <button type="button" id="ledgerTabWorld" data-ledger-tab="viewDraft" onclick="switchTab('viewDraft',this)" data-ui="世界">世界</button>
+  <button type="button" id="ledgerTabWorld" data-ledger-tab="viewDraft" onclick="switchTab('viewDraft',this)" data-ui="故事">故事</button>
   <button class="active" type="button" id="ledgerTabRecord" data-ledger-tab="viewRecord" onclick="switchTab('viewRecord',this)" data-ui="记账">记账</button>
 </nav>
 <div class="toast" id="toast"></div>
 <div class="confirm-bg" id="confirmBg"><div class="confirm-box"></div></div>
 
 <script src="world-context.js?v=20261019-ledger-split1"></script>
-<script src="cloud-sync.js?v=20261125-language1"></script>
+<script src="world-skin.js?v=20261201-world-skin1"></script>
+<script src="cloud-sync.js?v=20261201-world-skin1"></script>
 <script src="app-back.js?v=20261010-home-return2"></script>
 <script src="world-moments.js?v=20261112-task-flow1"></script>
 <script src="ledger-modal.js?v=20261020-blank-save1"></script>
@@ -246,7 +247,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
 <script src="ledger-task-model.js?v=20261022-checkin1"></script>
 <script src="ledger-tasks.js?v=20261125-language1"></script>
 <script src="record-periods.js?v=20261125-language1"></script>
-<script src="wallet-assets.js?v=20261125-language1"></script>
+<script src="wallet-assets.js?v=20261201-world-skin1"></script>
 <script>
 if(window.__LIMINAL_REDIRECTING) throw new Error('Redirecting to cloud login');
 
@@ -286,7 +287,8 @@ WalletAssets.mount();
 var initialView=location.hash==='#accounts'?'viewAccounts':location.hash==='#draft'?'viewDraft':'viewRecord';
 switchTab(initialView,document.querySelector('[data-ledger-tab="'+initialView+'"]'));
 window.addEventListener('liminal-cloud-ready',function(){WalletAssets.render();});
-window.addEventListener('storage',function(event){if(!event.key||event.key===WalletAssets.storageKey||(window.LedgerTasks&&(event.key===window.LedgerTasks.storageKey||event.key===window.LedgerTasks.legacyStorageKey)))WalletAssets.render();});
+window.addEventListener('storage',function(event){if(!event.key||event.key===WalletAssets.storageKey||window.WorldSkin?.isRelevantKey(event.key)||(window.LedgerTasks&&(event.key===window.LedgerTasks.storageKey||event.key===window.LedgerTasks.legacyStorageKey)))WalletAssets.render();});
+window.addEventListener('omniverse:skinchange',function(){WalletAssets.render();});
 function refreshAccountDate(){
   if(document.visibilityState!=='hidden'&&(document.getElementById('viewAccounts').classList.contains('active')||document.getElementById('viewRecord').classList.contains('active')||document.getElementById('viewDraft').classList.contains('active')))WalletAssets.render();
 }

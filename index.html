@@ -304,7 +304,26 @@ body[data-world-id="cbi"][data-world-location="home"] #roomJane>.room-inner>.war
 .entry-card.reserved .entry-icon{color:#c6c0b8;background:#fcfcfb}
 .entry-card.reserved .entry-label{color:#bcb7af}
 .entry-grid[data-section] .entry-label,.home-tools-section .entry-label{max-width:100%;overflow-wrap:anywhere;line-height:1.3}
-.home-tools-trigger{position:fixed;top:max(12px,env(safe-area-inset-top,12px));left:14px;z-index:3000;border:1px solid #e8e8e8;border-radius:16px;background:rgba(255,255,255,.94);color:#777;padding:5px 10px;font:12px system-ui;cursor:pointer;display:flex;align-items:center;gap:5px}
+.home-skin-trigger{position:fixed;top:max(12px,env(safe-area-inset-top,12px));left:14px;z-index:3000;width:31px;height:31px;display:grid;place-items:center;border:1px solid #e8e8e8;border-radius:50%;background:rgba(255,255,255,.94);color:#888;padding:0;cursor:pointer}
+.home-skin-trigger svg{width:17px;height:17px;display:block}
+.home-skin-trigger:focus-visible{outline:1px solid #b5ada3;outline-offset:2px}
+.home-skin-trigger:hover{color:#9b7d41}
+.home-tools-dialog.home-skin-dialog{width:min(350px,calc(100vw - 36px))}
+.home-skin-body{padding:4px 19px 15px}
+.home-skin-row{display:flex;align-items:center;gap:12px;min-height:49px;border-bottom:1px solid #efede9}
+.home-skin-row:last-child{border-bottom:0}
+.home-skin-option{display:flex;align-items:center;gap:11px;flex:1;min-width:0;min-height:47px;border:0;background:none;font-family:inherit;font-size:13px;text-align:left;color:#777;cursor:pointer;padding:0}
+.home-skin-option .world-option-dot{margin:0;flex:0 0 10px}
+.home-skin-row.is-active .world-option-dot{border-color:#a88e54;background:#a88e54}
+.home-skin-row.is-active .home-skin-option{color:#9b7d41}
+.home-skin-name{min-width:0;overflow-wrap:anywhere}
+.home-skin-edit{border:0;background:none;color:#a39a8d;font-family:inherit;font-size:11px;min-height:44px;cursor:pointer;padding:0 4px;white-space:nowrap}
+.home-skin-option:disabled,.home-skin-edit:disabled{opacity:.5;cursor:default}
+.home-skin-edit-form{display:flex;align-items:center;gap:9px;min-height:56px;border-bottom:1px solid #efede9}
+.home-skin-edit-form input{flex:1;width:0;min-width:0;border:1px solid #e5e1db;border-radius:6px;padding:8px 9px;font-family:inherit;font-size:14px;color:#666;background:#fff}
+.home-skin-notice{font-size:11px;color:#aa806d;line-height:1.5;margin:8px 0 0}
+.home-skin-notice:empty{margin:0}
+.home-tools-trigger{position:fixed;top:calc(max(12px,env(safe-area-inset-top,12px)) + 38px);left:14px;z-index:3000;border:1px solid #e8e8e8;border-radius:16px;background:rgba(255,255,255,.94);color:#777;padding:5px 10px;font:12px system-ui;cursor:pointer;display:flex;align-items:center;gap:5px}
 .home-tools-trigger:focus-visible,.home-tools-close:focus-visible{outline:1px solid #b5ada3;outline-offset:2px}
 .home-tools-dialog{border:1px solid #eae8e5;border-radius:16px;width:min(420px,calc(100vw - 36px));max-width:none;max-height:84dvh;margin:auto;padding:0;background:white;color:#666;overflow-y:auto;overscroll-behavior:contain;z-index:3100}
 .home-tools-dialog::backdrop{background:rgba(0,0,0,.3)}
@@ -800,7 +819,8 @@ body[data-world-id="cbi"][data-world-location="home"] #char-jane img{display:blo
 <link rel="stylesheet" href="cbi-home-scene.css?v=20261028-home1">
 </head>
 <body>
-<button class="home-tools-trigger" id="homeToolsTrigger" type="button" onclick="openHomeTools()" aria-label="Tools" data-ui-aria-label="Tools"><span aria-hidden="true">⚙</span><span data-ui="Tools">Tools</span></button>
+<button class="home-skin-trigger" id="homeSkinTrigger" type="button" onclick="openHomeSkin()" aria-label="World Skin" title="World Skin"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2.9h5l.6 2.6 1.6.9 2.6-.8 2.5 4.3-2 1.8v1.8l2 1.8-2.5 4.3-2.6-.8-1.6.9-.6 2.6h-5l-.6-2.6-1.6-.9-2.6.8-2.5-4.3 2-1.8v-1.8l-2-1.8 2.5-4.3 2.6.8 1.6-.9.6-2.6Z"/><circle cx="12" cy="12" r="3.1"/></svg></button>
+<button class="home-tools-trigger" id="homeToolsTrigger" type="button" onclick="openHomeTools()" aria-label="Tools" data-ui-aria-label="Tools"><span data-ui="Tools">Tools</span></button>
 
 <div class="home-pager" id="homePager">
 <div class="home-page" id="pageMemo">
@@ -1168,6 +1188,11 @@ body[data-world-id="cbi"][data-world-location="home"] #char-jane img{display:blo
   </div>
 </dialog>
 
+<dialog class="home-tools-dialog home-skin-dialog" id="homeSkinDialog" data-app-back-layer aria-labelledby="homeSkinTitle">
+  <div class="home-tools-head"><h2 id="homeSkinTitle">World Skin</h2><button class="home-tools-close" type="button" data-close onclick="closeHomeSkin()" aria-label="关闭" data-ui-aria-label="关闭">✕</button></div>
+  <div class="home-skin-body"><div id="homeSkinOptions" role="radiogroup" aria-label="World Skin"></div><p id="homeSkinNotice" class="home-skin-notice" role="status"></p></div>
+</dialog>
+
 <div class="cat-popup-overlay" id="catPopupOverlay" onclick="closeCategoryPopup(event)">
 <div class="cat-popup" onclick="event.stopPropagation()">
 <div class="cat-popup-header">
@@ -1203,7 +1228,9 @@ body[data-world-id="cbi"][data-world-location="home"] #char-jane img{display:blo
 
 <script src="world-context.js?v=20261019-diet-split1"></script>
 <script src="activity-migration.js?v=20261130-photo-lanes1"></script>
-<script src="cloud-sync.js?v=20261201-admin1"></script>
+<script src="world-skin.js?v=20261201-world-skin1"></script>
+<script src="cloud-sync.js?v=20261201-world-skin1"></script>
+<script src="home-world-skin.js?v=20261201-world-skin1"></script>
 <script src="app-back.js?v=20261010-home-return2"></script>
 <script src="character-runtime.js?v=20261105-late-sleep1"></script>
 <script src="cbi-weather.js?v=20260903-cbi-weather2"></script>

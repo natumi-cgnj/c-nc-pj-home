@@ -43,6 +43,7 @@
     return '<span class="diet-world-placeholder" aria-hidden="true"></span>';
   }
   function state() {
+    if(global.WorldSkin)return {list:global.WorldSkin.list(),active:global.WorldSkin.activeId(),saved:null};
     const wallet = read('wallet_accounts_v1'), saved = read(KEY);
     return { list: worlds(wallet), active: selection(saved, wallet), saved };
   }
@@ -53,9 +54,12 @@
     try {
       const value = state(), current = value.list.find(x => x.id === value.active);
       document.body.dataset.ledgerWorld = current.id;
+      if(global.WorldSkin)document.body.dataset.worldSkin=current.id;
       const hasFoxStory = current.id === 'fox' && global.DietFoxTasks;
       const story = hasFoxStory ? `<div class="ledger-task-panel diet-fox-story" data-diet-fox-story>${global.DietFoxTasks.markup()}</div>` : '<p class="body-empty" style="text-align:center;padding-top:32px" data-ui="暂无">暂无</p>';
-      target.innerHTML = `<div class="ledger-world-scene" aria-hidden="true"></div><div class="diet-world-board"><div class="diet-world-head"><span data-ui="世界">世界</span><div style="display:flex;align-items:center;gap:16px"><a href="world-files.html?world=${(current.id)}" class="body-link muted" style="text-decoration:none" data-ui="世界档案">世界档案</a><button type="button" class="body-link muted" data-diet-world-open data-ui="切换">切换</button></div></div><div class="diet-world-spacer${hasFoxStory ? ' diet-world-story' : ''}" aria-label="${hasFoxStory ? '世界小事件' : '任务小剧情'}" data-ui-aria-label="${hasFoxStory ? '世界小事件' : '任务小剧情'}">${story}</div><div class="diet-world-stage"><button type="button" class="asset-stage-current" data-diet-world-open aria-label="选择世界，当前${(esc(current.title))}">${(art(current.id))}<span class="asset-summary-label">${(esc(current.title))}</span></button></div></div>`;
+      const switchControl=global.WorldSkin?'':'<button type="button" class="body-link muted" data-diet-world-open data-ui="切换">切换</button>';
+      const stage=global.WorldSkin?`<div class="asset-stage-current asset-stage-static">${art(current.id)}<span class="asset-summary-label">${esc(current.title)}</span></div>`:`<button type="button" class="asset-stage-current" data-diet-world-open aria-label="选择世界，当前${(esc(current.title))}">${(art(current.id))}<span class="asset-summary-label">${(esc(current.title))}</span></button>`;
+      target.innerHTML = `<div class="ledger-world-scene" aria-hidden="true"></div><div class="diet-world-board"><div class="diet-world-head"><span data-ui="世界">世界</span><div style="display:flex;align-items:center;gap:16px"><a href="world-files.html?world=${(current.id)}" class="body-link muted" style="text-decoration:none" data-ui="世界档案">世界档案</a>${switchControl}</div></div><div class="diet-world-spacer${hasFoxStory ? ' diet-world-story' : ''}" aria-label="${hasFoxStory ? '世界小事件' : '任务小剧情'}" data-ui-aria-label="${hasFoxStory ? '世界小事件' : '任务小剧情'}">${story}</div><div class="diet-world-stage">${stage}</div></div>`;
     } catch (error) { target.innerHTML = '<div class="body-wrap"><p class="body-empty" data-ui="世界暂时无法读取，请刷新后重试。">世界暂时无法读取，请刷新后重试。</p></div>'; }
   }
   function close() {
@@ -74,17 +78,19 @@
   function mount() {
     if (mounted) return;
     mounted = true;
-    const modal = document.createElement('div'); modal.id = 'dietWorldModal'; modal.className = 'modal-bg';
-    document.body.appendChild(modal);
+    const shared=!!global.WorldSkin;
+    let modal=null;
+    if(!shared){modal=document.createElement('div');modal.id='dietWorldModal';modal.className='modal-bg';document.body.appendChild(modal);}
     const target = document.getElementById('viewDraft');
     target.addEventListener('click', event => {
       if (event.target.closest('[data-diet-task-action]') && global.DietFoxTasks && document.body.dataset.ledgerWorld === 'fox') {
         global.DietFoxTasks.handle(target, event);
-      } else if (event.target.closest('[data-diet-world-open]')) open();
+      } else if (!shared&&event.target.closest('[data-diet-world-open]')) open();
     });
     global.addEventListener?.('omniverse:languagechange', () => {
       if (global.DietFoxTasks && document.body.dataset.ledgerWorld === 'fox') global.DietFoxTasks.refresh(target);
     });
+    if(shared)return;
     modal.addEventListener('click', event => {
       if (event.target === modal || event.target.closest('[data-diet-world-close]')) { close(); return; }
       const button = event.target.closest('[data-diet-world]');
@@ -102,5 +108,20 @@
       }
     });
   }
-  return { render, worlds, selection, foxPose, storageKey: KEY };
+  // Apply the shared visual selection even when the story tab is not open.
+  // This does not read or write nutrition, body, or task record stores.
+  function applySkin(){
+    if(!global.WorldSkin||!document.body)return;
+    const selected=global.WorldSkin.activeId();
+    document.body.dataset.ledgerWorld=selected;
+    document.body.dataset.worldSkin=selected;
+  }
+  if(global.WorldSkin){
+    const refreshSkin=()=>{applySkin();if(document.getElementById('viewDraft')?.classList?.contains('active'))render();};
+    global.addEventListener?.('storage',event=>{if(global.WorldSkin.isRelevantKey(event.key))refreshSkin();});
+    global.addEventListener?.('omniverse:skinchange',refreshSkin);
+    global.addEventListener?.('liminal-cloud-ready',refreshSkin);
+    applySkin();
+  }
+  return { render, worlds, selection, foxPose, applySkin, storageKey: KEY };
 });

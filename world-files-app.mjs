@@ -48,7 +48,7 @@ async function saveArchive(next,base) {
 function formCanon(){return Object.fromEntries(CANON_FIELDS.map(field=>[field.id,$('canon-'+field.id).value]));}
 function setBusy(form,busy){form.querySelectorAll('button').forEach(button=>button.disabled=busy);}
 function renderWorlds(){
-  const list=worldTitles(read('wallet_accounts_v1'));
+  const list=worldTitles(read('wallet_accounts_v1')).map(item=>({...item,title:window.WorldSkin?WorldSkin.title(item.id,item.title):item.title}));
   const current=list.find(x=>x.id===world);
   $('storyWorldName').textContent=current.title;
   $('storyHeading').textContent=current.title;
@@ -180,5 +180,7 @@ $('generateStoryMoment').addEventListener('click',async()=>{
 $('archiveStoryMoment').addEventListener('click',()=>{if(moment)openEntry({title:moment.pack.title,when:'日常片段',body:moment.pack.scene+'\n\n'+moment.pack.lines.map(x=>x.s+'\nJane：'+x.m).join('\n\n'),include:true});});
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&$('storyEntryModal').classList.contains('show')){event.stopPropagation();closeEntry();}});
 boot().catch(error=>notice(explain(error),true));
+window.addEventListener('storage',event=>{if(event.key===window.WorldSkin?.storageKey)renderWorlds();});
+window.addEventListener('omniverse:skinchange',renderWorlds);
 
 window.addEventListener('omniverse:languagechange',event=>{if(event.detail.previous.dialogue===event.detail.dialogue)return;if(operation)endOperation('');renderMoment(null);if(owner)loadMoment();});

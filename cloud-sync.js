@@ -35,19 +35,19 @@
     'home_modules', 'home_lines', 'home_skins', 'home_skin_custom', 'home_wardrobe_tabs',
     'home_skin_daily', 'home_cg_library', 'home_cg_period', 'shortcut-order', 'home_custom_shortcuts',
     'home_character_runtime', 'home_character_action_packs', 'shared_diary_db',
-    'omniverse_world_context', 'cbi_db', 'cbi_contact_db', 'jane_world_files_v1',
+    'omniverse_world_context', 'omniverse_world_skin_v1', 'cbi_db', 'cbi_contact_db', 'jane_world_files_v1',
     'memo_db', 'study_db', 'earn_topics_v1', 'learn_topics_v1', 'admin_topics_v1', 'life_inventory_v1', 'organize_db', 'artist_db', 'music_db', 'reading_db', 'reading_archive_v1',
     'schedule_packs', 'schedule_user_events', 'omn_terminal_language_v1'
   ];
   const PAGE_KEYS = {
-    'index.html': ['omn_terminal_language_v1', 'habit_db', 'wallet_db', 'memo_db', 'home_modules', 'home_lines', 'home_skins', 'home_skin_custom', 'home_wardrobe_tabs', 'home_skin_daily', 'home_cg_library', 'home_cg_period', 'shortcut-order', 'home_custom_shortcuts', 'home_character_runtime', 'home_character_action_packs', 'shared_diary_db', 'schedule_packs', 'schedule_user_events', 'omniverse_world_context', 'cbi_db', 'jane_world_files_v1'],
+    'index.html': ['omn_terminal_language_v1', 'habit_db', 'wallet_db', 'memo_db', 'home_modules', 'home_lines', 'home_skins', 'home_skin_custom', 'home_wardrobe_tabs', 'home_skin_daily', 'home_cg_library', 'home_cg_period', 'shortcut-order', 'home_custom_shortcuts', 'home_character_runtime', 'home_character_action_packs', 'shared_diary_db', 'schedule_packs', 'schedule_user_events', 'omniverse_world_context', 'omniverse_world_skin_v1', 'cbi_db', 'jane_world_files_v1'],
     'schedule.html': ['schedule_packs', 'schedule_user_events', 'home_character_runtime', 'home_character_action_packs', 'omniverse_world_context', 'cbi_db'],
     'daily.html': ['daily_db', 'daily_presets', 'gacha_st', 'bean_st', 'habit_db', 'cbi_db', 'omniverse_world_context'],
     'gacha.html': ['gacha_st'],
     'habit.html': ['habit_db', 'bean_st'],
     'shop.html': ['shop_db', 'bean_st', 'daily_db', 'cbi_db', 'home_skins', 'home_skin_custom', 'home_skin_daily', 'omniverse_world_context'],
     'story.html': ['story_db', 'gacha_st', 'daily_db'],
-    'world-files.html': ['jane_world_files_v1', 'wallet_accounts_v1', 'cbi_db', 'omniverse_world_context'],
+    'world-files.html': ['jane_world_files_v1', 'wallet_accounts_v1', 'cbi_db', 'omniverse_world_context', 'omniverse_world_skin_v1'],
     'cbi.html': ['jane_world_files_v1', 'cbi_db', 'wallet_db', 'schedule_packs', 'schedule_user_events', 'home_character_runtime', 'omniverse_world_context'],
     'contact.html': ['cbi_contact_db', 'home_character_runtime', 'schedule_packs', 'schedule_user_events', 'omniverse_world_context', 'cbi_db'],
     'suitcase.html': ['cbi_db', 'omniverse_world_context'],
@@ -61,11 +61,11 @@
     'stationery-events.html': ['stationery_event_log_v1', 'techo_inventory_v1'],
     'event.html': ['activity_db'],
     'cinema.html': ['cinema_db', 'cinema_archive_v1'],
-    'ledger.html': ['jane_world_files_v1', 'wallet_accounts_v1', 'ledger_world_tasks_v1', 'ledger_world_tasks_v2', 'omniverse_world_context'],
+    'ledger.html': ['jane_world_files_v1', 'wallet_accounts_v1', 'ledger_world_tasks_v1', 'ledger_world_tasks_v2', 'omniverse_world_context', 'omniverse_world_skin_v1'],
     'wallet.html': ['wallet_db', 'home_character_runtime', 'home_character_action_packs', 'shared_diary_db', 'cbi_db', 'omniverse_world_context'],
     'dungeon.html': ['dungeon_db', 'daily_db'],
     'kitchen.html': ['kitchen_db', 'kitchen_project_categories_v1', 'activity_db', 'kitchen_activity_merge_v1'],
-    'diet.html': ['jane_world_files_v1', 'calorie_log_db', 'nutrition_check_db', 'body_log_db', 'diet_world_state_v1', 'diet_world_tasks_v1', 'wallet_accounts_v1', 'omniverse_world_context'],
+    'diet.html': ['jane_world_files_v1', 'calorie_log_db', 'nutrition_check_db', 'body_log_db', 'diet_world_state_v1', 'diet_world_tasks_v1', 'wallet_accounts_v1', 'omniverse_world_context', 'omniverse_world_skin_v1'],
     'meals.html': ['meal_log_db', 'meal_companion_db', 'recipe_salad_db', 'recipe_project_config', 'recipe_salad_db__world__cbi', 'recipe_project_config__world__cbi', 'omniverse_world_context'],
     'recipe.html': ['recipe_salad_db', 'recipe_project_config', 'recipe_salad_db__world__cbi', 'recipe_project_config__world__cbi', 'omniverse_world_context'],
     'study.html': ['study_db'],
@@ -582,6 +582,7 @@
 
   function stateLabel(key) {
     const labels = {
+      omniverse_world_skin_v1: 'World Skin',
       daily_db: '日常', daily_presets: '日常委托模板', gacha_st: '抽卡', bean_st: '豆叶',
       habit_db: '间隔打卡', story_db: '剧情', cbi_contact_db: 'CBI 状态与聊天入口', bjd_db3: 'BJD', techo_db2: '手账', techo_inventory_v1: '手账 · 持有', stationery_event_log_v1: '手账活动', doll_db2: 'Doll · 旧档案', doll_inventory_v1: 'Doll · 持有', doll_event_log_v1: 'Doll · 活动', fandom_inventory_v1: 'Fandom · 持有', fandom_event_log_v1: 'Fandom · 活动', etc_inventory_v1: 'Etc. · 持有', etc_event_log_v1: 'Etc. · 活动',
       shop_db: '商城', event_db: '旧活动存档', event_presets: '旧活动模板',

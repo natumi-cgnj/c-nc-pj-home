@@ -287,8 +287,13 @@
     return result;
   }
 
+  function activeStageWorldId(state) {
+    var id = global.WorldSkin?.activeId();
+    return state.stage.worlds.some(function(world){return world.id===id;}) ? id : state.stage.activeWorldId;
+  }
+
   function stageWorld(state, id) {
-    return state.stage.worlds.find(function (world) { return world.id === (id || state.stage.activeWorldId); }) || null;
+    return state.stage.worlds.find(function (world) { return world.id === (id || activeStageWorldId(state)); }) || null;
   }
 
   function navigationLabels(state) {
@@ -297,8 +302,8 @@
       palace: ['库房', '开销'],
       fox: ['工资', '使用'],
       heist: ['资金', '盈亏']
-    }[state.stage.activeWorldId] || ['账户', '记账'];
-    return { accounts: names[0], world: '世界', record: names[1] };
+    }[activeStageWorldId(state)] || ['账户', '记账'];
+    return { accounts: names[0], world: global.WorldSkin?'故事':'世界', record: names[1] };
   }
 
   function renderNavigationLabels(state) {
@@ -327,10 +332,11 @@
 
   function characterDecoration(state, index, page) {
     if (!document.getElementById('ledgerTabWorld')) return '';
-    if (state.stage.activeWorldId === 'fox') {
+    var chosen = activeStageWorldId(state);
+    if (chosen === 'fox') {
       return '<span class="ledger-card-art ledger-fox-art ledger-fox-art-' + page + '" data-fox-pose="' + (index + 1) + '" aria-hidden="true"></span>';
     }
-    if (state.stage.activeWorldId !== 'sacramento') return '';
+    if (chosen !== 'sacramento') return '';
     var characters = ['cho', 'lisbon', 'jane', 'rigsby', 'vanpelt', 'milo'];
     return '<span class="ledger-card-art ledger-card-art-' + page + '" data-character="' + characters[index] + '" aria-hidden="true"></span>';
   }
@@ -739,7 +745,7 @@
     if (!book) return;
     var view = expenseBookAppearance(state, book);
     document.getElementById('assetExpenseBookId').value = book.id;
-    document.getElementById('assetExpenseBookWorldId').value = state.stage.activeWorldId;
+    document.getElementById('assetExpenseBookWorldId').value = activeStageWorldId(state);
     document.getElementById('assetExpenseBookName').value = view.title;
     document.getElementById('assetExpenseBookNote').value = view.note;
     pickExpenseColor(view.color);
@@ -799,25 +805,33 @@
   function renderStage(state) {
     var target = document.getElementById('assetStageSummary');
     if (!target) return;
-    var current = state.stage.worlds.find(function (world) { return world.id === state.stage.activeWorldId; });
+    var selected = global.WorldSkin ? global.WorldSkin.activeId() : state.stage.activeWorldId;
+    var current = state.stage.worlds.find(function (world) { return world.id === selected; }) || state.stage.worlds.find(function(world){return world.id===state.stage.activeWorldId;});
+    var currentTitle = global.WorldSkin ? global.WorldSkin.title(current.id,current.title) : current.title;
     document.body.dataset.ledgerWorld = current.id;
+    if(global.WorldSkin)document.body.dataset.worldSkin=current.id;
     var decoration = '';
     if (document.getElementById('ledgerTabWorld')) {
       if (current.id === 'fox') decoration = dailyFoxDecoration();
       if (current.id === 'sacramento') decoration = sacramentoWorldDecoration();
     }
-    target.innerHTML = '<button class="asset-stage-current" type="button" data-stage-open aria-label="选择或编辑世界">' + decoration + '<span class="asset-summary-label">' + esc(current.title) + '</span></button>';
-    target.querySelector('[data-stage-open]').addEventListener('click', openStageSelector);
-    renderStageWorldList(state);
-    if (global.LedgerTasks) global.LedgerTasks.render({ worldId: current.id, worldTitle: current.title, wallet: state });
+    if(global.WorldSkin){
+      // The story remains here; only the shared home gear may select its skin.
+      target.innerHTML = '<div class="asset-stage-current asset-stage-static">' + decoration + '<span class="asset-summary-label">' + esc(currentTitle) + '</span></div>';
+    }else{
+      target.innerHTML = '<button class="asset-stage-current" type="button" data-stage-open aria-label="选择或编辑世界">' + decoration + '<span class="asset-summary-label">' + esc(currentTitle) + '</span></button>';
+      target.querySelector('[data-stage-open]').addEventListener('click', openStageSelector);
+      renderStageWorldList(state);
+    }
+    if (global.LedgerTasks) global.LedgerTasks.render({ worldId: current.id, worldTitle: currentTitle, wallet: state });
   }
 
   function renderStageWorldList(state) {
     var list = document.getElementById('assetStageWorldList');
     if (!list) return;
     list.innerHTML = state.stage.worlds.map(function (world) {
-      var selected = world.id === state.stage.activeWorldId;
-      return `<div class="asset-stage-option"><button class="asset-stage-select" type="button" role="radio" aria-checked="${(selected)}" data-stage-select="${(world.id)}"><span class="asset-stage-mark" aria-hidden="true">${(selected ? '●' : '○')}</span><span>${(esc(world.title))}</span></button><button class="asset-stage-edit" type="button" data-stage-edit="${(world.id)}" aria-label="编辑${(esc(world.title))}题目" data-ui="编辑">编辑</button></div>`;
+      var selected = world.id === activeStageWorldId(state), title=global.WorldSkin?global.WorldSkin.title(world.id,world.title):world.title;
+      return `<div class="asset-stage-option"><button class="asset-stage-select" type="button" role="radio" aria-checked="${(selected)}" data-stage-select="${(world.id)}"><span class="asset-stage-mark" aria-hidden="true">${(selected ? '●' : '○')}</span><span>${(esc(title))}</span></button><button class="asset-stage-edit" type="button" data-stage-edit="${(world.id)}" aria-label="编辑${(esc(title))}题目" data-ui="编辑">编辑</button></div>`;
     }).join('');
     Array.prototype.forEach.call(list.querySelectorAll('[data-stage-select]'), function (button) {
       button.addEventListener('click', function () { selectStageWorld(button.getAttribute('data-stage-select')); });
@@ -835,7 +849,9 @@
   function selectStageWorld(id) {
     var state = loadState();
     if (!state.stage.worlds.some(function (world) { return world.id === id; })) return;
-    if (state.stage.activeWorldId !== id) {
+    if(global.WorldSkin){
+      try{global.WorldSkin.select(id);}catch(error){if(typeof global.showToast==='function')global.showToast((globalThis.AppLanguage?.ui('这次没有保存成功，请重试') ?? '这次没有保存成功，请重试'));return;}
+    }else if (state.stage.activeWorldId !== id) {
       state.stage.activeWorldId = id;
       saveState(state);
     }
@@ -847,7 +863,7 @@
     var world = loadState().stage.worlds.find(function (entry) { return entry.id === id; });
     if (!world) return;
     document.getElementById('assetStageWorldId').value = id;
-    document.getElementById('assetStageWorldTitle').value = world.title;
+    document.getElementById('assetStageWorldTitle').value = global.WorldSkin?global.WorldSkin.title(world.id,world.title):world.title;
     showAssetModal('assetStageTitleModal');
   }
 
@@ -861,8 +877,9 @@
       if (typeof global.showToast === 'function') global.showToast((globalThis.AppLanguage?.ui('请输入世界题目') ?? ('请输入世界题目')));
       return;
     }
-    world.title = title;
-    saveState(state);
+    if(global.WorldSkin){
+      try{global.WorldSkin.rename(id,title);}catch(error){if(typeof global.showToast==='function')global.showToast((globalThis.AppLanguage?.ui('这次没有保存成功，请重试') ?? '这次没有保存成功，请重试'));return;}
+    }else{world.title = title;saveState(state);}
     hideAssetModal('assetStageTitleModal');
     render();
   }
@@ -904,6 +921,7 @@
       '.asset-stage-summary{min-height:80px;display:flex;align-items:center;justify-content:center}' +
       '.asset-stage-current{appearance:none;-webkit-appearance:none;display:inline-flex;align-items:center;justify-content:center;min-height:44px;max-width:100%;padding:0;border:0;background:none;font-family:inherit;cursor:pointer;touch-action:manipulation}' +
       '.asset-stage-current .asset-summary-label{min-width:0;overflow:hidden;text-overflow:ellipsis}' +
+      '.asset-stage-current.asset-stage-static{cursor:default}' +
       '.asset-stage-option{display:flex;align-items:center;gap:16px;border-bottom:1px solid #efede9}' +
       '.asset-stage-select,.asset-stage-edit{appearance:none;-webkit-appearance:none;border:0;background:none;font-family:inherit;cursor:pointer;touch-action:manipulation}' +
       '.asset-stage-select{display:flex;align-items:center;gap:10px;flex:1;min-width:0;padding:16px 0;color:#66625e;font-size:12px;text-align:left;overflow-wrap:anywhere}' +
@@ -1358,7 +1376,7 @@
     var view = accountAppearance(state, entry);
     var title = view.title;
     document.getElementById('assetAccountId').value = id;
-    document.getElementById('assetAccountWorldId').value = state.stage.activeWorldId;
+    document.getElementById('assetAccountWorldId').value = activeStageWorldId(state);
     document.getElementById('assetAccountModalTitle').textContent = title;
     document.getElementById('assetAccountName').value = title;
     document.getElementById('assetAccountCurrency').textContent = entry.currency;
