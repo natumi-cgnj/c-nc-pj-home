@@ -2,7 +2,7 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
-const {groups,metadata,defaults,shelves,eventRows,sectionAt,tabFrom,makeProgress,readProgress,progressText,progressRows}=require('../archive-media.js');
+const {groups,metadata,defaults,shelves,eventRows,sectionAt,tabFrom,makeProgress,readProgress,progressText,progressRows,makeReadingProgress,readReadingProgress,readingProgressText,readingFollowRows,readingRef,updateReadingTracking}=require('../archive-media.js');
 const root=path.join(__dirname,'..');
 
 const projects=[
@@ -13,7 +13,7 @@ const projects=[
  {id:'completed',name:'Completed',shelf:'Film',order:2,items:[{id:'c',name:'C',collected:true,collectedDate:'2026-11-28'}]}
 ];
 
-test('Book stock and log are complementary projections, retaining identity, order, sections and history',()=>{
+test('underlying pending and completed projections retain identity, order, sections and history',()=>{
  const before=JSON.stringify(projects);
  const pending=groups(projects,'queue'),done=groups(projects,'log');
  assert.deepEqual(pending.map(g=>g.project.id),['empty','series']);
@@ -28,7 +28,7 @@ test('Book stock and log are complementary projections, retaining identity, orde
  assert.deepEqual(sectionAt({sections:[]},3),{index:-1,name:''});
 });
 
-test('Book check-in changes its projection without losing other fields',()=>{
+test('check-in changes the underlying pending and completed projections without losing fields',()=>{
  const draft=JSON.parse(JSON.stringify(projects));
  const original=draft[0].items[1];
  original.collected=true;original.collectedDate='2026-11-30';
@@ -123,7 +123,14 @@ function surface(kind,seed=[],archive=null,url='https://unit.test/'+kind+'.html'
         if(record===null)delete item.watchProgress;else item.watchProgress=record;
         storage.setItem('cinema_db',JSON.stringify(seed));
       }
-    }:{})});
+    }:{
+      progressRef:readingRef,
+      saveProgress:(ref,before,record)=>{
+        const result=updateReadingTracking(seed,ref,'readingProgress',before,record);
+        seed.splice(0,seed.length,...result.projects);
+        storage.setItem('reading_db',JSON.stringify(seed));
+      }
+    })});
   const dispatch=(action,id,index)=>{const target={dataset:{maAction:action,id,index},closest(){return this;}};listeners['root:click']({target,detail:1});};
   const submit=async(fields)=>{for(const [name,value] of Object.entries(fields))dialog.form.elements[name].value=value;await dialog.form.onsubmit({preventDefault(){}});assert.equal(dialog.open,false,dialog.querySelector('.ma-error').textContent);};
   return {root,nav,controller,dispatch,submit,storage,writes,actions,dialog:()=>dialog,url:()=>current.href,meta:()=>JSON.parse(storage.getItem(kind+'_archive_v1'))};
@@ -183,13 +190,15 @@ test('no aggregate ALL tag: old URLs select real categories; ungrouped data rema
  const ungrouped={id:'un',name:'Loose titles',items:[{id:'u1',name:'Pending',collected:false},{id:'u2',name:'Done',collected:true}]};
  const book=surface('reading',[ungrouped]);
  assert.match(book.root.innerHTML,/data-id="unsorted"/);
- book.dispatch('toggle-project','un');assert.match(book.root.innerHTML,/>Done</);assert.doesNotMatch(book.root.innerHTML,/>Pending</);
- book.controller.navigate('queue','unsorted');book.dispatch('toggle-project','un');
- assert.match(book.root.innerHTML,/>Pending</);assert.doesNotMatch(book.root.innerHTML,/>Done</);
+ book.dispatch('toggle-project','un');assert.match(book.root.innerHTML,/>Done</);assert.match(book.root.innerHTML,/>Pending</);
+ book.controller.navigate('queue','unsorted');
+ assert.match(book.nav.innerHTML,/data-ma-tab="log" class="active"/);
+ assert.match(book.root.innerHTML,/>Pending</);assert.match(book.root.innerHTML,/>Done</);
  assert.deepEqual(groups([ungrouped],'queue','').length,0);
  const empty=surface('reading');assert.doesNotMatch(empty.root.innerHTML,/class="(?:active )?ma-category"/);
- empty.controller.navigate('queue');assert.doesNotMatch(empty.root.innerHTML,/class="(?:active )?ma-category"/);
  assert.match(empty.root.innerHTML,/\+ Category/);
+ empty.controller.navigate('queue');assert.match(empty.root.innerHTML,/>FOLLOW<[^]*>CONTINUE</);
+ assert.doesNotMatch(empty.root.innerHTML,/\+ Category|\+ List/);
 });
 
 test('episode progress supports optional total and paused state without implicitly completing a title',()=>{
@@ -272,4 +281,99 @@ test('new and empty Cinema lists belong on LIST and legacy shelf links retain th
  assert.match(legacy.root.innerHTML,/data-ma-action="add-title" data-id="empty"/);
  legacy.dispatch('new-project');assert.deepEqual(legacy.actions.at(-1),['add-project','Film']);
  assert.equal(legacy.writes.length,0);
+});
+
+
+test('BOOK uses the same full LIST, counts and fixed tracking tabs with no ordinary unread shelf split',()=>{
+ const seed=JSON.parse(JSON.stringify(projects)),book=surface('reading',seed,null,'https://unit.test/reading.html?tab=stock&category=shelf%3ATV');
+ assert.match(book.nav.innerHTML,/>EVENT<\/button>[\s\S]*>READ<\/button>[\s\S]*>LIST<\/button>/);
+ assert.match(book.nav.innerHTML,/data-ma-tab="log" class="active"/);
+ assert.match(book.url(),/tab=log&category=shelf%3ATV/);
+ book.dispatch('toggle-project','series');
+ assert.match(book.root.innerHTML,/2 \/ 4/);assert.match(book.root.innerHTML,/2 LEFT/);
+ for(const title of ['A1','A2','Title 3','B2'])assert.ok(book.root.innerHTML.includes('<strong>'+title+'</strong>'));
+ assert.equal((book.root.innerHTML.match(/aria-label="Read"/g)||[]).length,2);
+ assert.equal((book.root.innerHTML.match(/aria-label="Unread"/g)||[]).length,2);
+ book.controller.navigate('queue');assert.match(book.root.innerHTML,/data-id="continue"/);
+ assert.doesNotMatch(book.root.innerHTML,/data-id="shelf:TV"|\+ Category|\+ List|<strong>A2<\/strong>/);
+ book.controller.navigate('log');assert.match(book.root.innerHTML,/>A2</);
+ seed[0].items[1].collected=true;book.controller.render();
+ assert.match(book.root.innerHTML,/>A2</);assert.match(book.root.innerHTML,/3 \/ 4/);assert.match(book.root.innerHTML,/1 LEFT/);
+ book.controller.afterNewProject('Film');book.dispatch('toggle-project','empty');
+ assert.match(book.root.innerHTML,/data-ma-action="add-title" data-id="empty"/);
+ assert.equal(book.writes.length,0);
+});
+test('reading progress is explicit, supports optional total and paused state, and never marks a book read',()=>{
+ assert.deepEqual(makeReadingProgress({page:'0042',total:'280',paused:'1'}),{page:42,total:280,paused:true});
+ assert.deepEqual(makeReadingProgress({page:'0',total:'',paused:false}),{page:0,total:null,paused:false});
+ assert.equal(readingProgressText({page:42,total:280,paused:true}),'P. 42 / 280');
+ assert.equal(readingProgressText({page:12,total:null}),'P. 12');
+ for(const value of ['', '-1','2.5','100000'])assert.throws(()=>makeReadingProgress({page:value}),/页码/);
+ assert.throws(()=>makeReadingProgress({page:10,total:9}),/总页数/);
+ assert.equal(readReadingProgress({page:-1}),null);
+ const seed=JSON.parse(JSON.stringify(projects)),item=seed[0].items[1];
+ item.readingProgress=makeReadingProgress({page:280,total:280,paused:true});item.readingFollow=true;
+ assert.equal(item.collected,false);
+ assert.equal(progressRows(seed,'reading').length,1);assert.equal(readingFollowRows(seed).length,1);
+ assert.equal(progressRows(seed).length,0,'Cinema episode progress uses its own field');
+ item.collected=true;
+ assert.equal(progressRows(seed,'reading').length,0);assert.equal(readingFollowRows(seed).length,0);
+ assert.ok(groups(seed,'list').some(group=>group.rows.some(row=>row.item===item)));
+});
+test('BOOK CONTINUE and FOLLOW are independent projections and page progress saves from the full list',async()=>{
+ const seed=JSON.parse(JSON.stringify(projects));seed[0].items[2].readingFollow=true;
+ const book=surface('reading',seed,null,'https://unit.test/reading.html?tab=log&category=shelf%3ATV');
+ book.dispatch('toggle-project','series');
+ assert.match(book.root.innerHTML,/data-ma-action="edit-progress" data-id="series" data-index="1"/);
+ book.dispatch('edit-progress','series','1');assert.ok(book.dialog().open);
+ await book.submit({page:'42',total:'280',paused:'1'});
+ assert.deepEqual(seed[0].items[1].readingProgress,{page:42,total:280,paused:true});
+ assert.equal(seed[0].items[1].collected,false);assert.equal(seed[0].items[1].note,'keep note');
+ assert.match(book.root.innerHTML,/P\. 42 \/ 280/);assert.match(book.root.innerHTML,/ON HOLD/);
+ book.controller.navigate('queue','continue');
+ assert.match(book.root.innerHTML,/>A2</);assert.doesNotMatch(book.root.innerHTML,/>Title 3<|>A1</);
+ book.controller.navigate('queue','follow');
+ assert.match(book.root.innerHTML,/>Title 3</);assert.doesNotMatch(book.root.innerHTML,/>A2<|>A1</);
+ const reopened=surface('reading',seed,null,book.url());assert.match(reopened.root.innerHTML,/>Title 3</);
+ seed[0].items[2].collected=true;book.controller.render();assert.doesNotMatch(book.root.innerHTML,/>Title 3</);
+ book.controller.navigate('log');assert.match(book.root.innerHTML,/>Title 3</);
+ assert.ok(book.writes.every(key=>key==='reading_db'));
+});
+test('reading tracking writes merge only the selected field against the newest data and reject stale or ambiguous records',()=>{
+ const original=JSON.parse(JSON.stringify(projects)),ref=readingRef(original[0],1),latest=JSON.parse(JSON.stringify(original));
+ const stored=latest[0].items[1];stored.note='new note on another device';latest[0].items.reverse();
+ const result=updateReadingTracking(latest,ref,'readingProgress','null',{page:25,total:120,paused:true});
+ const changed=result.projects[0].items[result.index];
+ assert.equal(changed.id,'pending');assert.equal(changed.note,'new note on another device');
+ assert.deepEqual(changed.readingProgress,{page:25,total:120,paused:true});
+ assert.equal(stored.readingProgress,undefined);assert.equal(original[0].items[1].readingProgress,undefined);
+ assert.throws(()=>updateReadingTracking(result.projects,ref,'readingProgress','null',{page:30}),/其他设备/);
+ const followed=updateReadingTracking(result.projects,ref,'readingFollow','false',true);
+ assert.equal(followed.projects[0].items[followed.index].readingFollow,true);
+ assert.deepEqual(followed.projects[0].items[followed.index].readingProgress,changed.readingProgress);
+ const ambiguous=[{id:'old',items:[{name:'same'},{name:'same'}]}];
+ assert.throws(()=>updateReadingTracking(ambiguous,readingRef(ambiguous[0],0),'readingFollow','false',true),/重新打开/);
+});
+test('the actual Book tracking handler uses fresh localStorage and keeps legacy list content',()=>{
+ const html=fs.readFileSync(path.join(root,'reading.html'),'utf8'),model=require('../archive-media.js');
+ const start=html.indexOf('function renderReadingTracking(item)'),end=html.indexOf('function openItem(idx)',start);
+ assert.ok(start>=0&&end>start);
+ const source=html.slice(start,end);
+ const cached=JSON.parse(JSON.stringify(projects)),latest=JSON.parse(JSON.stringify(projects));
+ latest[0].items[1].note='remote note';
+ const writes=[];let persisted=latest;
+ const storage={getItem:()=>JSON.stringify(persisted),setItem:(key,value)=>{persisted=JSON.parse(value);writes.push({key,data:persisted});}};
+ const api=new Function('ArchiveMedia','window','localStorage','document','initial',
+   'const SK="reading_db";let projects=initial,curProjectId="series",curItemIdx=1;const getProject=id=>projects.find(p=>p.id===id);const esc=s=>String(s);function showToast(message){throw Error(message)}'+source+';return {commitReadingProgress,renderReadingTracking,toggleCurrentReadingFollow,getProjects:()=>projects};'
+ )(model,{ArchiveMedia:model},storage,{getElementById:()=>({classList:{contains:()=>false}})},cached);
+ api.commitReadingProgress(readingRef(cached[0],1),'null',{page:10,total:50,paused:false});
+ assert.equal(writes[0].key,'reading_db');assert.equal(writes[0].data[0].items[1].note,'remote note');
+ assert.deepEqual(writes[0].data[0].items[1].readingProgress,{page:10,total:50,paused:false});
+ assert.match(api.renderReadingTracking(api.getProjects()[0].items[1]),/P\. 10 \/ 50/);assert.match(api.renderReadingTracking(api.getProjects()[0].items[1]),/\+ Follow/);
+ api.toggleCurrentReadingFollow();
+ assert.equal(persisted[0].items[1].readingFollow,true);assert.equal(persisted[0].items[1].note,'remote note');
+ assert.equal(persisted[0].items[1].readingProgress.page,10);assert.match(api.renderReadingTracking(api.getProjects()[0].items[1]),/Following/);
+ api.toggleCurrentReadingFollow();assert.equal(persisted[0].items[1].readingFollow,undefined);
+ assert.match(html,/progressRef:\(project,index\)=>ArchiveMedia\.readingRef\(project,index\),\s*saveProgress:commitReadingProgress/);
+ assert.match(html,/item\.readingProgress\|\|item\.readingFollow===true/);
 });

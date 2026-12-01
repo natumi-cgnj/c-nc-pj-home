@@ -194,7 +194,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
   .add-item-btn{max-width:600px;margin-left:auto;margin-right:auto;display:block}
 }
 </style>
-<link rel="stylesheet" href="archive-media.css?v=20261130-continue1">
+<link rel="stylesheet" href="archive-media.css?v=20261201-media-full-list2">
 </head>
 <body>
 
@@ -395,7 +395,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
 
 <script src="cloud-sync.js?v=20261130-media-archive1"></script>
 <script src="app-back.js?v=20261010-home-return2"></script>
-<script src="archive-media.js?v=20261130-continue1"></script>
+<script src="archive-media.js?v=20261201-media-full-list2"></script>
 <script>
 if(window.__LIMINAL_REDIRECTING) throw new Error('Redirecting to cloud login');
 
@@ -581,7 +581,7 @@ function buildSectionDrafts(p){
   if(off<p.items.length){if(!drafts.length)drafts.push({name:'',count:0,_items:[]});const last=drafts[drafts.length-1];last._items.push(...p.items.slice(off));last.count=last._items.length;}
   return drafts;
 }
-function itemHasSavedContent(item){return !!(item&&(item.collected||item.img||item.note||item.checkinNote||item.checkinImg||item.author||item.publisher||item.format||!isGenericItemName(item.name)));}
+function itemHasSavedContent(item){return !!(item&&(item.collected||item.img||item.note||item.checkinNote||item.checkinImg||item.author||item.publisher||item.format||item.readingProgress||item.readingFollow===true||!isGenericItemName(item.name)));}
 function finalizeSectionDrafts(){
   const sections=[],items=[];let preserved=0;
   _sections.filter(s=>s.name||s.count>0||(s._items&&s._items.length)).forEach(sec=>{
@@ -802,13 +802,38 @@ function saveAddSection(){
 function handleItemClick(idx){
   if(itemArrangeMode||Date.now()<itemClickSuppressedUntil)return;const p=getProject(curProjectId);if(!p||!p.items[idx])return;
   curItemIdx=idx;const item=p.items[idx];
-  if(item.collected){openItem(idx);return;}
+  if(item.collected||item.readingFollow===true||window.ArchiveMedia?.readReadingProgress?.(item.readingProgress)){openItem(idx);return;}
   if(item.img||!isGenericItemName(item.name)||item.note||item.author||item.publisher||item.format){openCheckin();return;}
   openEditItem();
 }
 function openAddItemQuick(idx){curItemIdx=idx;openCheckin();}
 
 /* ═══ ITEM DETAIL VIEW ═══ */
+function renderReadingTracking(item){
+  if(item?.collected||!window.ArchiveMedia?.readReadingProgress)return '';
+  const progress=ArchiveMedia.readReadingProgress(item.readingProgress),following=item.readingFollow===true;
+  return '<div class="ma-detail-progress"><div><span class="ma-detail-progress-label">PROGRESS</span>'+
+    (progress?'<strong>'+esc(ArchiveMedia.readingProgressText(progress))+'</strong>'+(progress.paused?'<small>ON HOLD</small>':''):'')+
+    '</div><div class="ma-detail-actions"><button type="button" class="ma-action" onclick="openCurrentReadingProgress()">'+(progress?'Edit':'+ Page')+'</button>'+
+    '<button type="button" class="ma-action ma-reading-follow-action" aria-pressed="'+following+'" onclick="toggleCurrentReadingFollow()">'+(following?'Following':'+ Follow')+'</button></div></div>';
+}
+function openCurrentReadingProgress(){if(mediaArchive&&curItemIdx!==null)mediaArchive.editProgress(curProjectId,curItemIdx);}
+function commitReadingTracking(ref,field,before,value){
+  if(!window.ArchiveMedia?.updateReadingTracking)throw Error('阅读追踪暂时无法保存');
+  let latest;try{latest=JSON.parse(localStorage.getItem(SK)||'[]');}catch(e){throw Error('阅读记录无法读取，请刷新');}
+  const result=ArchiveMedia.updateReadingTracking(latest,ref,field,before,value);
+  localStorage.setItem(SK,JSON.stringify(result.projects));projects=result.projects;
+  if(document.getElementById('viewItem').classList.contains('active')){
+    curProjectId=result.projectId;openItem(result.index);
+  }
+}
+function commitReadingProgress(ref,before,record){return commitReadingTracking(ref,'readingProgress',before,record);}
+function toggleCurrentReadingFollow(){
+  const p=getProject(curProjectId),item=p?.items?.[curItemIdx];
+  if(!item||item.collected||!window.ArchiveMedia?.readingRef)return;
+  try{commitReadingTracking(ArchiveMedia.readingRef(p,curItemIdx),'readingFollow',JSON.stringify(item.readingFollow===true),item.readingFollow!==true);}
+  catch(e){showToast(e.message||'保存失败，请重试');}
+}
 function openItem(idx){
   const p=getProject(curProjectId);if(!p||!p.items[idx])return;
   if(document.getElementById('viewDetail').classList.contains('active'))rememberDetailScroll();
@@ -828,6 +853,7 @@ function openItem(idx){
   if(item.publisher)infoParts.push(esc(item.publisher));
   if(item.format)infoParts.push(esc(item.format));
   if(infoParts.length)html+=`<div class="card-detail-info">${infoParts.map(t=>'<span class="info-tag">'+t+'</span>').join('')}</div>`;
+  if(!item.collected)html+=renderReadingTracking(item);
   if(item.collected&&item.collectedDate)html+=`<div class="card-detail-date">Finished ${esc(item.collectedDate)}${item.rating?` <span class="rating-badge r-${item.rating}">${item.rating.charAt(0).toUpperCase()+item.rating.slice(1)}</span>`:''}</div>`;
   if(item.note)html+=`<div class="card-detail-item-note"><span class="card-detail-item-note-label" data-ui="书籍备注">书籍备注</span>${esc(item.note)}</div>`;
   if(item.collected){
@@ -1098,7 +1124,9 @@ if(window.ArchiveMedia){
     openTitle:(id,index)=>{if(!getProject(id)?.items?.[index])return;curProjectId=id;archiveItemOrigin=true;openItem(index);window.scrollTo(0,0);},
     deleteProject:(event,id)=>handleProjectDeleteClick(event,id),
     readImage:file=>optimizedImageDataUrl(file,1000),
-    uploadImage:(data,id)=>window.CloudSync?CloudSync.uploadDataUrl(data,'archive-media/reading/event_'+id+'.'+imagePathExt(data)):Promise.resolve(data)
+    uploadImage:(data,id)=>window.CloudSync?CloudSync.uploadDataUrl(data,'archive-media/reading/event_'+id+'.'+imagePathExt(data)):Promise.resolve(data),
+    progressRef:(project,index)=>ArchiveMedia.readingRef(project,index),
+    saveProgress:commitReadingProgress
   });
   const updateArchiveHeader=()=>document.documentElement.style.setProperty('--ma-top',(document.querySelector('#viewHome .top-bar')?.offsetHeight||42)+'px');
   updateArchiveHeader();window.addEventListener('resize',updateArchiveHeader);

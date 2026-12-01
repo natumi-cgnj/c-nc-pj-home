@@ -1,6 +1,6 @@
 // Shared Book/Cinema home: read-only projections of the existing title lists,
-// plus an independent event log. Cinema keeps full lists together while
-// FOLLOW and CONTINUE are tracking views. No title is copied or migrated.
+// plus an independent event log. Both media archives keep full lists together
+// while FOLLOW and CONTINUE are tracking views. No title is copied or migrated.
 (function(root,factory){
   'use strict';
   const api=factory();
@@ -69,11 +69,57 @@
     const progress=readProgress(record);if(!progress)return '';
     return 'EP '+String(progress.episode).padStart(2,'0')+(progress.total!==null?' / '+String(progress.total).padStart(2,'0'):'');
   }
-  function progressRows(projects){
+  function pageNumber(value,optional=false){
+    if(value===null||value===undefined||clean(value)===''){
+      if(optional)return null;
+      throw Error('请输入已读页码');
+    }
+    const raw=clean(value);if(!/^\d{1,5}$/.test(raw))throw Error('页码请输入 0–99999 的整数');
+    return Number(raw);
+  }
+  function makeReadingProgress(input){
+    const page=pageNumber(input?.page),total=pageNumber(input?.total,true);
+    if(total!==null&&(total<1||total<page))throw Error('总页数不能小于已读页码');
+    return {page,total,paused:input?.paused===true||input?.paused==='1'};
+  }
+  function readReadingProgress(record){
+    if(!record||typeof record!=='object'||Array.isArray(record))return null;
+    try{return makeReadingProgress(record);}catch{return null;}
+  }
+  function readingProgressText(record){
+    const progress=readReadingProgress(record);if(!progress)return '';
+    return 'P. '+progress.page+(progress.total!==null?' / '+progress.total:'');
+  }
+  function progressRows(projects,kind='cinema'){
     return groups(projects,'queue').flatMap(group=>group.rows.flatMap(row=>{
-      const progress=readProgress(row.item.watchProgress);
+      const progress=kind==='reading'?readReadingProgress(row.item.readingProgress):readProgress(row.item.watchProgress);
       return progress?[{...row,project:group.project,progress}]:[];
     }));
+  }
+  function readingFollowRows(projects){
+    return groups(projects,'queue').flatMap(group=>group.rows.filter(row=>row.item.readingFollow===true).map(row=>({...row,project:group.project})));
+  }
+  // Identity-safe reading tracking updates merge into the fresh stored list.
+  // Older books without IDs are matched conservatively, avoiding ambiguous
+  // repeated placeholders or a moved/replaced row.
+  const readingIdentity=item=>JSON.stringify([item?.name||'',item?.author||'',item?.publisher||'',item?.format||'',item?.img||'',item?.collectedDate||'']);
+  function readingRef(project,index){
+    const item=project?.items?.[index];return item&&clean(project.id)?{projectId:project.id,itemId:item.id||'',index,identity:readingIdentity(item)}:null;
+  }
+  function updateReadingTracking(projects,ref,field,before,value){
+    if(!Array.isArray(projects)||!ref||!['readingProgress','readingFollow'].includes(field))throw Error('该记录已更新，请重新打开');
+    const next=copy(projects),matchingProjects=next.filter(p=>p?.id===ref.projectId);if(matchingProjects.length!==1)throw Error('该记录已更新，请重新打开');
+    const project=matchingProjects[0],items=arr(project.items);
+    const matches=items.flatMap((item,index)=>item&&(ref.itemId?item.id===ref.itemId:readingIdentity(item)===ref.identity)?[index]:[]);
+    if(matches.length!==1||(!ref.itemId&&matches[0]!==ref.index))throw Error('该记录已更新，请重新打开');
+    const index=matches[0],item=items[index];
+    if(item.collected)throw Error('该书已读完，请重新打开');
+    const current=field==='readingFollow'?item.readingFollow===true:item.readingProgress??null;
+    if(JSON.stringify(current)!==before)throw Error('追踪记录已在其他设备更新，请重新打开');
+    if(field==='readingFollow'){if(value===true)item.readingFollow=true;else delete item.readingFollow;}
+    else if(value===null)delete item.readingProgress;
+    else item.readingProgress=makeReadingProgress(value);
+    return {projects:next,projectId:project.id,index};
   }
   function eventRows(meta,category){
     const first=meta.eventCategories[0]?.id||DEFAULT;
@@ -98,14 +144,17 @@
     let tab=tabFrom(params.get('tab'),kind),category=params.get('category')||(tab==='event'?DEFAULT:NONE);
     const isListCategory=value=>value===UNSORTED||value===ALL||String(value??'').startsWith(SHELF);
     // An old WATCH LIST shelf URL still lands on that exact complete list.
-    if(cinema&&tab==='queue'&&isListCategory(category))tab='log';
-    const cinemaList=()=>cinema&&tab==='log',tracking=()=>cinema&&tab==='queue';
-    const projection=()=>cinemaList()?'list':tab;
+    if(tab==='queue'&&isListCategory(category))tab='log';
+    const fullList=()=>tab==='log',tracking=()=>tab==='queue';
+    const projection=()=>fullList()?'list':tab;
+    const progressField=cinema?'watchProgress':'readingProgress';
+    const progressReader=cinema?readProgress:readReadingProgress;
+    const progressFormatter=cinema?progressText:readingProgressText;
     let expanded=new Set(),memory=new Set(),meta=read(storage,key);
     const selectedByTab={};
     const filterKey=()=>tab+':'+category;
-    const labels={event:'EVENT',queue:cinema?'WATCH':'STOCK',log:cinema?'LIST':'LOG'};
-    const titles={event:'Attended Events',queue:cinema?'Watch':'Stock',log:cinema?'Lists':'Reading Log'};
+    const labels={event:'EVENT',queue:cinema?'WATCH':'READ',log:'LIST'};
+    const titles={event:'Attended Events',queue:cinema?'Watch':'Read',log:'Lists'};
     const dialog=doc.createElement('dialog');dialog.id='mediaArchiveDialog';dialog.className='ma-dialog';dialog.setAttribute?.('data-app-back-layer','');doc.body.append(dialog);
     let working=false;
     const getProjects=()=>arr(options.getProjects());
@@ -124,7 +173,7 @@
         if(tab==='event')category=valid[0]?.id||DEFAULT;
         else{
           const regular=valid.filter(c=>c.id!==FOLLOW&&c.id!==CONTINUE);
-          category=regular.find(c=>groups(getProjects(),projection(),c.id).length)?.id||regular[0]?.id||valid[0]?.id||NONE;
+          category=regular.find(c=>groups(getProjects(),projection(),c.id).length)?.id||regular[0]?.id||(tracking()&&!cinema?CONTINUE:valid[0]?.id)||NONE;
         }
       }
       selectedByTab[tab]=category;
@@ -138,7 +187,7 @@
     }
     function navigate(next,selected){
       if(!Object.hasOwn(labels,next))return;
-      if(cinema&&next==='queue'&&isListCategory(selected))next='log';
+      if(next==='queue'&&isListCategory(selected))next='log';
       clearTimeout(categoryDblclickTimer);
       options.exitArrange?.();
       if(tab!==next){tab=next;category=selected||selectedByTab[next]||(next==='event'?(meta.eventCategories[0]?.id||DEFAULT):NONE);}
@@ -146,7 +195,7 @@
       render();remember();win.scrollTo(0,0);
     }
     function toolbar(title,count,action,label){
-      return '<div class="ma-toolbar"><div class="ma-heading"><h2 tabindex="0" title="Double-click to edit" data-ma-heading>'+esc(title)+'</h2><span class="ma-count'+(cinemaList()?' ma-list-count':'')+'">'+esc(count)+'</span></div>'+
+      return '<div class="ma-toolbar"><div class="ma-heading"><h2 tabindex="0" title="Double-click to edit" data-ma-heading>'+esc(title)+'</h2><span class="ma-count'+(fullList()?' ma-list-count':'')+'">'+esc(count)+'</span></div>'+
         (action?'<button type="button" class="ma-action" data-ma-action="'+action+'">'+esc(label)+'</button>':'')+'</div>';
     }
     function empty(text){return '<div class="ma-empty">'+esc(text)+'</div>';}
@@ -162,22 +211,24 @@
     function titleRow(project,row){
       const item=row.item,title=options.getTitle?.(project,item,row.index)||item.name||'—';
       const info=cinema?[item.releaseDate,item.studio,item.duration]:[item.author,item.publisher,item.format];
-      const inSummary=cinema&&tab==='queue'&&category===CONTINUE;
+      const inSummary=tracking()&&(category===CONTINUE||(!cinema&&category===FOLLOW));
       const detail=(tab==='log'&&item.collected?[item.collectedDate,...info]:inSummary?[project.name!==title?project.name:'',...info]:info).map(clean).filter(Boolean).join(' · ');
       const rating=tab==='log'&&item.collected&&item.rating?'<span class="ma-rating" data-rating="'+esc(item.rating)+'">'+esc(item.rating)+'</span>':'';
-      const watchState=cinemaList()?'<span class="ma-watch-state'+(item.collected?' is-watched':'')+'" role="img" title="'+(item.collected?'Watched':'Unwatched')+'" aria-label="'+(item.collected?'Watched':'Unwatched')+'">'+(item.collected?'✓':'')+'</span>':'';
+      const stateLabel=cinema?(item.collected?'Watched':'Unwatched'):(item.collected?'Read':'Unread');
+      const watchState=fullList()?'<span class="ma-watch-state'+(item.collected?' is-watched':'')+'" role="img" title="'+stateLabel+'" aria-label="'+stateLabel+'">'+(item.collected?'✓':'')+'</span>':'';
       const main='<button class="ma-title-row" type="button" data-ma-action="open-title" data-id="'+esc(project.id)+'" data-index="'+row.index+'">'+
         imageMarkup(item.img||item.checkinImg,'','ma-title-cover')+'<span class="ma-title-copy"><strong>'+esc(title)+'</strong>'+
         (detail?'<small>'+esc(detail)+'</small>':'')+(item.note?'<small class="ma-item-note">'+esc(item.note)+'</small>':'')+'</span>'+rating+watchState+'</button>';
-      if(!cinema||item.collected||!(tracking()||cinemaList())||!options.saveProgress)return main;
-      const progress=readProgress(item.watchProgress);
-      const marker='<button class="ma-progress-action'+(progress?' tracked':'')+(progress?.paused?' paused':'')+'" type="button" data-ma-action="edit-progress" data-id="'+esc(project.id)+'" data-index="'+row.index+'" aria-label="'+esc((progress?'Edit progress — ':'Set episode progress — ')+title)+'">'+
-        '<span>'+esc(progress?progressText(progress):'EP +')+'</span>'+(progress?.paused?'<small>ON HOLD</small>':'')+'</button>';
+      if(item.collected||!(tracking()||fullList())||!options.saveProgress)return main;
+      const progress=progressReader(item[progressField]);
+      if(!cinema&&tracking()&&category===FOLLOW&&!progress)return main;
+      const marker='<button class="ma-progress-action'+(progress?' tracked':'')+(progress?.paused?' paused':'')+'" type="button" data-ma-action="edit-progress" data-id="'+esc(project.id)+'" data-index="'+row.index+'" aria-label="'+esc((progress?'Edit progress — ':cinema?'Set episode progress — ':'Set reading progress — ')+title)+'">'+
+        '<span>'+esc(progress?progressFormatter(progress):cinema?'EP +':'P. +')+'</span>'+(progress?.paused?'<small>ON HOLD</small>':'')+'</button>';
       return '<div class="ma-title-line">'+main+marker+'</div>';
     }
     function collectionCard(group){
       const {project,rows,total,done}=group,pid=esc(project.id),open=expanded.has(tab+':'+project.id),count=tab==='log'?done:total-done;
-      const countMarkup=cinemaList()?'<span class="ma-total ma-list-progress"><span>'+done+' / '+total+'</span><small>'+Math.max(0,total-done)+' LEFT</small></span>':'<span class="ma-total">'+esc(count)+'</span>';
+      const countMarkup=fullList()?'<span class="ma-total ma-list-progress"><span>'+done+' / '+total+'</span><small>'+Math.max(0,total-done)+' LEFT</small></span>':'<span class="ma-total">'+esc(count)+'</span>';
       let contents='',previous=-2;
       if(open){
         for(const row of rows){
@@ -191,7 +242,7 @@
         '<button class="project-delete-x" type="button" data-ma-action="delete-project" data-id="'+pid+'" aria-label="Delete">×</button></div>'+
         (open?'<div class="ma-expanded ma-collection-expanded"><div class="ma-tools">'+
           '<button type="button" class="ma-action" data-ma-action="manage-project" data-id="'+pid+'">Edit</button>'+
-          (tab==='queue'||cinemaList()?'<button type="button" class="ma-action ma-plus" aria-label="Add title" data-ma-action="add-title" data-id="'+pid+'">+</button>':'')+
+          (tab==='queue'||fullList()?'<button type="button" class="ma-action ma-plus" aria-label="Add title" data-ma-action="add-title" data-id="'+pid+'">+</button>':'')+
           '</div><div class="ma-child-list">'+(contents||empty('—'))+'</div></div>':'')+'</article>';
     }
     function render(){
@@ -199,23 +250,28 @@
       nav.innerHTML=Object.entries(labels).map(([value,label])=>'<button type="button" data-ma-tab="'+value+'" '+(tab===value?'class="active" aria-current="page"':'aria-current="false"')+'>'+label+'</button>').join('');
       const cats=categories();
       const tabs=cats.map(c=>'<button type="button" class="'+(category===c.id?'active ':'')+'ma-category" data-ma-action="category" data-id="'+esc(c.id)+'" '+(c.editable?'data-ma-editable="true" title="Double-click to edit"':'')+' aria-pressed="'+(category===c.id)+'">'+esc(c.label)+'</button>').join('');
-      let title=meta.headings[filterKey()]||(cinemaList()?meta.headings['queue:'+category]:null)||(category.startsWith(SHELF)?category.slice(SHELF.length):category===UNSORTED?'Unsorted':tab==='event'&&category!==(meta.eventCategories[0]?.id)?cats.find(c=>c.id===category)?.label:titles[tab]);
+      let title=meta.headings[filterKey()]||(fullList()?meta.headings['queue:'+category]:null)||(category.startsWith(SHELF)?category.slice(SHELF.length):category===UNSORTED?'Unsorted':tab==='event'&&category!==(meta.eventCategories[0]?.id)?cats.find(c=>c.id===category)?.label:titles[tab]);
       let inner;
       if(tab==='event'){
         const rows=eventRows(meta,category);
         inner=toolbar(title,rows.length+' 场','new-event','+ Event')+'<div class="ma-list">'+(rows.map(eventCard).join('')||empty('暂无活动'))+'</div>';
-      }else if(cinema&&tab==='queue'&&category===FOLLOW){
-        inner=toolbar(meta.headings[filterKey()]||'Follow','',null,'')+'<div class="ma-list ma-follow" id="archiveFollowList"></div>';
-      }else if(cinema&&tab==='queue'&&category===CONTINUE){
-        const rows=progressRows(getProjects());
-        inner=toolbar(meta.headings[filterKey()]||'Continue',rows.length+' 部',null,'')+'<div class="ma-list ma-continue">'+
-          (rows.map(row=>titleRow(row.project,row)).join('')||empty('暂无观看进度'))+'</div>';
+      }else if(tracking()&&category===FOLLOW){
+        if(cinema)inner=toolbar(meta.headings[filterKey()]||'Follow','',null,'')+'<div class="ma-list ma-follow" id="archiveFollowList"></div>';
+        else{
+          const rows=readingFollowRows(getProjects());
+          inner=toolbar(meta.headings[filterKey()]||'Follow',rows.length+' 本',null,'')+'<div class="ma-list ma-continue">'+
+            (rows.map(row=>titleRow(row.project,row)).join('')||empty('暂无追踪书籍'))+'</div>';
+        }
+      }else if(tracking()&&category===CONTINUE){
+        const rows=progressRows(getProjects(),kind);
+        inner=toolbar(meta.headings[filterKey()]||'Continue',rows.length+' '+(cinema?'部':'本'),null,'')+'<div class="ma-list ma-continue">'+
+          (rows.map(row=>titleRow(row.project,row)).join('')||empty(cinema?'暂无观看进度':'暂无阅读进度'))+'</div>';
       }else{
         const rows=groups(getProjects(),projection(),category),count=rows.reduce((n,g)=>n+g.rows.length,0);
         const done=rows.reduce((n,g)=>n+g.done,0),total=rows.reduce((n,g)=>n+g.total,0);
-        const summary=cinemaList()?done+' / '+total+' 部 · '+Math.max(0,total-done)+' LEFT':count+' 本';
+        const summary=fullList()?done+' / '+total+' '+(cinema?'部':'本')+' · '+Math.max(0,total-done)+' LEFT':count+' 本';
         inner=toolbar(title,summary,'new-project','+ List')+'<div class="ma-list">'+
-          (rows.map(collectionCard).join('')||empty(cinemaList()?'暂无片单':tab==='log'?'暂无记录':'暂无待读'))+'</div>';
+          (rows.map(collectionCard).join('')||empty(fullList()?(cinema?'暂无片单':'暂无书单'):tab==='log'?'暂无记录':'暂无待读'))+'</div>';
       }
       root.innerHTML='<div class="ma-subnav"><div class="ma-categories" role="group">'+tabs+'</div>'+(tracking()?'':'<button type="button" class="ma-action" data-ma-action="new-category">+ Category</button>')+'</div><div class="ma-shell">'+inner+'</div>';
       if(tab==='queue'&&category===FOLLOW)options.renderFollow?.();
@@ -317,19 +373,19 @@
       });
     }
     function editProgress(projectId,index){
-      if(!cinema||!options.progressRef||!options.saveProgress)return;
+      if(!options.progressRef||!options.saveProgress)return;
       const project=getProjects().find(p=>p?.id===projectId),item=project?.items?.[index];
       if(!item||item.collected)return;
       const ref=options.progressRef(project,index);if(!ref)return;
-      const before=JSON.stringify(item.watchProgress??null),progress=readProgress(item.watchProgress);
-      const paused=progress?.paused?'1':'0',title=options.getTitle?.(project,item,index)||item.name||'—';
-      form('Episode Progress','<p class="ma-progress-title">'+esc(title)+'</p><div class="ma-form-grid">'+
-        input('episode','已看到第几集',progress?.episode??'','number','min="0" max="9999" step="1" inputmode="numeric" required')+
-        input('total','总集数（可空）',progress?.total??'','number','min="1" max="9999" step="1" inputmode="numeric"')+'</div>'+
+      const before=JSON.stringify(item[progressField]??null),progress=progressReader(item[progressField]);
+      const paused=progress?.paused?'1':'0',title=options.getTitle?.(project,item,index)||item.name||'—',field=cinema?'episode':'page',max=cinema?9999:99999;
+      form(cinema?'Episode Progress':'Reading Progress','<p class="ma-progress-title">'+esc(title)+'</p><div class="ma-form-grid">'+
+        input(field,cinema?'已看到第几集':'已读到第几页',progress?.[field]??'','number','min="0" max="'+max+'" step="1" inputmode="numeric" required')+
+        input('total',cinema?'总集数（可空）':'总页数（可空）',progress?.total??'','number','min="1" max="'+max+'" step="1" inputmode="numeric"')+'</div>'+
         '<label>Status</label><input type="hidden" name="paused" value="'+paused+'"><div class="ma-tags">'+
-        [['0','WATCHING'],['1','ON HOLD']].map(([value,label])=>'<button type="button" class="ma-tag '+(value===paused?'active':'')+'" data-value="'+value+'" aria-pressed="'+(value===paused)+'">'+label+'</button>').join('')+'</div>',
-        f=>options.saveProgress(ref,before,makeProgress({episode:f.elements.episode.value,total:f.elements.total.value,paused:f.elements.paused.value})),
-        item.watchProgress!=null?()=>options.saveProgress(ref,before,null):null);
+        [['0',cinema?'WATCHING':'READING'],['1','ON HOLD']].map(([value,label])=>'<button type="button" class="ma-tag '+(value===paused?'active':'')+'" data-value="'+value+'" aria-pressed="'+(value===paused)+'">'+label+'</button>').join('')+'</div>',
+        f=>{const data={[field]:f.elements[field].value,total:f.elements.total.value,paused:f.elements.paused.value};return options.saveProgress(ref,before,(cinema?makeProgress:makeReadingProgress)(data));},
+        item[progressField]!=null?()=>options.saveProgress(ref,before,null):null);
       const f=dialog.querySelector('form');if(!f)return;
       f.querySelectorAll('.ma-tag').forEach(button=>{button.onclick=()=>{f.elements.paused.value=button.dataset.value;
         f.querySelectorAll('.ma-tag').forEach(tag=>{tag.classList.toggle('active',tag===button);tag.setAttribute('aria-pressed',String(tag===button));});};});
@@ -374,8 +430,8 @@
     root.closest('#viewHome')?.classList.add('ma-enabled');
     render();remember();
     return {render,navigate,editProgress,isFollowing:()=>tab==='queue'&&category===FOLLOW,
-      afterNewProject:shelf=>{navigate(cinema?'log':'queue',clean(shelf)?SHELF+clean(shelf):UNSORTED);},
+      afterNewProject:shelf=>{navigate('log',clean(shelf)?SHELF+clean(shelf):UNSORTED);},
       exportMetadata:()=>fresh()};
   }
-  return {mount,defaults,metadata,groups,shelves,eventRows,sectionAt,tabFrom,makeProgress,readProgress,progressText,progressRows};
+  return {mount,defaults,metadata,groups,shelves,eventRows,sectionAt,tabFrom,makeProgress,readProgress,progressText,progressRows,makeReadingProgress,readReadingProgress,readingProgressText,readingFollowRows,readingRef,updateReadingTracking};
 });

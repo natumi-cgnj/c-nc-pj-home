@@ -163,3 +163,7 @@ body #viewHome.ma-enabled.active{background:#fff;min-height:calc(100dvh - 62px);
 .ma-watch-state.is-watched{border-color:var(--ma-gold);background:var(--ma-gold);color:#fff}
 .ma-list-count{white-space:normal;line-height:1.4}
 @media(max-width:480px){.ma-list-progress{font-size:12px}.ma-list-progress>small{font-size:9px}.ma-watch-state{flex-basis:14px;width:14px;height:14px;font-size:9px}}
+
+.ma-detail-actions{display:flex;align-items:center;justify-content:flex-end;gap:14px;flex-wrap:wrap}
+.ma-reading-follow-action[aria-pressed=true]{color:var(--ma-accent)}
+@media(max-width:480px){.ma-detail-actions{gap:8px 12px}.ma-detail-actions .ma-action{white-space:nowrap}}
