@@ -60,6 +60,21 @@
   const levelBars = item => hasProgress(item)?LEVELS.length-1-LEVELS.indexOf(item.remaining):null;
   const progressLevel = item => hasProgress(item)?Math.max(0,LEVELS.indexOf(item.remaining)):null;
   const nextLevel = level => LEVELS[(LEVELS.indexOf(level)+1)%LEVELS.length];
+  // A completed member still contributes to its former system's progress
+  // after returning to STOCK. Only consumable and retained items have levels.
+  function groupUsagePercent(state,groupId){
+    if(!groupId)return null;
+    let total=0,count=0;
+    for(const item of state.items){
+      if(item.groupId!==groupId&&!(isFinished(item)&&item.completedGroupId===groupId))continue;
+      const level=progressLevel(item);
+      if(level!==null){total+=level;count++;}
+    }
+    if(!count)return null;
+    const max=count*(LEVELS.length-1);
+    // Reserve the endpoints for genuinely unused or fully used-up groups.
+    return total===0?0:total===max?100:Math.max(1,Math.min(99,Math.round(100*total/max)));
+  }
   function makeId(prefix) {
     const uuid = globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 12);
     return prefix + '_' + uuid;
@@ -573,5 +588,5 @@
     const term = text(query).toLocaleLowerCase();
     return state.groups.filter(group => !term || searchable([group.name, ...members(state, group.id).flatMap(item => [item.name, item.category, item.note])]).includes(term));
   }
-  return Object.freeze({KEY,ARCHIVE,TITLE,COLLECTION,LIFE,LIFE_AREAS,STOCK_IS_HOLDINGS,STOCK_BUNDLES,MIRROR_STOCK_SYSTEM,GROUP_LAYOUTS,DEFAULT_GROUP_LAYOUT,DEFAULT_KIND,KINDS,LEVELS,empty,normalize,read,writeLifeArea,makeId,itemById,groupById,stockGroupById,historyById,pages,pageById,firstPage,progressKind,hasProgress,isFinished,isConsumed,isPresent,isUsing,isMirroredStockMember,light,levelBars,progressLevel,nextLevel,priceText,parseYen,spending,itemPrice,collectionSpending,createItem,updateItem,setRemaining,cycleRemaining,restoreCompletion,setUsing,removeItem,saveGroup,removeGroup,logCompletion,historyInPage,removeHistory,addPage,renamePage,setPageHeading,reorderPages,removePage,saveStockGroup,removeStockGroup,members,categories,placement,stockItems,activeItems,completedItems,stockGroupItems,stockBlocks,stockBundleMembers,stockBundleNames,renameStockBundle,stockGroupsInPage,systemsInPage,sortKeys,reorder,stats,filterItems,filterGroups});
+  return Object.freeze({KEY,ARCHIVE,TITLE,COLLECTION,LIFE,LIFE_AREAS,STOCK_IS_HOLDINGS,STOCK_BUNDLES,MIRROR_STOCK_SYSTEM,GROUP_LAYOUTS,DEFAULT_GROUP_LAYOUT,DEFAULT_KIND,KINDS,LEVELS,empty,normalize,read,writeLifeArea,makeId,itemById,groupById,stockGroupById,historyById,pages,pageById,firstPage,progressKind,hasProgress,isFinished,isConsumed,isPresent,isUsing,isMirroredStockMember,light,levelBars,progressLevel,nextLevel,groupUsagePercent,priceText,parseYen,spending,itemPrice,collectionSpending,createItem,updateItem,setRemaining,cycleRemaining,restoreCompletion,setUsing,removeItem,saveGroup,removeGroup,logCompletion,historyInPage,removeHistory,addPage,renamePage,setPageHeading,reorderPages,removePage,saveStockGroup,removeStockGroup,members,categories,placement,stockItems,activeItems,completedItems,stockGroupItems,stockBlocks,stockBundleMembers,stockBundleNames,renameStockBundle,stockGroupsInPage,systemsInPage,sortKeys,reorder,stats,filterItems,filterGroups});
 });

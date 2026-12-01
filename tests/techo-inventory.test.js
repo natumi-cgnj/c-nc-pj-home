@@ -559,7 +559,7 @@ test('both collection editors upload and remove an independent cover without cha
   assert.match(v.node('ivGroupMessage').textContent,/Cloudinary upload failed/);assert.equal(v.node('ivSaveGroup').disabled,false);assert.equal(v.node('ivGroupEditPhoto').src,'https://example.test/clip-cover.jpg');
 });
 
-test('right-aligned collection spending uses linked EVENT prices, manual prices, free and unknown correctly',()=>{
+test('STOCK spending still uses linked EVENT prices, manual prices, free and unknown while SYSTEM shows progress',()=>{
   const E=require('../stationery-events-model.js');let seed=inv.empty();
   for(const [id,name,category,price] of [['tape','Tape A','胶带',''],['other','Tape B','胶带','２５０円'],['free','Gift','胶带','無料'],['unknown','Unknown tape','胶带',''],['book','M5','本子',''],['refill','Refill','内页','660']])seed=inv.createItem(seed,{name,category,price,kind:id==='book'?'durable':'consumable'},id);
   seed=inv.saveGroup(seed,{name:'M5 set',primaryId:'book',memberIds:['refill']},null,'daily');
@@ -570,7 +570,7 @@ test('right-aligned collection spending uses linked EVENT prices, manual prices,
   const v=workView(seed,'stock');v.window.StationeryEventsModel=E;v.storage.data.set(E.KEY,JSON.stringify(events));v.storageEvent(E.KEY);
   const stock=()=>v.node('ivStockList').innerHTML,system=()=>v.node('ivSystemList').innerHTML;
   assert.match(stock(),/<span class="se-event-spend"[^>]*>¥750\+<\/span>/);
-  assert.match(system(),/<span class="se-event-spend"[^>]*>¥8,360<\/span>/);
+  assert.match(system(),/<span class="se-event-spend iv-system-progress"[^>]*>0%<\/span>/);
   assert.doesNotMatch(stock(),/8,360|99,999/);assert.doesNotMatch(system(),/99,999/);
   const groupId=inv.itemById(seed,'tape').stockGroupId,items=inv.stockGroupItems(seed,groupId);
   assert.deepEqual(inv.collectionSpending([...items,items[0]],E.purchasePrices(events)),{amount:750,known:3,unknown:1});
@@ -582,7 +582,7 @@ test('right-aligned collection spending uses linked EVENT prices, manual prices,
   events=E.updatePurchase(events,'event','bought-tape',{price:'800円'});v.storage.data.set(E.KEY,JSON.stringify(events));v.storageEvent(E.KEY);assert.match(stock(),/>¥1,050<\/span>/);
   events=E.updatePurchase(events,'event','bought-tape',{price:''});v.storage.data.set(E.KEY,JSON.stringify(events));v.storageEvent(E.KEY);assert.match(stock(),/>¥250\+<\/span>/);
   v.click('edit-item',{id:'tape'},'viewInventory');assert.equal(v.node('ivItemPrice').value,'');assert.equal(v.node('ivItemPrice').readOnly,true);v.click('close-item');
-  v.setMode('system');v.click('edit-item',{id:'refill'},'viewSystem');v.node('ivItemPrice').value='440円';v.submit('ivItemForm');assert.match(system(),/>¥8,140<\/span>/);
+  v.setMode('system');v.click('edit-item',{id:'refill'},'viewSystem');v.node('ivItemPrice').value='440円';v.submit('ivItemForm');assert.match(system(),/>0%<\/span>/);assert.doesNotMatch(system(),/¥8,140|¥8,360/);
   assert.equal(inv.itemById(v.read(),'refill').price,'440円');
 });
 
@@ -728,7 +728,7 @@ test('Doll, Fandom and Etc use the same complete physical holdings view, preserv
     assert.equal(M.isPresent(M.itemById(state,'spent')),false);
     const page=readModulePage(module);
     for(const script of ['techo-inventory-model.js','techo-inventory.js','techo-inventory.css']){
-      const version=script==='techo-inventory.js'?'20261201-arrange-blank1':module==='techo'?(script.endsWith('.css')?'20261201-grid-ten1':'20261201-completion-stock1'):'20261201-collection-layout1';
+      const version=module==='techo'?(script.endsWith('.css')?'20261201-grid-ten1':'20261201-system-percent1'):script==='techo-inventory.js'?'20261201-arrange-blank1':'20261201-collection-layout1';
       assert.ok(page.includes(script+'?v='+version));
     }
   }
@@ -1233,5 +1233,77 @@ test('a fresh blank-space tap closes STOCK and SYSTEM page arrangement without w
     v.emitGlobal('pointerdown',blank);
     assert.equal(v.node(p+'Tabs').classList.contains('arranging'),false);
     assert.equal(v.storage.writes,writes);
+  }
+});
+
+test('SYSTEM summaries average the five progress levels, including completed members returned to STOCK',()=>{
+  let seed=inv.empty();
+  for(const [id,kind,price] of [['pen','consumable','300'],['book','retained','600'],['clip','durable','100'],['undecided','undecided','200'],['other','consumable','700']]){
+    seed=inv.createItem(seed,{name:id,kind,category:'Stationery',price},id);
+  }
+  seed=inv.saveGroup(seed,{name:'Daily tools',primaryId:'clip',memberIds:['pen','book','undecided']},null,'daily');
+  seed=inv.saveGroup(seed,{name:'Other group',memberIds:['other']},null,'other-group');
+  seed=inv.setRemaining(seed,'other','finished',{date:'2026-12-01'});
+  assert.equal(inv.groupUsagePercent(seed,'daily'),0);
+  const v=workView(seed,'system');
+  const summary=()=>v.node('ivSystemList').innerHTML.match(/class="se-event-spend iv-system-progress"[^>]*>(\d+)%<\/span>/)?.[1];
+  const stock=()=>v.node('ivStockList').innerHTML;
+  assert.equal(summary(),'0');
+  assert.doesNotMatch(v.node('ivSystemList').innerHTML,/>¥/);
+  assert.match(stock(),/>¥1,900<\/span>/);
+  v.click('toggle-system',{id:'daily'},'viewSystem');
+  for(const percent of [13,25,38,50]){
+    v.click('cycle-progress',{id:'pen'},'viewSystem');
+    assert.equal(summary(),String(percent));
+  }
+  let data=v.read();
+  assert.equal(inv.itemById(data,'pen').groupId,null);
+  assert.equal(inv.itemById(data,'pen').completedGroupId,'daily');
+  assert.equal(inv.groupUsagePercent(inv.normalize(JSON.parse(JSON.stringify(data))),'daily'),50);
+  assert.doesNotMatch(v.node('ivSystemList').innerHTML,/data-action="cycle-progress" data-id="pen"/);
+  assert.match(stock(),/is-consumed/);
+  for(const percent of [63,75,88,100]){
+    v.click('cycle-progress',{id:'book'},'viewSystem');
+    assert.equal(summary(),String(percent));
+  }
+  data=v.read();
+  assert.equal(inv.groupUsagePercent(data,'daily'),100);
+  assert.equal(inv.itemById(data,'book').groupId,null);
+  assert.equal(inv.groupUsagePercent(data,'other-group'),100);
+  assert.doesNotMatch(v.node('ivSystemList').innerHTML,/data-action="cycle-progress" data-id="book"/);
+  v.setMode('stock');v.click('restore-completion',{id:'pen'},'viewInventory');
+  v.setMode('system');assert.equal(summary(),'88');
+  assert.equal(inv.itemById(v.read(),'pen').groupId,'daily');
+  assert.equal(v.read().items.length,seed.items.length);
+  assert.match(stock(),/>¥1,900<\/span>/);
+});
+
+test('SYSTEM keeps durable-only columns free of misleading progress and reserves 0%/100% for exact endpoints',()=>{
+  let seed=inv.empty();
+  seed=inv.createItem(seed,{name:'Binder',kind:'durable',price:'5000'},'binder');
+  seed=inv.saveGroup(seed,{name:'Binder set',memberIds:['binder']},null,'binder-set');
+  assert.equal(inv.groupUsagePercent(seed,'binder-set'),null);
+  const v=workView(seed,'system');
+  assert.match(v.node('ivSystemList').innerHTML,/Binder set/);
+  assert.doesNotMatch(v.node('ivSystemList').innerHTML,/iv-system-progress|>¥/);
+  const many=Array.from({length:100},(_,i)=>({id:'pen-'+i,kind:'consumable',groupId:'pens',remaining:'new'}));
+  assert.equal(inv.groupUsagePercent({items:many},'pens'),0);
+  many[0].remaining='light';assert.equal(inv.groupUsagePercent({items:many},'pens'),1);
+  for(const item of many){item.remaining='finished';item.groupId=null;item.completedGroupId='pens';}
+  assert.equal(inv.groupUsagePercent({items:many},'pens'),100);
+  many[0].remaining='low';many[0].groupId='pens';assert.equal(inv.groupUsagePercent({items:many},'pens'),99);
+});
+
+test('the SYSTEM percentage is scoped to Techo and other collection modules retain monetary totals',()=>{
+  const vm=require('node:vm');
+  for(const module of ['doll','fandom','etc']){
+    const ctx=vm.createContext({PhysicalArchiveModule:module});
+    for(const script of ['collection-catalog-model.js','techo-inventory-model.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,'..',script),'utf8'),ctx);
+    const model=ctx.TechoInventoryModel;
+    let seed=model.createItem(model.empty(),{name:'Object',kind:'durable',price:'900'},'object');
+    seed=model.saveGroup(seed,{name:'Collection',memberIds:['object']},null,'group');
+    const v=workView(seed,'system',null,model,ctx.CollectionCatalogModel);
+    assert.match(v.node('ivSystemList').innerHTML,/<span class="se-event-spend"[^>]*>¥900<\/span>/);
+    assert.doesNotMatch(v.node('ivSystemList').innerHTML,/iv-system-progress/);
   }
 });

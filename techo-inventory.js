@@ -240,6 +240,12 @@
     const total=M.collectionSpending(items,purchasePrices),amount=total.unknown&&!total.known?'—':'¥'+total.amount.toLocaleString('ja-JP')+(total.unknown?'+':'');
     return '<span class="'+className+'" aria-label="'+esc(t('spend')+' '+amount)+'" title="'+h('spend')+'">'+esc(amount)+'</span>';
   }
+  function systemProgress(groupId){
+    const percent=M.groupUsagePercent(state,groupId);
+    if(percent===null)return '';
+    const value=percent+'%';
+    return '<span class="se-event-spend iv-system-progress" aria-label="'+esc(t('remaining')+' '+value)+'" title="'+h('remaining')+'">'+value+'</span>';
+  }
   function actionButton(action,label,attrs=''){return '<button type="button" class="iv-text-action" data-action="'+action+'" '+attrs+'>'+h(label)+'</button>';}
   const emptyView=key=>'<div class="se-empty small">'+h(key)+'</div>';
   const sortAttrs=(scope,pageId='',groupId='',bundle='')=>' data-iv-sort-scope="'+esc(scope)+'" data-iv-sort-page="'+esc(pageId)+'" data-iv-sort-group="'+esc(groupId)+'"'+(bundle?' data-iv-sort-bundle="'+esc(bundle)+'"':'');
@@ -314,7 +320,7 @@
       (hasCatalog?global.CollectionCatalogPage.render('collection',group.id,group.catalogGroups,state):'')+
       (primary?detailGroup('primaryHeading','',physicalRows([primary],group.layout,'system',false),'',group.layout):'')+
       (!hasCatalog||items.length||!group.catalogGroups?.length?detailGroup('membersHeading',plus('add-item','data-system-group="'+dataValue(group.id)+'"'),physicalRows(others,group.layout,'system',true,'noMembers'),sortAttrs('members',group.pageId,group.id),group.layout):'');
-    return '<article class="se-event-entry iv-system-entry"'+sortKeyAttr(group.id)+'><button type="button" class="se-event-card iv-system-card" data-iv-sort-handle data-action="toggle-system" data-id="'+dataValue(group.id)+'" aria-expanded="'+open+'" aria-controls="'+dataValue(panel)+'"><span class="iv-system-cover">'+media(cover)+'</span><span class="se-event-info"><strong class="se-event-name">'+esc(group.name)+'</strong>'+note+'</span>'+(M.COLLECTION&&group.catalogGroups?.length&&!items.length?'':collectionSpend(items))+'</button>'+
+    return '<article class="se-event-entry iv-system-entry"'+sortKeyAttr(group.id)+'><button type="button" class="se-event-card iv-system-card" data-iv-sort-handle data-action="toggle-system" data-id="'+dataValue(group.id)+'" aria-expanded="'+open+'" aria-controls="'+dataValue(panel)+'"><span class="iv-system-cover">'+media(cover)+'</span><span class="se-event-info"><strong class="se-event-name">'+esc(group.name)+'</strong>'+note+'</span>'+(SIMPLE_ITEMS?systemProgress(group.id):M.COLLECTION&&group.catalogGroups?.length&&!items.length?'':collectionSpend(items))+'</button>'+
       '<div class="se-event-expanded" id="'+dataValue(panel)+'"'+(open?'':' hidden')+'>'+(open?detail:'')+'</div></article>';
   }
   function systemSection(pageId,key,title,items){
