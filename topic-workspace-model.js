@@ -1,4 +1,4 @@
-/* A shared, independent topic notebook for Earn and Learn. */
+/* Shared, independent topic notebooks for Earn, Learn and Admin. */
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -13,6 +13,10 @@
     learn: {
       key: 'learn_topics_v1', title: 'Learn', noun: 'Topic', nameLabel: '学习主题',
       sections: [['resources','RESOURCES'],['notes','NOTES'],['log','PRACTICE'],['results','RESULTS']]
+    },
+    admin: {
+      key: 'admin_topics_v1', title: 'Admin', noun: 'File', nameLabel: '名称', cover: false,
+      sections: [['info','INFO'],['documents','DOCUMENTS'],['log','LOG']]
     }
   });
   const text = v => typeof v === 'string' ? v.trim() : '';

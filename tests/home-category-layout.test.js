@@ -20,7 +20,7 @@ function parseCards(source) {
     }));
 }
 const expected = {
-  daily:['ledger','diet','work-slot','home-slot','study-slot'],
+  daily:['ledger','diet','work-slot','admin','home-slot','study-slot'],
   collect:['book','doll','collect-topic-2','cinema','techo','food-archive'],
   rewards:['favorite-au','favorite-character','favorite-brand','favorite-canon','favorite-relation','favorite-shop']
 };
@@ -46,7 +46,8 @@ test('three retained categories preserve their intended slots and have no dead l
       }
     }
   }
-  assert.deepEqual(groups.daily.filter(c=>c.href).map(c=>c.href),['ledger.html','diet.html','earn.html','life.html','learn.html']);
+  assert.deepEqual(groups.daily.filter(c=>c.href).map(c=>c.href),['ledger.html','diet.html','earn.html','admin.html','life.html','learn.html']);
+  assert.ok(html.includes("section==='daily'?'entry_order_v4_'"));
   assert.deepEqual(groups.collect.filter(c=>c.href).map(c=>c.href),['reading.html','bjd.html','etc.html','cinema.html','techo.html','fandom.html']);
   assert.doesNotMatch(html,/id="pageEvents"|data-section="events"|data-entry-id="(?:stationery-events-slot|screen-events-slot|observe-events-1|doll-events-slot|collab-events-slot|observe-events-2)"/);
   assert.deepEqual([...html.matchAll(/class="db-block db-category" onclick="openCategoryPopup\('([^']+)'\)"/g)].map(match=>match[1]),['daily','collect','rewards']);
@@ -97,7 +98,7 @@ test('shortcut picker includes only real entries, including Tools, regardless of
   vm.createContext(context);
   vm.runInContext(src,context);
   const entries=Array.from(context.getAllDSEntries());
-  assert.equal(entries.length,18);
+  assert.equal(entries.length,19);
   assert.ok(entries.every(entry=>entry.href));
   assert.ok(entries.some(entry=>entry.href==='backup.html'&&entry.category==='system'));
   assert.ok(entries.some(entry=>entry.href==='techo.html'&&entry.category==='collect'));

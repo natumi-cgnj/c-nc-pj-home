@@ -121,3 +121,66 @@ test('opening the workspace writes no default data and the existing rows expand 
   assert.ok(!root.innerHTML.includes('<a long note>'));
   assert.equal(writes.length,0);
 });
+
+test('Admin stores independent information, document links and dated records without prefilled topics',()=>{
+  const admin=M.empty('admin');
+  assert.equal(M.config('admin').key,'admin_topics_v1');
+  assert.equal(M.config('admin').cover,false);
+  assert.deepEqual(M.config('admin').sections.map(section=>section[1]),['INFO','DOCUMENTS','LOG']);
+  assert.equal(admin.topics.length,0);
+  M.saveCategory(admin,{id:'living',name:'Living'});
+  M.saveTopic(admin,{id:'contract',categoryId:'living',title:'Contract reference',summary:'Reference notes'});
+  M.saveRecord(admin,'admin','contract',{id:'info',kind:'info',title:'Renewal',date:'2027-01-01',body:'Details'});
+  M.saveRecord(admin,'admin','contract',{id:'document',kind:'documents',title:'Reference',link:'https://example.test/reference'});
+  M.saveRecord(admin,'admin','contract',{id:'record',kind:'log',body:'Updated'});
+  M.removeCategory(admin,'living');
+  const parsed=M.parse(JSON.stringify(admin),'admin');
+  assert.equal(M.topic(parsed,'contract').categoryId,'default');
+  assert.equal(M.record(parsed,'contract','document').link,'https://example.test/reference');
+  assert.equal(M.record(parsed,'contract','info').date,'2027-01-01');
+  assert.equal(M.topic(parsed,'contract').records.length,3);
+  assert.equal(M.empty('earn').topics.length,0);
+  assert.equal(M.empty('learn').topics.length,0);
+});
+
+test('Admin topic editor uses text and category tags without a public image-upload input',()=>{
+  const key=M.config('admin').key, values=new Map(), handlers={}, formHandlers={}, fields={};
+  const storage={getItem:k=>values.has(k)?values.get(k):null,setItem(k,v){values.set(k,String(v));}};
+  const tabs={scrollLeft:0,classList:{remove(){}}};
+  const root={innerHTML:'',style:{setProperty(){}},querySelector:s=>s==='.se-tabs'?tabs:null,addEventListener:(n,f)=>handlers[n]=f};
+  const message={}, save={disabled:false};
+  const form={elements:{namedItem:name=>Object.hasOwn(fields,name)?{value:fields[name]}:null},querySelector:s=>s==='.se-msg'?message:s==='[type=submit]'?save:null,querySelectorAll(){return[];},addEventListener:(n,f)=>formHandlers[n]=f};
+  const dialog={innerHTML:'',open:false,querySelector:()=>form,addEventListener(){},showModal(){this.open=true;},close(){this.open=false;}};
+  const doc={body:{dataset:{workspace:'admin'}},getElementById:id=>({seRoot:root,topicDialog:dialog,topicHeader:{getBoundingClientRect:()=>({height:42})}}[id])};
+  const win={TopicWorkspaceModel:M,addEventListener(){}};
+  new Function('window','document','localStorage','ResizeObserver',fs.readFileSync('topic-workspace.js','utf8'))(win,doc,storage,undefined);
+  assert.equal(values.has(key),false);
+  const click=dataset=>handlers.click({target:{closest:()=>({dataset})},preventDefault(){}});
+  click({action:'new-topic'});
+  assert.equal(dialog.open,true);
+  assert.match(dialog.innerHTML,/New File/);
+  assert.match(dialog.innerHTML,/name="category"/);
+  assert.doesNotMatch(dialog.innerHTML,/coverFile|data-choose-cover|type="file"/);
+  Object.assign(fields,{title:'Residence reference',summary:'Notes only',category:'default'});
+  formHandlers.submit({preventDefault(){}});
+  assert.equal(dialog.open,false);
+  const topic=JSON.parse(values.get(key)).topics[0];
+  assert.equal(topic.cover,'');
+  assert.match(root.innerHTML,/DOCUMENTS/);
+  assert.doesNotMatch(root.innerHTML,/tw-cover/);
+  click({action:'new-record',topic:topic.id,kind:'documents'});
+  assert.doesNotMatch(dialog.innerHTML,/type="file"/);
+  Object.assign(fields,{title:'Document reference',date:'',link:'https://example.test/document',body:'Stored link'});
+  formHandlers.submit({preventDefault(){}});
+  assert.equal(JSON.parse(values.get(key)).topics[0].records[0].link,'https://example.test/document');
+});
+
+test('Admin is wired to authenticated sync and the shared topic layout without loading Cloudinary',()=>{
+  const page=fs.readFileSync('admin.html','utf8'),sync=fs.readFileSync('cloud-sync.js','utf8');
+  assert.match(page,/data-workspace="admin"/);
+  assert.match(page,/topic-workspace\.js/);
+  assert.match(page,/stationery-events\.css/);
+  assert.doesNotMatch(page,/cloudinary-upload\.js/);
+  assert.ok(sync.includes("'admin.html': ['admin_topics_v1']"));
+  assert.ok(fs.readFileSync('backup.html','utf8').includes("key:'admin_topics_v1'"));
+});

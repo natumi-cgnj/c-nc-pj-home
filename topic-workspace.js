@@ -82,7 +82,7 @@
   }
   function topicRow(topic) {
     const expanded = openTopics.has(topic.id);
-    const url = M.webUrl(topic.cover);
+    const url = cfg.cover===false?'':M.webUrl(topic.cover);
     return '<article class="se-event-entry tw-topic">'+
       button('topic',''+(url?'<span class="tw-cover"><img src="'+h(url)+'" alt="" loading="lazy"></span>':'')+
         '<span class="se-event-info"><span class="se-event-name">'+h(topic.title)+'</span>'+
@@ -238,7 +238,7 @@
     if(topicId&&!old)return;
     const newId=old?.id||id(), currentCategory=old?.categoryId||selected;
     const fields=input('title',cfg.nameLabel,old?.title,{required:true,max:180})+
-      textarea('summary','备注',old?.summary,3)+imageFields(old?.cover)+
+      textarea('summary','备注',old?.summary,3)+(cfg.cover===false?'':imageFields(old?.cover))+
       '<div class="se-label">'+h(t('归属分类'))+'</div><div class="tw-tags" role="group" aria-label="'+h(t('归属分类'))+'">'+
       db.categories.map(c=>'<label class="tw-tag"><input type="radio" name="category" value="'+h(c.id)+'"'+(c.id===currentCategory?' checked':'')+'><span>'+h(c.name)+'</span></label>').join('')+'</div>';
     openDialog((old?'Edit ':'New ')+cfg.noun,fields,ctx=>{
@@ -246,7 +246,7 @@
         item=>{choose(item.categoryId);openTopics.add(newId);});
     },{
       remove:old?ctx=>mutate(next=>M.removeTopic(next,newId),ctx.baseline,()=>openTopics.delete(newId)):null,
-      confirm:'删除栏目及其中的记录？',setup:setupCover
+      confirm:'删除栏目及其中的记录？',setup:cfg.cover===false?undefined:setupCover
     });
   }
   function localDate() {
