@@ -6,6 +6,7 @@ const M = require('../topic-workspace-model.js');
 test('Earn and Learn have independent empty notebooks and distinct record sections',()=>{
   const earn=M.empty('earn'), learn=M.empty('learn');
   assert.notEqual(M.config('earn').key,M.config('learn').key);
+  for(const mode of ['earn','learn'])assert.deepEqual(M.config(mode).tabs.map(tab=>tab[1]),['LOG','IDEA','ACTIVE']);
   assert.deepEqual(M.config('earn').sections.map(s=>s[1]),['RESOURCES','LOG','NOTES','RESULTS']);
   assert.deepEqual(M.config('learn').sections.map(s=>s[1]),['RESOURCES','NOTES','PRACTICE','RESULTS']);
   M.saveTopic(earn,{id:'source',categoryId:'default',title:'Mercari'});
@@ -59,6 +60,30 @@ test('record text may be long or untitled; edits and removals stay within the se
   M.validate(db,'learn');
 });
 
+test('sorting a stage or section and moving a legacy topic keep its category, cover and records',()=>{
+  const db=M.empty('earn');
+  M.saveCategory(db,{id:'other',name:'Other'});
+  M.saveTopic(db,{id:'legacy',categoryId:'default',title:'Legacy',cover:'https://example.test/cover.png'});
+  M.saveTopic(db,{id:'idea',categoryId:'default',title:'Idea',stage:'idea'});
+  M.saveTopic(db,{id:'active',categoryId:'default',title:'Active',stage:'active'});
+  for(const [id,kind] of [['first','notes'],['practice','log'],['second','notes']]){
+    M.saveRecord(db,'earn','legacy',{id,kind,body:id});
+  }
+  assert.equal(M.topic(db,'legacy').stage,undefined);
+  assert.deepEqual(M.topicsIn(db,'default','active').map(t=>t.id),['legacy','active']);
+  M.moveTopic(db,'default','active','active','legacy');
+  assert.deepEqual(db.topics.map(t=>t.id),['active','idea','legacy']);
+  assert.throws(()=>M.moveTopic(db,'default','active','legacy','idea'),/顺序已更新/);
+  M.moveRecord(db,'legacy','notes','second','first');
+  assert.deepEqual(M.topic(db,'legacy').records.map(r=>r.id),['second','practice','first']);
+  assert.throws(()=>M.moveRecord(db,'legacy','notes','second','practice'),/顺序已更新/);
+  M.saveTopic(db,{id:'legacy',edit:true,categoryId:'other',title:'Legacy',stage:'log'});
+  const reopened=M.parse(JSON.stringify(db),'earn');
+  assert.deepEqual(M.topicsIn(reopened,'other','log').map(t=>t.id),['legacy']);
+  assert.deepEqual(M.topic(reopened,'legacy').records.map(r=>r.body),['second','practice','first']);
+  assert.equal(M.topic(reopened,'legacy').cover,'https://example.test/cover.png');
+});
+
 test('invalid or malformed stores are rejected rather than reset; unsafe URL schemes are refused',()=>{
   const db=M.empty('earn');
   assert.throws(()=>M.parse('not json','earn'));
@@ -96,6 +121,7 @@ test('opening the workspace writes no default data and the existing rows expand 
   const mode='learn', key=M.config(mode).key, db=M.empty(mode);
   M.saveCategory(db,{id:'art',name:'Arts'});
   M.saveTopic(db,{id:'topic',categoryId:'art',title:'<A topic>',summary:'A description'});
+  M.saveTopic(db,{id:'idea',categoryId:'art',title:'Bookbinding idea',stage:'idea'});
   M.saveRecord(db,mode,'topic',{id:'note',kind:'notes',title:'My note',body:'<a long note>'});
   const values=new Map([[key,JSON.stringify(db)],[key+'_category','art']]);
   const writes=[];
@@ -103,15 +129,27 @@ test('opening the workspace writes no default data and the existing rows expand 
   const events={}, listeners={}, tabs={scrollLeft:0,classList:{remove(){}}};
   const root={innerHTML:'',style:{setProperty(){}},querySelector:s=>s==='.se-tabs'?tabs:null,addEventListener:(n,f)=>listeners[n]=f};
   const header={getBoundingClientRect:()=>({height:42})};
-  const dialog={addEventListener(){},open:false};
+  const fields={}, formEvents={};
+  const element=()=>({value:'',addEventListener(){}});
+  const controls=new Map();
+  const getControl=name=>{if(!controls.has(name))controls.set(name,element());return controls.get(name);};
+  const form={
+    elements:{namedItem:name=>Object.hasOwn(fields,name)?{value:fields[name]}:getControl(name)},
+    querySelector:getControl,querySelectorAll:()=>[],addEventListener:(name,handler)=>formEvents[name]=handler
+  };
+  const dialog={addEventListener(){},open:false,querySelector:()=>form,showModal(){this.open=true;},close(){this.open=false;}};
   const doc={body:{dataset:{workspace:mode}},getElementById:id=>({seRoot:root,topicHeader:header,topicDialog:dialog}[id])};
-  const win={TopicWorkspaceModel:M,addEventListener:(n,f)=>events[n]=f};
+  const win={TopicWorkspaceModel:M,addEventListener:(n,f)=>events[n]=f,location:new URL('https://example.test/learn.html'),
+    history:{state:null,replaceState(_state,_title,url){win.location=new URL(url);}},scrollTo(){}};
   const source=fs.readFileSync('topic-workspace.js','utf8');
   new Function('window','document','localStorage','ResizeObserver',source)(win,doc,storage,undefined);
   assert.equal(writes.length,0);
+  assert.match(root.innerHTML,/>LOG<\/button>[\s\S]*>IDEA<\/button>[\s\S]*aria-current="page">ACTIVE<\/button>/);
+  assert.equal(win.location.searchParams.get('tab'),'active');
   assert.ok(root.innerHTML.includes('&lt;A topic&gt;'));
+  assert.ok(!root.innerHTML.includes('Bookbinding idea'));
   assert.ok(!root.innerHTML.includes('My note'));
-  const click=dataset=>listeners.click({target:{closest:()=>({dataset})},preventDefault(){}});
+  const click=(dataset,timeStamp)=>listeners.click({target:{closest:()=>({dataset})},timeStamp,detail:1,preventDefault(){}});
   click({action:'topic',topic:'topic'});
   assert.ok(root.innerHTML.includes('PRACTICE'));
   click({action:'section',topic:'topic',kind:'notes'});
@@ -119,7 +157,25 @@ test('opening the workspace writes no default data and the existing rows expand 
   click({action:'record',topic:'topic',record:'note'});
   assert.ok(root.innerHTML.includes('&lt;a long note&gt;'));
   assert.ok(!root.innerHTML.includes('<a long note>'));
+  click({action:'tab',tab:'idea'});
+  assert.equal(win.location.searchParams.get('tab'),'idea');
+  assert.equal(win.location.searchParams.get('category'),'art');
+  assert.match(root.innerHTML,/Bookbinding idea/);
+  assert.doesNotMatch(root.innerHTML,/&lt;A topic&gt;/);
+  new Function('window','document','localStorage','ResizeObserver',source)(win,doc,storage,undefined);
+  assert.match(root.innerHTML,/aria-current="page">IDEA<\/button>/);
+  assert.match(root.innerHTML,/Bookbinding idea/);
   assert.equal(writes.length,0);
+  click({action:'topic',topic:'idea'},1000);
+  click({action:'topic',topic:'idea'},1200);
+  assert.equal(dialog.open,true);
+  assert.match(dialog.innerHTML,/name="stage" value="idea" checked/);
+  Object.assign(fields,{title:'Bookbinding idea',category:'art',stage:'log'});
+  formEvents.submit({preventDefault(){}});
+  assert.equal(dialog.open,false);
+  assert.equal(win.location.searchParams.get('tab'),'log');
+  assert.equal(M.topic(M.parse(values.get(key),mode),'idea').stage,'log');
+  assert.match(root.innerHTML,/aria-current="page">LOG<\/button>/);
 });
 
 test('Admin stores independent information, document links and dated records without prefilled topics',()=>{

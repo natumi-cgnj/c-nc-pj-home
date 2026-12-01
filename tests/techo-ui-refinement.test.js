@@ -44,7 +44,7 @@ test('STOCK and SYSTEM use compact square collection covers without changing EVE
   assert.match(css,/@media\(min-width:900px\)\{\.iv-system-cover\{width:84px;flex-basis:84px\}/);
   assert.match(css,/@media\(max-width:599px\)\{\s*\.iv-system-cover\{width:66px;flex-basis:66px\}/);
   assert.match(event,/\.se-poster\{[^}]*aspect-ratio:3\/4/);
-  assert.match(html,/techo-inventory\.css\?v=20261202-detail-title1/);
+  assert.match(html,/techo-inventory\.css\?v=20261202-shared-grid1/);
 });
 test('expanded collection details use the light shopping bundle treatment rather than full-width sections',()=>{
   const css=read('techo-inventory.css'),event=read('stationery-events.css'),js=read('techo-inventory.js'),html=read('techo.html');
@@ -54,7 +54,7 @@ test('expanded collection details use the light shopping bundle treatment rather
   assert.match(css,/\.iv-detail-heading\.iv-detail-heading-untitled\{justify-content:flex-end\}/);
   assert.match(css,/\.iv-detail-group \.se-bundle-items>\.se-item-row\{padding-block:8px\}/);
   assert.match(event,/\.se-bundle-items\{padding-left:13px;border-left:1px solid var\(--se-section-rule\)\}/);
-  assert.match(html,/techo-inventory\.js\?v=20261202-column-doubletap1/);
+  assert.match(html,/techo-inventory\.js\?v=20261202-shared-columns1/);
 });
 test('shared tag selections preserve exact custom text and dispatch the original field change',()=>{
   const subscribers=new Map(),events=[];
@@ -101,11 +101,11 @@ test('physical photo cards wrap without stretching, and the group editor uses ta
 });
 
 
-test('TECHO desktop GRID uses ten compact equal square columns while mobile and other archives keep their layout',()=>{
-  const css=read('techo-inventory.css'),html=read('techo.html');
-  assert.match(html,/<body class="techo-grid-10">/);
-  assert.match(css,/@media\(min-width:900px\)\{\s*\.techo-grid-10 \.iv-detail-group \.iv-photo-grid\{display:grid;grid-template-columns:repeat\(10,minmax\(0,96px\)\)/);
-  assert.match(css,/\.techo-grid-10 \.iv-detail-group \.iv-photo-grid>\.iv-photo-card\{width:100%;height:auto;aspect-ratio:1;/);
+test('physical archive desktop grids and catalog lanes use ten compact squares and wrap on mobile',()=>{
+  const css=read('techo-inventory.css');
+  for(const page of ['techo','bjd','fandom','etc','life'])assert.match(read(page+'.html'),/<body class="techo-grid-10">/);
+  assert.match(css,/@media\(min-width:900px\)\{\s*\.techo-grid-10 \.iv-detail-group \.iv-photo-grid,\.techo-grid-10 \.ca-lane:not\(\[hidden\]\)\{display:grid;grid-template-columns:repeat\(10,minmax\(0,96px\)\)/);
+  assert.match(css,/\.techo-grid-10 \.iv-detail-group \.iv-photo-grid>\.iv-photo-card,\.techo-grid-10 \.ca-lane>\.ca-tile\{width:100%;height:auto;aspect-ratio:1;/);
   assert.match(css,/\.techo-grid-10 \.iv-detail-group \.iv-photo-grid>\.iv-stock-bundle\{grid-column:1\/-1\}/);
   assert.match(css,/@media\(max-width:599px\)\{\.iv-detail-group \.iv-photo-grid\{--iv-photo-tile:78px;/);
 });

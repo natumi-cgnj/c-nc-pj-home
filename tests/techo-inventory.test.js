@@ -754,7 +754,7 @@ test('Doll, Fandom and Etc use the same complete physical holdings view, preserv
     assert.equal(M.isPresent(M.itemById(state,'spent')),false);
     const page=readModulePage(module);
     for(const script of ['techo-inventory-model.js','techo-inventory.js','techo-inventory.css']){
-      const version=module==='techo'?(script==='techo-inventory-model.js'?'20261202-reset-progress1':script==='techo-inventory.js'?'20261202-column-doubletap1':'20261202-detail-title1'):script==='techo-inventory.js'?'20261201-arrange-blank1':'20261201-collection-layout1';
+      const version=script==='techo-inventory-model.js'?'20261202-reset-progress1':script==='techo-inventory.js'?'20261202-shared-columns1':'20261202-shared-grid1';
       assert.ok(page.includes(script+'?v='+version));
     }
   }
@@ -1409,12 +1409,23 @@ test('Techo edits column metadata without rendering an inventory picker or rever
   assert.equal(data.items.length,seed.items.length);
 });
 
-test('non-Techo collection modules keep their existing member and primary pickers',()=>{
+test('Doll shares compact stock controls and keeps the system member and primary picker',()=>{
   const vm=require('node:vm'),ctx=vm.createContext({PhysicalArchiveModule:'doll'});
   for(const script of ['collection-catalog-model.js','techo-inventory-model.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,'..',script),'utf8'),ctx);
   const model=ctx.TechoInventoryModel,seed=model.createItem(model.empty(),{name:'Doll object',kind:'durable'},'doll-item');
-  const v=workView(seed,'system',null,model,ctx.CollectionCatalogModel);
+  const v=workView(seed,'stock',null,model,ctx.CollectionCatalogModel),stockId=model.itemById(seed,'doll-item').stockGroupId;
   assert.match(v.node('ivDialogRoot').innerHTML,/id="ivGroupPrimaryField"[\s\S]*id="ivMemberPicker"/);
+  assert.match(v.node('ivStockCount').textContent,/1 栏 · 1 件/);
+  v.click('toggle-stock-group',{id:stockId},'viewInventory',{timeStamp:1000,detail:1});
+  assert.match(v.node('ivStockList').innerHTML,/iv-detail-heading-untitled/);
+  assert.doesNotMatch(v.node('ivStockList').innerHTML,/data-action="edit-group"/);
+  v.click('toggle-stock-group',{id:stockId},'viewInventory',{timeStamp:1200,detail:1});
+  assert.equal(v.node('ivGroupDialog').open,true);
+  assert.equal(v.node('ivGroupMembership').hidden,true);
+  v.node('ivGroupName').value='Accessories';v.submit('ivGroupForm');
+  assert.equal(model.itemById(v.read(),'doll-item').stockGroupId,stockId);
+  assert.equal(model.stockGroupById(v.read(),stockId).name,'Accessories');
+  v.setMode('system');
   v.click('add-group',{place:'system'},'viewSystem');v.node('ivGroupName').value='Existing picker';v.click('set-primary',{id:'doll-item'});v.submit('ivGroupForm');
   assert.equal(v.read().groups.find(group=>group.name==='Existing picker').primaryId,'doll-item');
 });

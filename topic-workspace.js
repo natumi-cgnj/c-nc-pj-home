@@ -6,20 +6,41 @@
   const cfg = M.config(mode), key = cfg.key, selectionKey = key + '_category';
   const root = document.getElementById('seRoot'), dialog = document.getElementById('topicDialog');
   const header = document.getElementById('topicHeader');
+  const params = window.location ? new URLSearchParams(window.location.search) : null;
+  const pageTabs = cfg.tabs || [];
+  const isTab = value => pageTabs.some(([key]) => key === value);
+  const requestedTab = params?.get('tab');
   const t = value => window.AppLanguage ? window.AppLanguage.ui(value) : value;
   const h = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const id = () => window.crypto?.randomUUID?.() || 't_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2);
   const button = (action, label, attrs='', cls='se-btn') => '<button type="button" class="'+cls+'" data-action="'+action+'" '+attrs+'>'+label+'</button>';
   const data = (name,value) => 'data-'+name+'="'+h(value)+'"';
   const openTopics = new Set(), openSections = new Set(), openRecords = new Set();
+  let tab = pageTabs.length ? (isTab(requestedTab) ? requestedTab : 'active') : '';
   let db, dbRaw, invalid = false, selected = '', arranging = false, gesture = null, ignoreClickUntil = 0, lastTap = null, dialogToken = 0;
   let toastTimer;
   let syncPending=!!window.CloudSync?.whenReady && !window.__LIMINAL_REDIRECTING;
   try { selected = localStorage.getItem(selectionKey) || ''; } catch (_) {}
+  if (tab && params?.has('category')) selected = params.get('category');
   function raw() { return localStorage.getItem(key); }
+  function remember() {
+    if (!tab || !window.location?.href) return;
+    const url = new URL(window.location.href);
+    url.searchParams.set('tab',tab);
+    if (selected) url.searchParams.set('category',selected);
+    if (url.href !== window.location.href) window.history.replaceState(window.history.state,'',url.href);
+  }
   function choose(categoryId) {
     selected = categoryId;
     try { localStorage.setItem(selectionKey,selected); } catch (_) {}
+  }
+  function switchTab(next) {
+    if (!isTab(next) || tab === next) return;
+    tab = next;
+    arranging = false;
+    lastTap = null;
+    render();
+    window.scrollTo?.(0,0);
   }
   function refresh() {
     try { dbRaw = raw(); db = M.parse(dbRaw,mode); invalid = false; }
@@ -56,13 +77,17 @@
   if (typeof ResizeObserver === 'function') new ResizeObserver(setSticky).observe(header);
   window.addEventListener('resize',setSticky);
   function render() {
+    if (gesture) clearGesture(gesture);
     if (invalid) {
       root.innerHTML = '<div class="se-shell"><p class="se-empty">'+h(t('无法读取栏目存档'))+'</p></div>';
       return;
     }
     const scroll = root.querySelector('.se-tabs')?.scrollLeft || 0;
     const category = M.category(db,selected) || db.categories[0];
-    const topics = db.topics.filter(topic => topic.categoryId === category.id);
+    const topics = M.topicsIn(db,category.id,tab);
+    const count = topics.reduce((total,topic) => total + topic.records.length,0);
+    const bottom = tab ? '<nav class="tw-bottom tab-bar" aria-label="'+cfg.title+'">'+pageTabs.map(([key,label]) =>
+      button('tab',label,data('tab',key)+' aria-current="'+(key===tab?'page':'false')+'"',key===tab?'active':'')).join('')+'</nav>' : '';
     root.innerHTML =
       '<nav class="se-subnav" aria-label="Categories"><div class="se-tabs'+(arranging?' arranging':'')+'">'+
       db.categories.map(c => '<div class="se-tab-wrap" '+data('category-wrap',c.id)+'>'+
@@ -73,22 +98,23 @@
       '</div>'+button('new-category','+ Category','','se-btn se-add-category')+'</nav>'+
       '<div class="se-shell"><div class="se-list-toolbar"><div class="se-heading">'+
         button('heading','<strong>'+h(category.heading)+'</strong>',data('category',category.id)+' title="'+h(t('双击编辑'))+'"','tw-heading')+
-        '<span class="se-count">'+topics.length+'</span></div>'+
+        '<span class="se-count">'+(tab ? topics.length+' 栏 · '+count+' 条' : topics.length)+'</span></div>'+
         button('new-topic','+ '+cfg.noun)+'</div>'+
-      '<div class="se-event-list">'+(topics.length ? topics.map(topicRow).join('') : '<div class="tw-empty"></div>')+'</div></div>';
+      '<div class="se-event-list">'+(topics.length ? topics.map(topicRow).join('') : '<div class="tw-empty"></div>')+'</div></div>'+bottom;
     const tabs = root.querySelector('.se-tabs');
     tabs.scrollLeft = scroll;
     setSticky();
+    remember();
   }
   function topicRow(topic) {
     const expanded = openTopics.has(topic.id);
     const url = cfg.cover===false?'':M.webUrl(topic.cover);
-    return '<article class="se-event-entry tw-topic">'+
+    return '<article class="se-event-entry tw-topic" '+data('topic-row',topic.id)+'>'+
       button('topic',''+(url?'<span class="tw-cover"><img src="'+h(url)+'" alt="" loading="lazy"></span>':'')+
         '<span class="se-event-info"><span class="se-event-name">'+h(topic.title)+'</span>'+
         (topic.summary?'<span class="se-event-location tw-summary">'+h(topic.summary)+'</span>':'')+'</span>',
-        data('topic',topic.id)+' aria-expanded="'+expanded+'"','se-event-card tw-topic-row')+
-      (expanded ? '<div class="se-event-expanded tw-expanded"><div class="se-expanded-tools">'+button('edit-topic','Edit',data('topic',topic.id))+'</div>'+
+        data('topic',topic.id)+' data-sort-handle aria-expanded="'+expanded+'" aria-keyshortcuts="F2" title="'+h(t('双击编辑'))+'"','se-event-card tw-topic-row')+
+      (expanded ? '<div class="se-event-expanded tw-expanded">'+
         (topic.summary?'<div class="tw-description">'+h(topic.summary)+'</div>':'')+
         cfg.sections.map(([kind,label])=>sectionRow(topic,kind,label)).join('')+'</div>' : '')+
       '</article>';
@@ -106,11 +132,11 @@
     const k = topic.id+'/'+r.id, expanded = openRecords.has(k);
     const link = M.webUrl(r.link);
     const name = r.title || String(r.body || '').split(/\r?\n/)[0] || link || t('无标题');
-    return '<div class="tw-record">'+
+    return '<div class="tw-record" '+data('record-row',r.id)+'>'+
       '<div class="se-item-row">'+button('record','<span class="se-row-text"><span class="se-row-name">'+h(name)+'</span>'+
         (!expanded && r.title && r.body?'<span class="se-row-meta tw-record-preview">'+h(r.body)+'</span>':'')+'</span>'+
         (r.date?'<span class="se-row-price tw-date">'+h(r.date.replace(/-/g,'.'))+'</span>':''),
-        data('topic',topic.id)+' '+data('record',r.id)+' aria-expanded="'+expanded+'"','se-row-main')+
+        data('topic',topic.id)+' '+data('record',r.id)+' data-sort-handle aria-expanded="'+expanded+'" aria-keyshortcuts="F2"','se-row-main')+
       '</div>'+
       (expanded?'<div class="tw-record-body">'+(r.body?'<div class="tw-record-copy">'+h(r.body)+'</div>':'')+
         '<div class="tw-record-actions">'+(link?'<a class="se-mini" href="'+h(link)+'" target="_blank" rel="noopener noreferrer">Open</a>':'')+
@@ -237,13 +263,19 @@
     const old=topicId?M.topic(db,topicId):null;
     if(topicId&&!old)return;
     const newId=old?.id||id(), currentCategory=old?.categoryId||selected;
+    const stage=old?M.topicStage(old):tab;
+    const stageField=tab?'<div class="se-label">'+h(t('归属页面'))+'</div><div class="tw-tags" role="group" aria-label="'+h(t('归属页面'))+'">'+
+      pageTabs.map(([key,label])=>'<label class="tw-tag"><input type="radio" name="stage" value="'+key+'"'+(key===stage?' checked':'')+'><span>'+label+'</span></label>').join('')+'</div>':'';
     const fields=input('title',cfg.nameLabel,old?.title,{required:true,max:180})+
       textarea('summary','备注',old?.summary,3)+(cfg.cover===false?'':imageFields(old?.cover))+
       '<div class="se-label">'+h(t('归属分类'))+'</div><div class="tw-tags" role="group" aria-label="'+h(t('归属分类'))+'">'+
-      db.categories.map(c=>'<label class="tw-tag"><input type="radio" name="category" value="'+h(c.id)+'"'+(c.id===currentCategory?' checked':'')+'><span>'+h(c.name)+'</span></label>').join('')+'</div>';
+      db.categories.map(c=>'<label class="tw-tag"><input type="radio" name="category" value="'+h(c.id)+'"'+(c.id===currentCategory?' checked':'')+'><span>'+h(c.name)+'</span></label>').join('')+'</div>'+stageField;
     openDialog((old?'Edit ':'New ')+cfg.noun,fields,ctx=>{
-      mutate(next=>M.saveTopic(next,{id:newId,edit:!!old,categoryId:ctx.value('category'),title:ctx.value('title'),summary:ctx.value('summary'),cover:ctx.value('cover')}),ctx.baseline,
-        item=>{choose(item.categoryId);openTopics.add(newId);});
+      mutate(next=>M.saveTopic(next,{id:newId,edit:!!old,categoryId:ctx.value('category'),title:ctx.value('title'),summary:ctx.value('summary'),cover:ctx.value('cover'),stage:tab?ctx.value('stage')||stage:undefined}),ctx.baseline,
+        item=>{
+          if (tab && tab!==M.topicStage(item)) {tab=M.topicStage(item);window.scrollTo?.(0,0);}
+          choose(item.categoryId);openTopics.add(newId);
+        });
     },{
       remove:old?ctx=>mutate(next=>M.removeTopic(next,newId),ctx.baseline,()=>openTopics.delete(newId)):null,
       confirm:'删除栏目及其中的记录？',setup:cfg.cover===false?undefined:setupCover
@@ -271,15 +303,22 @@
     });
   }
   function toggle(set,key) { if(set.has(key))set.delete(key);else set.add(key);render(); }
-  function editOnDoubleTap(action,category) {
-    const now=Date.now();
-    if(lastTap && lastTap.action===action && lastTap.id===category && now-lastTap.time<360){
+  function previousTap(event,action,id,wasOpen) {
+    const now=Number.isFinite(event.timeStamp)?event.timeStamp:Date.now(), previous=lastTap;
+    const paired=previous?.action===action&&previous.id===id&&now>=previous.time;
+    if (event.detail!==0 && paired && now-previous.time<=450) {
       lastTap=null;
-      if(action==='category')categoryEditor(category);else headingEditor(category);
-      return true;
+      return previous;
     }
-    lastTap={action,id:category,time:now};
-    return false;
+    lastTap=event.detail===0?null:{action,id,time:now,wasOpen};
+    return null;
+  }
+  function foldOrEdit(event,action,id,set,edit) {
+    const previous=previousTap(event,action,id,set.has(id));
+    if(!previous){toggle(set,id);return;}
+    if(previous.wasOpen)set.add(id);else set.delete(id);
+    render();
+    edit();
   }
   function settleCategoryArrangement(event){
     if(!arranging||gesture)return;
@@ -300,25 +339,31 @@
   root.addEventListener('click',event=>{
     const control=event.target.closest('button[data-action]');
     if(!control || invalid)return;
-    const {action,category,topic,kind,record}=control.dataset;
-    if(action==='category'&&Date.now()<ignoreClickUntil){event.preventDefault();return;}
+    const {action,category,topic,kind,record,tab:nextTab}=control.dataset;
+    if(event.detail!==0&&Date.now()<ignoreClickUntil){event.preventDefault();return;}
+    if(!['category','heading','topic','record'].includes(action))lastTap=null;
     try {
-      if(action==='category'){
-        if(editOnDoubleTap(action,category))return;
+      if(action==='tab')switchTab(nextTab);
+      else if(action==='category'){
+        if(previousTap(event,action,category)){categoryEditor(category);return;}
         arranging=false;
         if(selected!==category){choose(category);render();}
         else root.querySelector('.se-tabs')?.classList.remove('arranging');
-      }else if(action==='heading')editOnDoubleTap(action,category);
+      }else if(action==='heading'){
+        if(previousTap(event,action,category))headingEditor(category);
+      }
       else if(action==='new-category')categoryEditor();
       else if(action==='remove-category'){
-        if(db.categories.length<2 || !window.confirm(t('删除分类？其中的栏目会移至第一个分类。')))return;
-        mutate(next=>M.removeCategory(next,category),undefined,destination=>{if(selected===category)choose(destination);});
+        if(!arranging || db.categories.length<2 || !window.confirm(t('删除分类？其中的栏目会移至第一个分类。')))return;
+        mutate(next=>M.removeCategory(next,category),dbRaw,destination=>{
+          arranging=false;
+          if(selected===category)choose(destination);
+        });
       }else if(action==='new-topic')topicEditor();
-      else if(action==='edit-topic')topicEditor(topic);
-      else if(action==='topic')toggle(openTopics,topic);
+      else if(action==='topic')foldOrEdit(event,action,topic,openTopics,()=>topicEditor(topic));
       else if(action==='section')toggle(openSections,topic+'/'+kind);
       else if(action==='new-record')recordEditor(topic,kind);
-      else if(action==='record')toggle(openRecords,topic+'/'+record);
+      else if(action==='record')foldOrEdit(event,action,topic+'/'+record,openRecords,()=>recordEditor(topic,null,record));
       else if(action==='edit-record')recordEditor(topic,null,record);
     }catch(error){fail(error);}
   });
@@ -326,54 +371,103 @@
   root.addEventListener('keydown',event=>{
     const control=event.target.closest('button[data-action]');
     if(!control || event.key!=='F2')return;
-    const {action,category}=control.dataset;
-    if(action==='category'||action==='heading'){
-      event.preventDefault();
-      if(action==='category')categoryEditor(category);else headingEditor(category);
-    }
+    const {action,category,topic,record}=control.dataset;
+    if(!['category','heading','topic','record'].includes(action))return;
+    event.preventDefault();
+    lastTap=null;
+    if(action==='category')categoryEditor(category);
+    else if(action==='heading')headingEditor(category);
+    else if(action==='topic')topicEditor(topic);
+    else recordEditor(topic,null,record);
   });
   root.addEventListener('contextmenu',event=>{
-    if(event.target.closest('button[data-action=category]'))event.preventDefault();
+    if(event.target.closest('[data-sort-handle],button[data-action=category]'))event.preventDefault();
   });
-  // The familiar category long-press shows delete controls and permits drag
-  // sorting. A quick horizontal swipe scrolls the tab strip without a reorder.
-  root.addEventListener('pointerdown',event=>{
-    const control=event.target.closest('button[data-action=category]');
-    if(!control || event.button!==0 || gesture)return;
-    const tabs=control.closest('.se-tabs'), wrap=control.closest('.se-tab-wrap');
-    gesture={pointer:event.pointerId,id:control.dataset.category,target:control.dataset.category,tabs,wrap,x:event.clientX,y:event.clientY,scroll:tabs.scrollLeft,active:false,swipe:false};
-    const g=gesture;
+  root.addEventListener('dragstart',event=>{
+    if(event.target.closest('[data-sort-handle]'))event.preventDefault();
+  });
+  const sortRows={
+    category:['[data-category-wrap]','categoryWrap'],
+    topic:['[data-topic-row]','topicRow'],
+    record:['[data-record-row]','recordRow']
+  };
+  function beginGesture(control,kind,pointer,x,y) {
+    if(!control||gesture||invalid||syncPending||dialog.open)return;
+    const action=control.dataset.action;
+    if(!Object.hasOwn(sortRows,action))return;
+    const horizontal=action==='category';
+    const [selector,field]=sortRows[action], row=control.closest(selector);
+    const container=horizontal?control.closest('.se-tabs'):row?.parentElement;
+    if(!row||!container)return;
+    const id=control.dataset[action];
+    const move=horizontal? (next,target)=>M.moveCategory(next,id,target)
+      :action==='topic'? (next,target)=>M.moveTopic(next,selected,tab,id,target)
+      : (next,target)=>M.moveRecord(next,control.dataset.topic,M.record(next,control.dataset.topic,id)?.kind,id,target);
+    const g=gesture={kind,pointer,id,target:id,row,container,selector,field,move,horizontal,
+      x,y,scroll:container.scrollLeft,baseline:dbRaw,active:false,swipe:false,targetRow:null};
     g.timer=setTimeout(()=>{
       if(gesture!==g)return;
-      arranging=true;g.active=true;g.tabs.classList.add('arranging');g.wrap.classList.add('dragging');
+      g.active=true;
+      if(horizontal){arranging=true;container.classList.add('arranging');}
+      row.classList.add('dragging');
       lastTap=null;
+      try {if(kind==='pointer')container.setPointerCapture?.(pointer);} catch (_) {}
     },450);
+  }
+  root.addEventListener('pointerdown',event=>{
+    const control=event.target.closest('button[data-action]');
+    if(event.button===0&&(event.pointerType!=='touch'||control?.dataset.action==='category')){
+      beginGesture(control,'pointer',event.pointerId,event.clientX,event.clientY);
+    }
   });
-  window.addEventListener('pointermove',event=>{
-    const g=gesture;if(!g || event.pointerId!==g.pointer)return;
-    const dx=event.clientX-g.x,dy=event.clientY-g.y;
+  function moveGesture(kind,pointer,x,y,event) {
+    const g=gesture;if(!g||g.kind!==kind||g.pointer!==pointer)return;
+    const dx=x-g.x,dy=y-g.y;
     if(!g.active) {
-      if(Math.abs(dx)>9||Math.abs(dy)>9) {clearTimeout(g.timer);g.swipe=true;}
-      if(g.swipe)g.tabs.scrollLeft=g.scroll-dx;
+      if(Math.hypot(dx,dy)>9){clearTimeout(g.timer);g.swipe=true;lastTap=null;}
+      if(g.horizontal&&g.swipe&&Math.abs(dx)>Math.abs(dy)){g.container.scrollLeft=g.scroll-dx;event.preventDefault?.();}
       return;
     }
-    const candidate=document.elementFromPoint(event.clientX,event.clientY)?.closest('[data-category-wrap]');
-    if(candidate && g.tabs.contains(candidate))g.target=candidate.dataset.categoryWrap;
-    g.tabs.querySelectorAll('.tw-drop-target').forEach(node=>node.classList.remove('tw-drop-target'));
-    if(candidate&&g.tabs.contains(candidate)&&g.target!==g.id)candidate.classList.add('tw-drop-target');
-  });
-  function finishGesture(event,cancel=false) {
-    const g=gesture;if(!g||event.pointerId!==g.pointer)return;
+    if(event.cancelable===false){clearGesture(g);return;}
+    event.preventDefault?.();
+    const candidate=document.elementFromPoint(x,y)?.closest(g.selector);
+    g.targetRow?.classList.remove('tw-drop-target');
+    g.targetRow=candidate&&g.container.contains(candidate)?candidate:null;
+    g.target=g.targetRow?.dataset[g.field]||g.id;
+    if(g.target!==g.id)g.targetRow.classList.add('tw-drop-target');
+  }
+  function clearGesture(g) {
     clearTimeout(g.timer);gesture=null;
-    g.wrap.classList.remove('dragging');
-    g.tabs.querySelectorAll('.tw-drop-target').forEach(node=>node.classList.remove('tw-drop-target'));
+    g.row.classList.remove('dragging');
+    g.targetRow?.classList.remove('tw-drop-target');
     if(g.active||g.swipe)ignoreClickUntil=Date.now()+500;
+    try {if(g.kind==='pointer'&&g.container.hasPointerCapture?.(g.pointer))g.container.releasePointerCapture(g.pointer);} catch (_) {}
+  }
+  function finishGesture(kind,pointer,cancel=false) {
+    const g=gesture;if(!g||g.kind!==kind||g.pointer!==pointer)return;
+    clearGesture(g);
     if(!cancel&&g.active&&g.target!==g.id){
-      try{mutate(next=>M.moveCategory(next,g.id,g.target));}catch(error){fail(error);}
+      try{mutate(next=>g.move(next,g.target),g.baseline);}catch(error){fail(error);refresh();}
     }
   }
-  window.addEventListener('pointerup',event=>finishGesture(event));
-  window.addEventListener('pointercancel',event=>finishGesture(event,true));
+  window.addEventListener('pointermove',event=>moveGesture('pointer',event.pointerId,event.clientX,event.clientY,event),{passive:false});
+  window.addEventListener('pointerup',event=>finishGesture('pointer',event.pointerId));
+  window.addEventListener('pointercancel',event=>finishGesture('pointer',event.pointerId,true));
+  window.addEventListener('blur',()=>{if(gesture)clearGesture(gesture);});
+  root.addEventListener('touchstart',event=>{
+    if(event.touches.length!==1){if(gesture?.kind==='touch')clearGesture(gesture);return;}
+    const control=event.target.closest('button[data-sort-handle]'), point=event.touches[0];
+    beginGesture(control,'touch',point.identifier,point.clientX,point.clientY);
+  },{passive:true});
+  root.addEventListener('touchmove',event=>{
+    const point=event.touches[0];
+    if(point)moveGesture('touch',point.identifier,point.clientX,point.clientY,event);
+  },{passive:false});
+  for(const type of ['touchend','touchcancel']){
+    root.addEventListener(type,event=>{
+      for(const point of event.changedTouches)finishGesture('touch',point.identifier,type==='touchcancel');
+    });
+  }
   window.addEventListener('storage',event=>{if(event.key===key||event.key===null)refresh();});
   window.addEventListener('liminal-cloud-ready',()=>{syncPending=false;refresh();});
   if(syncPending){window.CloudSync.whenReady().then(()=>{syncPending=false;refresh();},()=>{syncPending=false;refresh();});}

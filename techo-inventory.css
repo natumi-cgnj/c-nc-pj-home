@@ -138,9 +138,9 @@
 /* Finished STOCK entries have only a quiet text status, not a progress ring. */
 .iv-photo-actions .iv-stock-finished{font-size:10px;min-height:24px;padding:2px 6px;line-height:1.2;white-space:nowrap;border-radius:4px;background:rgba(255,255,255,.94);border:1px solid #ece9e5;color:#a39d94}
 
-/* Exactly ten compact square tiles per row on wide TECHO screens. */
+/* Ten compact square tiles per row on wide archive screens. */
 @media(min-width:900px){
-  .techo-grid-10 .iv-detail-group .iv-photo-grid{display:grid;grid-template-columns:repeat(10,minmax(0,96px));justify-content:start;align-content:start}
-  .techo-grid-10 .iv-detail-group .iv-photo-grid>.iv-photo-card{width:100%;height:auto;aspect-ratio:1;align-self:start}
+  .techo-grid-10 .iv-detail-group .iv-photo-grid,.techo-grid-10 .ca-lane:not([hidden]){display:grid;grid-template-columns:repeat(10,minmax(0,96px));justify-content:start;align-content:start}
+  .techo-grid-10 .iv-detail-group .iv-photo-grid>.iv-photo-card,.techo-grid-10 .ca-lane>.ca-tile{width:100%;height:auto;aspect-ratio:1;align-self:start}
   .techo-grid-10 .iv-detail-group .iv-photo-grid>.iv-stock-bundle{grid-column:1/-1}
 }

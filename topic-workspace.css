@@ -10,6 +10,11 @@ button,input,textarea{font-family:inherit}
 .back{font-size:13px;color:#bbb;text-decoration:none}
 .top-right .back{font-size:11px}
 #viewEvents.tw-view{min-height:calc(100dvh - 55px)}
+body:has(.tw-bottom){padding-bottom:calc(55px + env(safe-area-inset-bottom,0px))}
+.tw-bottom{position:fixed;inset:auto 0 0;display:flex;z-index:80;padding:0 12px env(safe-area-inset-bottom,0px);border-top:1px solid #eee;background:rgba(255,255,255,.94);backdrop-filter:blur(12px)}
+.tw-bottom button{position:relative;flex:1;min-height:38px;padding:12px 0;border:0;background:none;color:#aaa;font:inherit;font-size:10px;letter-spacing:.25px;cursor:pointer;touch-action:manipulation}
+.tw-bottom button.active{color:#4e4a44}
+.tw-bottom button.active::before{content:"";position:absolute;top:0;left:36%;right:36%;height:1px;background:#9c907c}
 .tw-heading{border:0;background:none;color:var(--se-copy);text-align:left;cursor:pointer;min-width:0;user-select:none}
 .tw-heading strong{display:block;font-size:13px;font-weight:500;line-height:1.5;letter-spacing:.35px;overflow-wrap:anywhere}
 .tw-empty{min-height:56px}
@@ -33,7 +38,9 @@ button,input,textarea{font-family:inherit}
 .tw-category-moves{display:flex;justify-content:flex-end;gap:20px;padding-top:6px}
 .tw-category-moves button{font-size:17px;min-width:36px}
 .se-tabs.arranging{padding-right:17px}
-.tw-drop-target{box-shadow:inset 2px 0 0 #c69a42}
+.se-tabs .tw-drop-target{box-shadow:inset 2px 0 0 #c69a42}
+.tw-topic.tw-drop-target,.tw-record.tw-drop-target{box-shadow:inset 0 2px 0 #c69a42}
+.tw-topic.dragging>.tw-topic-row,.tw-record.dragging>.se-item-row{opacity:.55;cursor:grabbing}
 #topicDialog{--se-line:#efede9;--se-accent:#9b7d41;--se-copy:#625e5a;--se-muted:#8e8a84;--se-section-rule:rgba(176,138,90,.28)}
 #topicDialog .se-form .tw-tag input{position:absolute;opacity:0;width:1px;height:1px;min-width:0;padding:0;border:0}
 .tw-tags{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin-top:7px}
@@ -43,5 +50,6 @@ button,input,textarea{font-family:inherit}
 .tw-tag input:focus-visible+span{outline:1px solid #9b7d41;outline-offset:2px}
 #topicDialog .se-image-actions .remove{color:#999}
 #topicToast{bottom:20px}
+body:has(.tw-bottom) #topicToast{bottom:calc(52px + env(safe-area-inset-bottom,0px))}
 @media(min-width:900px){.tw-topic-row{min-height:92px;padding:16px 0}.tw-heading strong{font-size:14px}}
 @media(max-width:599px){.tw-topic-row{min-height:72px;gap:12px}.tw-cover{width:68px;flex-basis:68px}.tw-records{padding-left:10px!important}}

@@ -5,13 +5,16 @@
   else root.TopicWorkspaceModel = api;
 })(globalThis, function () {
   'use strict';
+  const WORK_TABS = Object.freeze([['log','LOG'],['idea','IDEA'],['active','ACTIVE']]);
   const CONFIG = Object.freeze({
     earn: {
       key: 'earn_topics_v1', title: 'Earn', noun: 'Source', nameLabel: '收入来源',
+      tabs: WORK_TABS,
       sections: [['resources','RESOURCES'],['log','LOG'],['notes','NOTES'],['results','RESULTS']]
     },
     learn: {
       key: 'learn_topics_v1', title: 'Learn', noun: 'Topic', nameLabel: '学习主题',
+      tabs: WORK_TABS,
       sections: [['resources','RESOURCES'],['notes','NOTES'],['log','PRACTICE'],['results','RESULTS']]
     },
     admin: {
@@ -24,6 +27,8 @@
     if (!value) throw new Error(message);
     return value;
   };
+  const validStage = stage => WORK_TABS.some(([value]) => value === stage);
+  const topicStage = entry => entry.stage ?? 'active';
   function config(mode) {
     return requireValue(CONFIG[mode], 'invalid workspace');
   }
@@ -40,7 +45,7 @@
     } catch (_) { return ''; }
   }
   function validate(db, mode) {
-    const kinds = config(mode).sections.map(section => section[0]);
+    const cfg = config(mode), kinds = cfg.sections.map(section => section[0]);
     const stringFields = (object, fields) => fields.every(field => object[field] == null || typeof object[field] === 'string');
     requireValue(db && db.version === 1 && Array.isArray(db.categories) && db.categories.length && Array.isArray(db.topics), '无法读取栏目存档');
     const cats = new Set(), ids = new Set(), entries = new Set();
@@ -50,6 +55,7 @@
     }
     for (const topic of db.topics) {
       requireValue(topic && text(topic.id) && text(topic.title) && cats.has(topic.categoryId) && !ids.has(topic.id) && Array.isArray(topic.records) && stringFields(topic,['summary','cover']), '栏目存档不完整');
+      requireValue(!cfg.tabs || validStage(topicStage(topic)), '无效栏目页面');
       ids.add(topic.id);
       for (const record of topic.records) {
         requireValue(record && text(record.id) && kinds.includes(record.kind) && !entries.has(record.id) && stringFields(record,['title','body','date','link']), '记录存档不完整');
@@ -65,6 +71,7 @@
   const category = (db,id) => db.categories.find(c => c.id === id);
   const topic = (db,id) => db.topics.find(t => t.id === id);
   const record = (db,topicId,id) => topic(db,topicId)?.records.find(r => r.id === id);
+  const topicsIn = (db,categoryId,stage) => db.topics.filter(t => t.categoryId === categoryId && (!stage || topicStage(t) === stage));
   function saveCategory(db, draft) {
     const name = requireValue(text(draft.name), '请输入分类名称');
     requireValue(!db.categories.some(c => c.id !== draft.id && c.name.toLowerCase() === name.toLowerCase()), '分类名称已存在');
@@ -103,6 +110,7 @@
     requireValue(!text(rawCover) || cover,'图片链接无效');
     const value = {...(existing || {}), id:requireValue(text(draft.id),'无效栏目'), categoryId:draft.categoryId,
       title:requireValue(text(draft.title),'请输入栏目名称'), summary:text(draft.summary === undefined ? existing?.summary : draft.summary), cover, records:existing?.records || []};
+    if (draft.stage !== undefined) value.stage = requireValue(validStage(draft.stage) && draft.stage,'无效栏目页面');
     if (existing) Object.assign(existing,value);
     else db.topics.push(value);
     return value;
@@ -110,6 +118,19 @@
   function removeTopic(db,id) {
     requireValue(topic(db,id),'栏目已不存在');
     db.topics = db.topics.filter(t => t.id !== id);
+  }
+  function reorderWithin(rows,selection,id,targetId) {
+    const from = selection.findIndex(entry => entry.id === id), to = selection.findIndex(entry => entry.id === targetId);
+    requireValue(from >= 0 && to >= 0,'顺序已更新，请重试');
+    if (from === to) return rows;
+    const members = new Set(selection);
+    const [moved] = selection.splice(from,1);
+    selection.splice(to,0,moved);
+    let index = 0;
+    return rows.map(entry => members.has(entry) ? selection[index++] : entry);
+  }
+  function moveTopic(db,categoryId,stage,id,targetId) {
+    db.topics = reorderWithin(db.topics,topicsIn(db,categoryId,stage),id,targetId);
   }
   function saveRecord(db,mode,topicId,draft) {
     const parent = requireValue(topic(db,topicId),'栏目已不存在');
@@ -129,5 +150,9 @@
     requireValue(record(db,topicId,id),'记录已不存在');
     parent.records = parent.records.filter(r => r.id !== id);
   }
-  return {config,empty,parse,validate,webUrl,category,topic,record,saveCategory,removeCategory,moveCategory,renameHeading,saveTopic,removeTopic,saveRecord,removeRecord};
+  function moveRecord(db,topicId,kind,id,targetId) {
+    const parent = requireValue(topic(db,topicId),'栏目已不存在');
+    parent.records = reorderWithin(parent.records,parent.records.filter(r => r.kind === kind),id,targetId);
+  }
+  return {config,empty,parse,validate,webUrl,category,topic,record,topicStage,topicsIn,saveCategory,removeCategory,moveCategory,renameHeading,saveTopic,removeTopic,moveTopic,saveRecord,removeRecord,moveRecord};
 });
