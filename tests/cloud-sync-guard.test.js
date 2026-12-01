@@ -631,9 +631,14 @@ async function testTechoInventorySyncAndBackupKeepReferenceArchiveSeparate() {
   const key = M.KEY;
   const archive = {version:4, items:[{id:'reference',name:'Original reference card'}], lists:[]};
   let original = M.createItem(M.empty(),{name:'mt',kind:'consumable'},'tape');
-  original = M.createItem(original,{name:'Rollbahn',kind:'retained',remaining:'finished'},'notebook');
+  original = M.createItem(original,{name:'Rollbahn',kind:'retained',remaining:'low'},'notebook');
   original = M.saveGroup(original,{name:'My set',primaryId:'notebook',memberIds:['tape']},null,'set');
-  original = M.logCompletion(original,'set',{completedId:'notebook',date:'2026-11-30'},'completion');
+  original = M.setRemaining(original,'notebook','finished',{date:'2026-11-30'});
+  assert.equal(M.placement(M.itemById(original,'notebook')),'stock');
+  assert.equal(M.itemById(original,'notebook').groupId,null);
+  assert.equal(M.stockItems(original).length,2);
+  assert.equal(original.history[0].completedId,'notebook');
+  assert.equal(original.history[0].date,'2026-11-30');
   const env = makeEnvironment({pathname:'/techo.html',remoteValue:{},localValue:{},
     localStates:{techo_archive_db:archive},remoteStates:{techo_archive_db:archive,[key]:original},alreadyReloaded:true});
   await env.window.CloudSync.whenReady();
