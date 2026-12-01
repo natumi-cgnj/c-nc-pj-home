@@ -330,9 +330,14 @@ test('the same grouped and active items stay in STOCK while SYSTEM adds or remov
   v.setMode('system');
   v.click('add-group',{},'viewSystem');
   v.node('ivGroupName').value='新组合';
-  v.click('set-primary',{id:'charm'});v.submit('ivGroupForm');
+  v.submit('ivGroupForm');
   const group=v.read().groups.find(group=>group.name==='新组合');
-  assert.equal(group.primaryId,'charm');assert.equal(v.read().items.length,5);
+  assert.equal(group.primaryId,null);assert.equal(inv.members(v.read(),group.id).length,0);
+  v.setMode('stock');v.click('toggle-use',{id:'charm'},'viewInventory');
+  v.setMode('system');v.click('edit-item',{id:'charm'},'viewSystem');
+  v.node('ivItemGroup').value=group.id;v.change('ivItemGroup');v.submit('ivItemForm');
+  assert.equal(inv.groupById(v.read(),group.id).primaryId,null);assert.equal(inv.itemById(v.read(),'charm').groupId,group.id);
+  assert.equal(v.read().items.length,5);
   assert.match(system(),/新组合/);
   v.click('edit-group',{id:group.id},'viewSystem');v.click('delete-group');
   assert.equal(inv.placement(inv.itemById(v.read(),'charm')),'stock');
@@ -426,16 +431,23 @@ test('both EVENT-style category strips edit independent headings, reorder, delet
   v.node('ivPageName').value='Washi Collection';v.submit('ivPageForm');assert.equal(v.node('ivStockHeading').textContent,'Washi Collection');
   clickStock('page-tab',{id:page.id});clickStock('page-tab',{id:page.id});assert.equal(v.node('ivPageName').value,'Tape');
   v.node('ivPageName').value='MASKING';v.submit('ivPageForm');assert.equal(v.node('ivStockHeading').textContent,'Washi Collection');assert.match(v.node('ivStockCustomTabs').innerHTML,/>MASKING<\/button>/);
-  clickStock('add-group');v.node('ivGroupName').value='mt';v.click('toggle-member',{id:'tape'});v.submit('ivGroupForm');
-  const group=v.read().stockGroups.find(group=>group.name==='mt');assert.equal(group.pageId,page.id);assert.match(v.node('ivStockList').innerHTML,/mt 纸胶带/);
+  clickStock('add-group');v.node('ivGroupName').value='mt';v.submit('ivGroupForm');
+  const group=v.read().stockGroups.find(group=>group.name==='mt');assert.equal(group.pageId,page.id);
+  clickStock('edit-item',{id:'tape'});v.node('ivItemStockPage').value=page.id;v.change('ivItemStockPage');v.node('ivItemStockGroup').value=group.id;v.submit('ivItemForm');
+  assert.match(v.node('ivStockList').innerHTML,/mt 纸胶带/);
   const afterRefresh=workView(v.read(),'stock',v.window.sessionStorage);assert.equal(afterRefresh.node('ivStockHeading').textContent,'Washi Collection');
   assert.match(afterRefresh.node('ivStockCustomTabs').innerHTML,/class="se-custom-tab active"[^>]*>MASKING/);
   const drag=v.dragPage('stock',page.id);assert.equal(v.node('ivStockTabs').classList.contains('arranging'),true);drag.move(-50);drag.finish();
   assert.deepEqual(inv.pages(v.read(),'stock').map(page=>page.id),[page.id,stockDefault]);
   clickStock('delete-page',{id:page.id});assert.equal(v.read().stockPages.length,1);assert.equal(inv.stockGroupById(v.read(),group.id).pageId,stockDefault);assert.equal(v.read().items.length,5);
   v.setMode('system');clickSystem('new-page');v.node('ivPageName').value='Notebooks';v.submit('ivPageForm');
-  const systemPage=v.read().systemPages.find(page=>page.name==='Notebooks');clickSystem('add-group');v.node('ivGroupName').value='FREAKS M5';v.click('set-primary',{id:'notebook-a'});v.click('toggle-member',{id:'refill'});v.submit('ivGroupForm');
-  const system=v.read().groups.find(group=>group.name==='FREAKS M5');assert.equal(system.pageId,systemPage.id);assert.match(v.node('ivSystemList').innerHTML,/替换内页/);
+  const systemPage=v.read().systemPages.find(page=>page.name==='Notebooks');clickSystem('add-group');v.node('ivGroupName').value='FREAKS M5';v.submit('ivGroupForm');
+  const system=v.read().groups.find(group=>group.name==='FREAKS M5');assert.equal(system.pageId,systemPage.id);
+  for(const id of ['notebook-a','refill']){
+    v.setMode('stock');clickStock('toggle-use',{id});v.setMode('system');
+    clickSystem('edit-item',{id});v.node('ivItemGroup').value=system.id;v.change('ivItemGroup');v.submit('ivItemForm');
+  }
+  assert.match(v.node('ivSystemList').innerHTML,/替换内页/);
   const systemRefresh=workView(v.read(),'system',v.window.sessionStorage);assert.equal(systemRefresh.node('ivSystemHeading').textContent,'Notebooks');
   assert.equal(systemRefresh.window.TechoInventoryPage.openStoredItem('refill'),true);assert.equal(systemRefresh.node('ivSystemHeading').textContent,'Notebooks');
   systemRefresh.click('close-item');
@@ -653,8 +665,10 @@ test('SYSTEM completion returns both kinds of finished objects to STOCK and hist
   v.click('toggle-history',{id:page},'viewSystem');v.click('toggle-history-entry',{id:entry.id},'viewSystem');
   let historyHTML=html().split('class="iv-history-section"')[1];assert.match(historyHTML,/HISTORY/);assert.match(historyHTML,/狐狸挂件/);assert.match(historyHTML,/group-original\.jpg/);
   assert.doesNotMatch(historyHTML,/data-action="(?:cycle-progress|edit-item|toggle-use)"/);
-  v.click('add-group',{place:'system'},'viewSystem');v.node('ivGroupName').value='Next notebook';v.click('set-primary',{id:'charm'});v.submit('ivGroupForm');
-  assert.notEqual(inv.itemById(v.read(),'charm').groupId,'daily');assert.ok(inv.historyById(v.read(),entry.id).items.some(item=>item.id==='charm'));
+  v.click('add-group',{place:'system'},'viewSystem');v.node('ivGroupName').value='Next notebook';v.submit('ivGroupForm');
+  const nextGroup=v.read().groups.find(group=>group.name==='Next notebook');
+  v.click('edit-item',{id:'charm'},'viewSystem');v.node('ivItemGroup').value=nextGroup.id;v.change('ivItemGroup');v.submit('ivItemForm');
+  assert.equal(inv.itemById(v.read(),'charm').groupId,nextGroup.id);assert.ok(inv.historyById(v.read(),entry.id).items.some(item=>item.id==='charm'));
   const refreshed=workView(inv.removeGroup(v.read(),'daily'),'system',v.window.sessionStorage);
   assert.match(refreshed.node('ivSystemList').innerHTML,/HISTORY/);refreshed.click('toggle-history',{id:page},'viewSystem');refreshed.click('toggle-history-entry',{id:entry.id},'viewSystem');
   historyHTML=refreshed.node('ivSystemList').innerHTML.split('class="iv-history-section"')[1];assert.match(historyHTML,/Daily notebook/);assert.match(historyHTML,/狐狸挂件/);assert.match(historyHTML,/iv-progress-static/);
@@ -710,7 +724,11 @@ test('editing stock collections includes grouped and in-use records without chan
   assert.equal(inv.itemById(state,'notebook-b').inUse,true);
   assert.equal(state.items.length,5);
   const v=workView(state,'stock');v.click('edit-group',{place:'stock',id:'all-held'},'viewInventory');
-  assert.match(v.node('ivMemberPicker').innerHTML,/Rollbahn 换芯本/);assert.match(v.node('ivMemberPicker').innerHTML,/Rollbahn 消耗本/);
+  assert.doesNotMatch(v.node('ivDialogRoot').innerHTML,/ivMemberPicker|ivMemberQuery|ivGroupPrimaryField/);
+  v.node('ivGroupName').value='Renamed held';v.submit('ivGroupForm');
+  assert.equal(inv.stockGroupById(v.read(),'all-held').name,'Renamed held');
+  assert.deepEqual(inv.stockGroupItems(v.read(),'all-held').map(i=>i.id).sort(),['notebook-a','notebook-b','tape']);
+  assert.deepEqual(v.read().items,state.items);
 });
 test('Doll, Fandom and Etc use the same complete physical holdings view, preserving their separate working views',()=>{
   const vm=require('node:vm');
@@ -734,7 +752,7 @@ test('Doll, Fandom and Etc use the same complete physical holdings view, preserv
     assert.equal(M.isPresent(M.itemById(state,'spent')),false);
     const page=readModulePage(module);
     for(const script of ['techo-inventory-model.js','techo-inventory.js','techo-inventory.css']){
-      const version=module==='techo'?(script.endsWith('.css')?'20261201-grid-ten1':script==='techo-inventory.js'?'20261202-page-count1':'20261202-reset-progress1'):script==='techo-inventory.js'?'20261201-arrange-blank1':'20261201-collection-layout1';
+      const version=module==='techo'?(script.endsWith('.css')?'20261201-grid-ten1':script==='techo-inventory.js'?'20261202-column-metadata1':'20261202-reset-progress1'):script==='techo-inventory.js'?'20261201-arrange-blank1':'20261201-collection-layout1';
       assert.ok(page.includes(script+'?v='+version));
     }
   }
@@ -1347,4 +1365,54 @@ test('Techo category headers show columns and unique physical items on the selec
   assert.equal(stock(),'1 栏 · 1 件','another category has its own count');
   const refreshed=workView(v.read(),'stock',v.window.sessionStorage);
   assert.equal(refreshed.node('ivStockCount').textContent,'1 栏 · 1 件');
+});
+
+test('Techo edits column metadata without rendering an inventory picker or reverting newer item assignments',()=>{
+  let seed=fixture();
+  seed=inv.addPage(seed,'stock','Pens','pens-stock');
+  seed=inv.addPage(seed,'system','Reorganized','new-system');
+  seed=inv.saveStockGroup(seed,{name:'My stationery',memberIds:['notebook-a','tape','refill']},null,'stock-column');
+  seed=inv.updateItem(seed,'tape',{stockBundle:'mt collection'});
+  seed=inv.setRemaining(seed,'refill','finished');
+  seed=inv.saveGroup(seed,{name:'Original system',primaryId:'notebook-a',memberIds:['tape'],image:'https://example.test/cover.jpg'},null,'daily');
+  const v=workView(seed,'stock');
+  const markup=v.node('ivDialogRoot').innerHTML;
+  assert.doesNotMatch(markup,/id="ivGroupPrimaryField"|id="ivMemberPicker"|id="ivMemberQuery"|id="ivMemberCount"/);
+  assert.match(markup,/id="ivGroupName"[\s\S]*id="ivGroupEditPhoto"[\s\S]*id="ivGroupPage"[\s\S]*id="ivGroupLayout"/);
+  v.click('edit-group',{place:'stock',id:'stock-column'},'viewInventory');
+  // An item assigned from another window while the dialog is open must remain
+  // assigned after the user edits the column's metadata.
+  let latest=inv.updateItem(v.read(),'charm',{stockGroupId:'stock-column'});
+  latest=inv.updateItem(latest,'refill',{stockGroupId:inv.itemById(latest,'notebook-b').stockGroupId});
+  v.storage.data.set(inv.KEY,JSON.stringify(latest));v.storageEvent(inv.KEY);
+  const originalItems=JSON.stringify(latest.items);
+  v.node('ivGroupName').value='Changed stock';v.node('ivGroupPage').value='pens-stock';v.node('ivGroupLayout').value='grid';v.submit('ivGroupForm');
+  assert.equal(v.node('ivGroupDialog').open,false);
+  assert.equal(inv.stockGroupById(v.read(),'stock-column').name,'Changed stock');
+  assert.equal(inv.stockGroupById(v.read(),'stock-column').pageId,'pens-stock');
+  assert.equal(inv.stockGroupById(v.read(),'stock-column').layout,'grid');
+  assert.equal(JSON.stringify(v.read().items),originalItems,'metadata edits do not change stock membership, bundles or usage');
+  v.setMode('system');v.click('edit-group',{place:'system',id:'daily'},'viewSystem');
+  latest=inv.updateItem(v.read(),'charm',{groupId:'daily'});
+  latest=inv.updateItem(latest,'tape',{groupId:null,inUse:false});
+  v.storage.data.set(inv.KEY,JSON.stringify(latest));v.storageEvent(inv.KEY);
+  v.node('ivGroupName').value='Changed system';v.node('ivGroupPage').value='new-system';v.node('ivGroupLayout').value='grid';v.submit('ivGroupForm');
+  assert.equal(v.node('ivGroupDialog').open,false);
+  const data=v.read(),group=inv.groupById(data,'daily');
+  assert.equal(group.name,'Changed system');assert.equal(group.pageId,'new-system');assert.equal(group.layout,'grid');
+  assert.equal(group.primaryId,'notebook-a');assert.equal(group.image,'https://example.test/cover.jpg');
+  assert.deepEqual(inv.members(data,'daily').map(item=>item.id).sort(),['charm','notebook-a']);
+  assert.equal(inv.itemById(data,'charm').systemPageId,'new-system');
+  assert.equal(inv.itemById(data,'tape').groupId,null);assert.equal(inv.itemById(data,'tape').stockBundle,'mt collection');
+  assert.equal(data.items.length,seed.items.length);
+});
+
+test('non-Techo collection modules keep their existing member and primary pickers',()=>{
+  const vm=require('node:vm'),ctx=vm.createContext({PhysicalArchiveModule:'doll'});
+  for(const script of ['collection-catalog-model.js','techo-inventory-model.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,'..',script),'utf8'),ctx);
+  const model=ctx.TechoInventoryModel,seed=model.createItem(model.empty(),{name:'Doll object',kind:'durable'},'doll-item');
+  const v=workView(seed,'system',null,model,ctx.CollectionCatalogModel);
+  assert.match(v.node('ivDialogRoot').innerHTML,/id="ivGroupPrimaryField"[\s\S]*id="ivMemberPicker"/);
+  v.click('add-group',{place:'system'},'viewSystem');v.node('ivGroupName').value='Existing picker';v.click('set-primary',{id:'doll-item'});v.submit('ivGroupForm');
+  assert.equal(v.read().groups.find(group=>group.name==='Existing picker').primaryId,'doll-item');
 });

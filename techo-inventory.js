@@ -200,10 +200,10 @@
         <div class="iv-image-field"><img id="ivGroupEditPhoto" alt="" hidden><div class="iv-image-actions"><button type="button" class="iv-text-action" data-action="select-group-image" data-iv-text="selectImage"></button><button type="button" class="iv-text-action muted" id="ivGroupRemovePhoto" data-action="remove-group-image" data-iv-text="removeImage" hidden></button><input type="file" id="ivGroupPhoto" accept="image/*" hidden></div></div>
         <div class="iv-label">${mark('page')}</div>${fieldTags('ivGroupPage',true)}
         <div class="iv-label">${mark('layout')}</div>${fieldTags('ivGroupLayout')}
-        <div id="ivGroupPrimaryField"><div class="iv-label">${mark('primary')}</div><input type="hidden" id="ivGroupPrimary"><div class="iv-primary-selection" id="ivPrimarySelection"></div></div>
+        ${SIMPLE_ITEMS?'':`<div id="ivGroupPrimaryField"><div class="iv-label">${mark('primary')}</div><input type="hidden" id="ivGroupPrimary"><div class="iv-primary-selection" id="ivPrimarySelection"></div></div>
         <div class="iv-picker-heading"><div class="iv-label" id="ivGroupMembersLabel"></div><span class="iv-member-count" id="ivMemberCount"></span></div>
         <input type="search" id="ivMemberQuery" data-iv-placeholder="searchMembers" autocomplete="off" hidden>
-        <div class="iv-member-picker" id="ivMemberPicker"></div>
+        <div class="iv-member-picker" id="ivMemberPicker"></div>`}
         <p class="iv-form-message" id="ivGroupMessage" role="alert"></p>
         <div class="iv-form-actions btn-row"><button type="button" class="btn btn-del" id="ivDeleteGroup" data-action="delete-group" data-iv-text="deleteGroup"></button><button type="button" class="btn btn-cancel" data-action="close-group" data-close data-iv-text="cancel"></button><button type="submit" class="btn btn-primary" id="ivSaveGroup" data-iv-text="save"></button></div>
       </form>
@@ -556,7 +556,7 @@
     catch(error){showError(error,'ivItemMessage');}
   }
   function renderPicker(){
-    const draft=groupDraft;if(!draft)return;
+    const draft=groupDraft;if(SIMPLE_ITEMS||!draft)return;
     const system=draft.place==='system',primary=system?draft.primary||'':'';if(primary)draft.selected.add(primary);$('ivGroupPrimary').value=primary;
     $('ivGroupPrimaryField').hidden=!system;
     const first=draft.items.find(item=>item.id===primary);
@@ -574,25 +574,41 @@
   function groupEditorLabels(draft){
     const stock=draft.place==='stock';
     $('ivGroupTitle').textContent=t(stock?(draft.id?'editCollection':'newCollectionTitle'):(draft.id?'editGroup':'newGroup'));
-    $('ivGroupNameLabel').textContent=t(stock?'collectionName':'groupName');$('ivGroupMembersLabel').textContent=t(stock?'chooseMembers':'members');$('ivDeleteGroup').textContent=t(stock?'deleteCollection':'deleteGroup');
+    $('ivGroupNameLabel').textContent=t(stock?'collectionName':'groupName');if(!SIMPLE_ITEMS)$('ivGroupMembersLabel').textContent=t(stock?'chooseMembers':'members');$('ivDeleteGroup').textContent=t(stock?'deleteCollection':'deleteGroup');
   }
   function groupLayoutOptions(value){renderTags('ivGroupLayout',M.GROUP_LAYOUTS.map(layout=>tag(layout,t(layout==='grid'?'layoutGrid':'layoutList'))),M.GROUP_LAYOUTS.includes(value)?value:M.DEFAULT_GROUP_LAYOUT);}
   function openGroup(place=mode(),id=null){
     if(!linkReady)return toast('syncing');if(unreadable)return;const group=id?groupRecord(state,place,id):null;if(id&&!group)return toast('stale');
-    const items=place==='stock'?M.stockItems(state):SIMPLE_ITEMS?state.items.filter(item=>!M.isFinished(item)):state.items,groups=place==='stock'?state.stockGroups:state.groups;
-    groupDraft={place,id,original:id?groupSignature(state,place,id):null,primary:group?.primaryId||'',items:items.map(item=>({...item})),assignments:new Map(items.map(item=>[item.id,assignment(item,place)])),groupNames:new Map(groups.map(group=>[group.id,group.name])),selected:new Set(id?groupItems(state,place,id).map(item=>item.id):[]),image:group?.image||'',uploading:false,token:++uploadSequence};
+    groupDraft={place,id,original:id?groupSignature(state,place,id):null,originalRecord:signature(group||null),image:group?.image||'',uploading:false,token:++uploadSequence};
+    if(!SIMPLE_ITEMS){
+      const items=place==='stock'?M.stockItems(state):state.items,groups=place==='stock'?state.stockGroups:state.groups;
+      Object.assign(groupDraft,{primary:group?.primaryId||'',items:items.map(item=>({...item})),assignments:new Map(items.map(item=>[item.id,assignment(item,place)])),groupNames:new Map(groups.map(group=>[group.id,group.name])),selected:new Set(id?groupItems(state,place,id).map(item=>item.id):[])});
+      $('ivMemberQuery').value='';$('ivMemberQuery').hidden=items.length<=12;
+    }
     groupEditorLabels(groupDraft);$('ivGroupName').value=group?.name||'';pageOptions(place,'ivGroupPage',group?.pageId||activePage(place).id);groupLayoutOptions(group?.layout);
-    $('ivMemberQuery').value='';$('ivMemberQuery').hidden=groupDraft.items.length<=12;$('ivDeleteGroup').hidden=!id;$('ivGroupPhoto').value='';message('ivGroupMessage');renderEditPhoto('group');renderPicker();$('ivGroupDialog').showModal();
+    $('ivDeleteGroup').hidden=!id;$('ivGroupPhoto').value='';message('ivGroupMessage');renderEditPhoto('group');renderPicker();$('ivGroupDialog').showModal();
   }
   function closeGroup(){++uploadSequence;groupDraft=null;$('ivGroupDialog').close();}
   function saveGroup(event){
     event.preventDefault();const draft=groupDraft;if(!draft)return;
     if(draft.uploading)return message('ivGroupMessage','waitUpload');
-    const fields={name:$('ivGroupName').value.trim(),pageId:$('ivGroupPage').value,primaryId:draft.primary||null,memberIds:[...draft.selected],image:draft.image,layout:$('ivGroupLayout').value};
+    const fields={name:$('ivGroupName').value.trim(),pageId:$('ivGroupPage').value,image:draft.image,layout:$('ivGroupLayout').value};
     if(!fields.name){$('ivGroupName').focus();return;}
     try{
       const stock=draft.place==='stock',groupId=draft.id||M.makeId(stock?'stock_group':'group');
-      commit(current=>{if(draft.id&&groupSignature(current,draft.place,draft.id)!==draft.original)throw new Error('stale');for(const id of fields.memberIds){const item=M.itemById(current,id);if(!item||draft.assignments.get(id)!==assignment(item,draft.place))throw new Error('stale');}return (stock?M.saveStockGroup:M.saveGroup)(current,fields,draft.id,groupId);});
+      commit(current=>{
+        const existing=draft.id?groupRecord(current,draft.place,draft.id):null;
+        if(draft.id&&(SIMPLE_ITEMS?signature(existing||null)!==draft.originalRecord:groupSignature(current,draft.place,draft.id)!==draft.original))throw new Error('stale');
+        // Techo column edits change metadata only. Read current membership at
+        // save time, rather than snapshotting or reassigning the whole stock.
+        if(SIMPLE_ITEMS){
+          if(stock)return M.saveStockGroup(current,fields,draft.id,groupId);
+          return M.saveGroup(current,{...fields,primaryId:existing?.primaryId||null,memberIds:draft.id?M.members(current,draft.id).map(item=>item.id):[]},draft.id,groupId);
+        }
+        const memberIds=[...draft.selected];
+        for(const id of memberIds){const item=M.itemById(current,id);if(!item||draft.assignments.get(id)!==assignment(item,draft.place))throw new Error('stale');}
+        return (stock?M.saveStockGroup:M.saveGroup)(current,{...fields,primaryId:draft.primary||null,memberIds},draft.id,groupId);
+      });
       closeGroup();setPage(draft.place,fields.pageId);(stock?expandedStock:expandedSystems).add(groupId);render();toast('saved');
     }catch(error){showError(error,'ivGroupMessage');}
   }
@@ -925,9 +941,9 @@
     else if(action==='restore-completion')restoreCompletion(id);
     else if(action==='cycle-progress')cycleProgress(id);
     else if(action==='cycle-draft-progress'&&!SIMPLE_ITEMS&&itemDraft&&M.progressKind($('ivItemKind').value)){$('ivItemRemaining').value=M.nextLevel($('ivItemRemaining').value);updateUsageFields();}
-    else if(action==='toggle-member'&&groupDraft){if(groupDraft.primary===id)return;groupDraft.selected.has(id)?groupDraft.selected.delete(id):groupDraft.selected.add(id);renderPicker();}
-    else if(action==='set-primary'&&groupDraft?.place==='system'){groupDraft.primary=id;groupDraft.selected.add(id);const item=groupDraft.items.find(item=>item.id===id);if(item&&!$('ivGroupName').value.trim())$('ivGroupName').value=item.name;renderPicker();}
-    else if(action==='clear-primary'&&groupDraft){groupDraft.primary='';renderPicker();}
+    else if(action==='toggle-member'&&!SIMPLE_ITEMS&&groupDraft){if(groupDraft.primary===id)return;groupDraft.selected.has(id)?groupDraft.selected.delete(id):groupDraft.selected.add(id);renderPicker();}
+    else if(action==='set-primary'&&!SIMPLE_ITEMS&&groupDraft?.place==='system'){groupDraft.primary=id;groupDraft.selected.add(id);const item=groupDraft.items.find(item=>item.id===id);if(item&&!$('ivGroupName').value.trim())$('ivGroupName').value=item.name;renderPicker();}
+    else if(action==='clear-primary'&&!SIMPLE_ITEMS&&groupDraft){groupDraft.primary='';renderPicker();}
   }
   function onChange(event){
     if(['ivItemKind','ivItemRemaining','ivItemUse','ivItemGroup'].includes(event.target.id)){
