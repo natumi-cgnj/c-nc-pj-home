@@ -263,7 +263,8 @@ function workView(seed,initial='system',priorSession=null,model=inv,catalog=null
   vm.runInNewContext(source,{window,document:{getElementById:node},URLSearchParams:class{get(){return null;}},console:{warn(){},info(){}},
     setTimeout(fn,ms){timers.set(++seq,{fn,ms});return seq;},clearTimeout(id){timers.delete(id);}});
   window.TechoInventoryPage.mount();
-  const click=(action,extra={},surface='ivDialogRoot')=>handlers.get(surface+':click')({target:{closest:()=>({dataset:{action,...extra}})},preventDefault(){}});
+  const gesture=(type,action,extra={},surface='ivDialogRoot',event={})=>handlers.get(surface+':'+type)({type,target:{closest:()=>({dataset:{action,...extra}})},preventDefault(){},...event});
+  const click=(action,extra={},surface='ivDialogRoot',event={})=>gesture('click',action,extra,surface,event);
   const submit=id=>handlers.get(id+':submit')({preventDefault(){}});
   const change=id=>handlers.get('ivDialogRoot:change')({target:{id}});
   function drag(spec,key,surface='viewSystem',grid=false){
@@ -289,7 +290,7 @@ function workView(seed,initial='system',priorSession=null,model=inv,catalog=null
     handlers.get(surface+':pointerdown')(ev(x));const hold=Array.from(timers).find(([_,t])=>t.ms===460);assert.ok(hold);timers.delete(hold[0]);hold[1].fn();
     return {move(pos){listeners.get('pointermove')(ev(pos));},finish(){listeners.get('pointerup')(ev(x));}};
   }
-  return {node,click,submit,change,read:()=>model.read(storage),setMode,storage,window,switches,drag,dragPage,emitGlobal:(type,event)=>listeners.get(type)?.(event),storageEvent:key=>listeners.get('storage')?.({key})};
+  return {node,click,gesture,submit,change,read:()=>model.read(storage),setMode,storage,window,switches,drag,dragPage,emitGlobal:(type,event)=>listeners.get(type)?.(event),storageEvent:key=>listeners.get('storage')?.({key})};
 }
 
 test('the same grouped and active items stay in STOCK while SYSTEM adds or removes its active view',()=>{
@@ -753,7 +754,7 @@ test('Doll, Fandom and Etc use the same complete physical holdings view, preserv
     assert.equal(M.isPresent(M.itemById(state,'spent')),false);
     const page=readModulePage(module);
     for(const script of ['techo-inventory-model.js','techo-inventory.js','techo-inventory.css']){
-      const version=module==='techo'?(script==='techo-inventory-model.js'?'20261202-reset-progress1':'20261202-detail-title1'):script==='techo-inventory.js'?'20261201-arrange-blank1':'20261201-collection-layout1';
+      const version=module==='techo'?(script==='techo-inventory-model.js'?'20261202-reset-progress1':script==='techo-inventory.js'?'20261202-column-doubletap1':'20261202-detail-title1'):script==='techo-inventory.js'?'20261201-arrange-blank1':'20261201-collection-layout1';
       assert.ok(page.includes(script+'?v='+version));
     }
   }
@@ -1442,4 +1443,55 @@ test('expanded Techo columns without a primary use untitled indented details and
   v.node('ivGroupLayout').value='list';v.submit('ivGroupForm');
   assert.doesNotMatch(system(),/<h3>MEMBERS<\/h3>/);
   assert.match(system(),/iv-detail-heading-untitled[\s\S]*?class="se-bundle-items se-item-list" data-iv-sort-scope="members"/);
+});
+
+test('Techo column taps fold immediately, double taps edit from either fold state, and the only expanded top action is add',()=>{
+  let seed=fixture();
+  seed=inv.saveStockGroup(seed,{name:'Stock column',memberIds:['tape']},null,'stock-col');
+  seed=inv.saveGroup(seed,{name:'System column',memberIds:['tape']},null,'system-col');
+  for(const place of ['stock','system']){
+    const v=workView(seed,place),surface=place==='stock'?'viewInventory':'viewSystem',action=place==='stock'?'toggle-stock-group':'toggle-system',id=place+'-col';
+    const markup=()=>v.node(place==='stock'?'ivStockList':'ivSystemList').innerHTML;
+    const open=()=>markup().match(new RegExp('data-action="'+action+'" data-id="'+id+'" aria-expanded="([^"]+)"'))?.[1]==='true';
+    const tap=(stamp,detail=1)=>{v.emitGlobal('pointerdown',{target:{closest:()=>({dataset:{action,id}})},button:0});v.click(action,{id},surface,{timeStamp:stamp,detail});};
+    const native=(type,extra={})=>v.gesture(type,action,{id},surface,extra);
+    assert.equal(open(),false);
+    assert.match(markup(),/title="双击编辑栏目" aria-keyshortcuts="F2"/);
+    tap(1000);assert.equal(open(),true);assert.equal(v.node('ivGroupDialog').open,false);
+    assert.doesNotMatch(markup(),/data-action="edit-group"|class="se-expanded-tools/);
+    assert.match(markup(),/class="iv-detail-heading iv-detail-heading-untitled"><button[^>]*data-action="add-item"/);
+    tap(1200);assert.equal(open(),false);assert.equal(v.node('ivGroupDialog').open,true);
+    assert.equal(v.node('ivGroupName').value,place==='stock'?'Stock column':'System column');
+    native('dblclick',{detail:2}); // Native event must not reopen the dialog.
+    v.click('close-group');assert.equal(open(),false);
+    tap(2000);assert.equal(open(),true);
+    tap(2700);assert.equal(open(),false);assert.equal(v.node('ivGroupDialog').open,false);
+    tap(2900);assert.equal(open(),true);assert.equal(v.node('ivGroupDialog').open,true,'double-click from an expanded column preserves expansion');
+    v.click('close-group');assert.equal(open(),true);
+    v.click('add-item',place==='stock'?{stockGroup:id}:{systemGroup:id},surface);
+    assert.equal(v.node('ivItemDialog').open,true);assert.equal(v.node('ivGroupDialog').open,false);
+    assert.equal(v.node(place==='stock'?'ivItemStockGroup':'ivItemGroup').value,id);v.click('close-item');
+    native('keydown',{key:'F2'});assert.equal(v.node('ivGroupDialog').open,true);v.click('close-group');
+    tap(4000,0);tap(4200,0);assert.equal(v.node('ivGroupDialog').open,false,'keyboard activation still folds, even twice quickly');
+    assert.equal(open(),true);assert.equal(v.storage.writes,0);
+  }
+});
+
+test('a released column drag is never treated as a double-click edit',()=>{
+  let seed=fixture();
+  seed=inv.saveStockGroup(seed,{name:'Column A',memberIds:['tape']},null,'column-a');
+  seed=inv.saveStockGroup(seed,{name:'Column B',memberIds:['charm']},null,'column-b');
+  const v=workView(seed,'stock'),surface='viewInventory',action='toggle-stock-group',id='column-b';
+  const spec={scope:'stock-groups',pageId:inv.firstPage(seed,'stock')};
+  v.click(action,{id},surface,{timeStamp:1000,detail:1});
+  const drag=v.drag(spec,id,surface);drag.move(900);drag.finish();
+  assert.equal(inv.sortKeys(v.read(),spec).at(-1),id);
+  v.click(action,{id},surface,{timeStamp:1600,detail:2});
+  v.gesture('dblclick',action,{id},surface,{detail:2});
+  assert.equal(v.node('ivGroupDialog').open,false,'synthetic release click is suppressed');
+  v.click(action,{id},surface,{timeStamp:1700,detail:1});
+  v.gesture('dblclick',action,{id},surface,{detail:2});
+  assert.equal(v.node('ivGroupDialog').open,false,'a native event cannot combine the drag with the next genuine tap');
+  v.click(action,{id},surface,{timeStamp:1870,detail:1});
+  assert.equal(v.node('ivGroupDialog').open,true,'a fresh pair of genuine taps still edits the reordered column');
 });
