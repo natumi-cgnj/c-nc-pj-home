@@ -194,7 +194,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
   .add-item-btn{max-width:600px;margin-left:auto;margin-right:auto;display:block}
 }
 </style>
-<link rel="stylesheet" href="archive-media.css?v=20261202-direct-editor1">
+<link rel="stylesheet" href="archive-media.css?v=20261202-archive-sort1">
 </head>
 <body>
 
@@ -396,7 +396,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
 
 <script src="cloud-sync.js?v=20261130-media-archive1"></script>
 <script src="app-back.js?v=20261010-home-return2"></script>
-<script src="archive-media.js?v=20261202-direct-editor1"></script>
+<script src="archive-media.js?v=20261202-archive-sort1"></script>
 <script>
 if(window.__LIMINAL_REDIRECTING) throw new Error('Redirecting to cloud login');
 
@@ -492,7 +492,7 @@ function pickColor(c){_dutyState.color=c;renderColorPicker(c);}
 
 /* ═══ PROJECT LIST ═══ */
 function renderProjects(){
-  if(mediaArchive){mediaArchive.render();initProjectDrag();return;}
+  if(mediaArchive){mediaArchive.render();return;}
   const list=document.getElementById('projectList');
   const sorted=projects.sort((a,b)=>(a.order||0)-(b.order||0));
   const ungrouped=sorted.filter(p=>!p.shelf);
@@ -1191,14 +1191,14 @@ async function migrateLocalImages(){
 if(window.ArchiveMedia){
   mediaArchive=ArchiveMedia.mount({
     kind:'reading',storage:localStorage,root:document.getElementById('projectList'),nav:document.getElementById('mediaArchiveNav'),
-    getProjects:()=>projects,getTitle:getItemDisplayName,saveProjects:save,
-    exitArrange:()=>{if(projectArrangeMode)setProjectArrangeMode(false);},
-    canToggleProject:()=>!projectArrangeMode&&Date.now()>=projectClickSuppressed,
+    getProjects:()=>projects,getTitle:getItemDisplayName,
+    saveProjects:next=>{localStorage.setItem(SK,JSON.stringify(next));projects=next;},
+    toast:showToast,
     addProject:shelf=>{openAddProject();document.getElementById('inputProjectShelf').value=shelf;},
     manageProject:openArchiveProjectEditor,
     addTitle:id=>{if(!getProject(id))return;curProjectId=id;openAddItem();},
     openTitle:openArchiveTitleEditor,moveTitle:commitArchiveTitleOrder,
-    deleteProject:(event,id)=>handleProjectDeleteClick(event,id),
+    deleteProject:(_event,id)=>deleteProjectById(id),
     readImage:file=>optimizedImageDataUrl(file,1000),
     uploadImage:(data,id)=>window.CloudSync?CloudSync.uploadDataUrl(data,'archive-media/reading/event_'+id+'.'+imagePathExt(data)):Promise.resolve(data),
     progressRef:(project,index)=>ArchiveMedia.readingRef(project,index),

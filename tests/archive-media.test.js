@@ -83,9 +83,15 @@ test('Archive vertical pairs retain Book above Cinema, Doll above Techo and Etc.
 function surface(kind,seed=[],archive=null,url='https://unit.test/'+kind+'.html'){
   const writes=[],values=new Map(),actions=[],listeners={};
   if(archive)values.set(kind+'_archive_v1',JSON.stringify(archive));
-  let current=new URL(url),dialog,dropTarget=null;
-  const home={classList:{add(){}}};
-  const win={get location(){return current;},history:{state:null,replaceState(_state,_title,url){current=new URL(url);}},requestAnimationFrame:fn=>fn(),scrollTo(){}};
+  let current=new URL(url),dialog,dropTarget=null,html='',strip;
+  const classes=(initial=[])=>{
+    const names=new Set(initial);
+    return {add:name=>names.add(name),remove:name=>names.delete(name),
+      contains:name=>names.has(name),toggle:(name,on)=>on?names.add(name):names.delete(name)};
+  };
+  const home={classList:classes()};
+  const win={get location(){return current;},history:{state:null,replaceState(_state,_title,url){current=new URL(url);}},
+    requestAnimationFrame:fn=>fn(),scrollTo(){},confirm:()=>true,addEventListener(name,cb){listeners['win:'+name]=cb;}};
   class Control{
     constructor(value=''){this.value=value;this.dataset={};this.hidden=false;this.disabled=false;this.textContent='';}
     focus(){}click(){this.onclick?.({});}removeAttribute(){}setAttribute(){}
@@ -107,15 +113,38 @@ function surface(kind,seed=[],archive=null,url='https://unit.test/'+kind+'.html'
     showModal(){this.open=true;}close(){this.open=false;}addEventListener(){}
   }
   const doc={defaultView:win,createElement(){dialog=new FakeDialog();return dialog;},body:{append(){}},elementFromPoint:()=>dropTarget};
-  const root={ownerDocument:doc,innerHTML:'',addEventListener(name,cb){listeners['root:'+name]=cb;},contains(){return true;},closest(){return home;},
-   querySelector(selector){if(selector==='[data-ma-heading]')return {textContent:this.innerHTML.match(/data-ma-heading>([^<]*)</)?.[1]||''};return null;}};
+  const root={ownerDocument:doc,addEventListener(name,cb){listeners['root:'+name]=cb;},contains(){return true;},closest(){return home;},
+    get innerHTML(){return html;},
+    set innerHTML(value){
+      html=value;
+      const children=[];
+      strip={children,scrollLeft:0,classList:classes(value.includes('ma-categories arranging')?['arranging']:[]),
+        getBoundingClientRect:()=>({left:0,right:600}),
+        insertBefore(node,before){
+          children.splice(children.indexOf(node),1);
+          children.splice(before===null?children.length:children.indexOf(before),0,node);
+        },
+        querySelector:()=>children.find(node=>node.dataset.maFixed)||null};
+      for(const [,id] of value.matchAll(/data-ma-category="([^"]+)"/g)){
+        children.push({dataset:{maCategory:id},classList:classes(),
+          getBoundingClientRect(){return {left:children.indexOf(this)*80,width:60};},
+          get nextElementSibling(){return children[children.indexOf(this)+1]||null;}});
+      }
+      if(value.includes('data-ma-fixed '))children.push({dataset:{maFixed:true}});
+    },
+    querySelector(selector){
+      if(selector==='.ma-categories')return strip;
+      if(selector==='[data-ma-heading]')return {textContent:html.match(/data-ma-heading>([^<]*)</)?.[1]||''};
+      return null;
+    }};
   const nav={innerHTML:'',addEventListener(name,cb){listeners['nav:'+name]=cb;}};
   const storage={getItem:k=>values.get(k)??null,setItem(k,v){writes.push(k);values.set(k,v);}};
   const controller=require('../archive-media.js').mount({kind,storage,root,nav,getProjects:()=>seed,
     addProject:shelf=>actions.push(['add-project',shelf]),addTitle:id=>actions.push(['add-title',id]),
     manageProject:id=>actions.push(['manage-project',id]),openTitle:(id,i)=>actions.push(['open-title',id,i]),
     moveTitle:(id,from,to,expected)=>{const next=require('../archive-media.js').reorderTitles(seed,id,from,to,expected);seed.splice(0,seed.length,...next);actions.push(['move-title',id,from,to]);storage.setItem(kind+'_db',JSON.stringify(seed));controller.render();},
-    canToggleProject:()=>true,renderFollow:()=>actions.push(['follow']),saveProjects:()=>actions.push(['save-projects']),
+    renderFollow:()=>actions.push(['follow']),saveProjects:next=>{seed.splice(0,seed.length,...next);storage.setItem(kind+'_db',JSON.stringify(seed));},
+    toast:message=>actions.push(['toast',message]),
     ...(kind==='cinema'?{
       progressRef:(project,index)=>({projectId:project.id,itemId:project.items[index].id}),
       saveProgress:(ref,before,record)=>{
@@ -132,8 +161,20 @@ function surface(kind,seed=[],archive=null,url='https://unit.test/'+kind+'.html'
         storage.setItem('reading_db',JSON.stringify(seed));
       }
     })});
-  const targetFor=(action,id,index)=>({dataset:{maAction:action,id,index},closest(){return this;},classList:{add(){},remove(){}}});
-  const gesture=(type,target,props={})=>listeners['root:'+type]({type,target,detail:1,preventDefault(){},...props});
+  const targetFor=(action,id,index)=>({
+    dataset:{maAction:action,id,index,maEditable:action==='category'&&strip.children.some(node=>node.dataset.maCategory===id)},
+    closest(selector){
+      if(selector==='.ma-category-wrap')return strip.children.find(node=>node.dataset.maCategory===id)||null;
+      if(selector==='.ma-collection')return null;
+      return action?this:null;
+    },
+    classList:classes()
+  });
+  const gesture=(type,target,props={})=>{
+    const event={type,target,detail:1,preventDefault(){},...props};
+    listeners['win:'+type]?.(event);
+    listeners['root:'+type]?.(event);
+  };
   const dispatch=(action,id,index,props={})=>gesture('click',targetFor(action,id,index),props);
   const submit=async(fields)=>{for(const [name,value] of Object.entries(fields))dialog.form.elements[name].value=value;await dialog.form.onsubmit({preventDefault(){}});assert.equal(dialog.open,false,dialog.querySelector('.ma-error').textContent);};
   return {root,nav,controller,dispatch,gesture,targetFor,dropOn:target=>{dropTarget=target;},submit,storage,writes,actions,dialog:()=>dialog,url:()=>current.href,meta:()=>JSON.parse(storage.getItem(kind+'_archive_v1'))};
@@ -422,4 +463,75 @@ test('long-press reorders titles within a full list without opening an editor an
  v.gesture('pointerdown',destination,{button:0,pointerType:'mouse',pointerId:2,clientX:20,clientY:200});
  v.gesture('pointerup',destination,{pointerId:2});v.dispatch('open-title','p','2');assert.deepEqual(v.actions.at(-1),['open-title','p',2]);
  assert.throws(()=>require('../archive-media.js').reorderTitles(data,'p',0,1,'stale'),/更新/);
+});
+
+test('EVENT category arrangement persists, refreshes to the right tab, and reassigns legacy records when deleting',async()=>{
+ const archive=metadata({eventCategories:[{id:'default',label:'LOG'},{id:'sign',label:'Signing'},{id:'premiere',label:'Premiere'}],
+   events:[{id:'old',name:'Old event',notes:'Keep'},{id:'new',name:'New event',categoryId:'sign'}]});
+ const s=surface('cinema',[],archive,'https://unit.test/cinema.html?tab=event');
+ const press=async(action,id,pointerId)=>{
+   const target=s.targetFor(action,id);
+   s.gesture('pointerdown',target,{button:0,pointerType:'mouse',pointerId,clientX:20,clientY:20});
+   await new Promise(resolve=>setTimeout(resolve,480));
+   return target;
+ };
+ const tab=await press('category','default',1);
+ s.gesture('pointermove',tab,{pointerId:1,clientX:145,clientY:20});
+ s.gesture('pointerup',tab,{pointerId:1});
+ assert.deepEqual(s.meta().eventCategories.map(c=>c.id),['sign','default','premiere']);
+ assert.equal(s.meta().events[0].categoryId,'default');
+ assert.equal(new URL(s.url()).searchParams.get('category'),'default');
+ assert.match(s.root.innerHTML,/ma-categories arranging/);
+ const blank=s.targetFor();
+ s.gesture('pointerdown',blank,{button:0,pointerType:'mouse',pointerId:2});
+ assert.equal(s.root.querySelector('.ma-categories').classList.contains('arranging'),false);
+ const reopened=surface('cinema',[],s.meta(),'https://unit.test/cinema.html?tab=event');
+ assert.match(reopened.root.innerHTML,/<button[^>]*class="active ma-category"[^>]*data-id="sign"/);
+
+ const drag=await press('category','default',3);
+ s.gesture('pointermove',drag,{pointerId:3,clientX:5,clientY:20});
+ s.gesture('pointercancel',drag,{pointerId:3});
+ assert.deepEqual(s.root.querySelector('.ma-categories').children.map(node=>node.dataset.maCategory),['sign','default','premiere']);
+ assert.deepEqual(s.meta().eventCategories.map(c=>c.id),['sign','default','premiere']);
+ const remove=s.targetFor('delete-category','default');
+ s.gesture('pointerdown',remove,{button:0,pointerType:'mouse',pointerId:4});
+ s.gesture('pointerup',remove,{pointerId:4});s.gesture('click',remove);
+ assert.deepEqual(s.meta().eventCategories.map(c=>c.id),['sign','premiere']);
+ assert.deepEqual(s.meta().events[0],{id:'old',name:'Old event',notes:'Keep',categoryId:'sign'});
+ assert.equal(new URL(s.url()).searchParams.get('category'),null);
+});
+
+test('LIST reorders columns in their active category and deleting a category moves the entire lists',async()=>{
+ const data=[{id:'a',name:'First',shelf:'TV',order:0,items:[{id:'watched',name:'A',collected:true}]},
+   {id:'outside',name:'Other',shelf:'Film',order:1,items:[]},
+   {id:'b',name:'Second',shelf:'TV',order:2,items:[{id:'paused',name:'B',watchProgress:{episode:3,total:6,paused:true}}]}];
+ const s=surface('cinema',data,metadata({shelves:['Film','TV']}),'https://unit.test/cinema.html?tab=log&category=shelf%3ATV');
+ const first=s.targetFor('toggle-project','a');
+ s.gesture('pointerdown',first,{button:0,pointerType:'touch',pointerId:1,clientX:20,clientY:20});
+ s.gesture('touchstart',first,{touches:[{identifier:1,clientX:20,clientY:20}]});
+ await new Promise(resolve=>setTimeout(resolve,450));
+ const latest=structuredClone(data);
+ latest[2].items[0].note='Updated elsewhere';
+ s.storage.setItem('cinema_db',JSON.stringify(latest));
+ s.dropOn(s.targetFor('toggle-project','b'));
+ const point={identifier:1,clientX:20,clientY:200};
+ s.gesture('touchmove',first,{touches:[point],cancelable:true});
+ s.gesture('touchend',first,{changedTouches:[point]});s.gesture('click',first);
+ assert.deepEqual(groups(data,'list').map(group=>group.project.id),['b','outside','a']);
+ assert.equal(data[2].items[0].note,'Updated elsewhere');
+ assert.match(s.root.innerHTML,/<strong>Second<\/strong>[\s\S]*<strong>First<\/strong>/);
+ assert.doesNotMatch(s.root.innerHTML,/ma-child-list/);
+
+ const tv=s.targetFor('category','shelf:TV');
+ s.gesture('pointerdown',tv,{button:0,pointerType:'mouse',pointerId:2,clientX:100,clientY:20});
+ await new Promise(resolve=>setTimeout(resolve,480));
+ s.gesture('pointerup',tv,{pointerId:2});s.gesture('click',tv);
+ const remove=s.targetFor('delete-category','shelf:TV');
+ s.gesture('pointerdown',remove,{button:0,pointerType:'mouse',pointerId:3});
+ s.gesture('pointerup',remove,{pointerId:3});s.gesture('click',remove);
+ assert.deepEqual(s.meta().shelves,['Film']);
+ assert.ok(data.every(list=>list.shelf==='Film'));
+ assert.equal(data.find(list=>list.id==='a').items[0].collected,true);
+ assert.deepEqual(data.find(list=>list.id==='b').items[0].watchProgress,{episode:3,total:6,paused:true});
+ assert.match(s.url(),/category=shelf%3AFilm/);
 });
