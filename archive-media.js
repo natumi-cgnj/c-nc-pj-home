@@ -1,5 +1,6 @@
-// Shared Book/Cinema home: three read-only projections of the existing title
-// lists, plus an independent event log. No title is copied or migrated.
+// Shared Book/Cinema home: read-only projections of the existing title lists,
+// plus an independent event log. Cinema keeps full lists together while
+// FOLLOW and CONTINUE are tracking views. No title is copied or migrated.
 (function(root,factory){
   'use strict';
   const api=factory();
@@ -42,9 +43,9 @@
     const matches=p=>category===ALL||(category===UNSORTED&&!clean(p.shelf))||(shelf!==null&&clean(p.shelf)===shelf);
     return ordered(projects).filter(matches).map(project=>{
       const items=arr(project.items);
-      const rows=items.flatMap((item,index)=>item&&((tab==='log')===!!item.collected)?[{item,index,section:sectionAt(project,index)}]:[]);
+      const rows=items.flatMap((item,index)=>item&&(tab==='list'||((tab==='log')===!!item.collected))?[{item,index,section:sectionAt(project,index)}]:[]);
       return {project,rows,total:items.length,done:items.filter(item=>item?.collected).length};
-    }).filter(group=>group.rows.length||(tab==='queue'&&group.total===0));
+    }).filter(group=>group.rows.length||((tab==='queue'||tab==='list')&&group.total===0));
   }
   function episodeNumber(value,optional=false){
     if(value===null||value===undefined||clean(value)===''){
@@ -95,11 +96,16 @@
     const doc=root.ownerDocument,win=doc.defaultView;
     const params=new URLSearchParams(win.location.search);
     let tab=tabFrom(params.get('tab'),kind),category=params.get('category')||(tab==='event'?DEFAULT:NONE);
+    const isListCategory=value=>value===UNSORTED||value===ALL||String(value??'').startsWith(SHELF);
+    // An old WATCH LIST shelf URL still lands on that exact complete list.
+    if(cinema&&tab==='queue'&&isListCategory(category))tab='log';
+    const cinemaList=()=>cinema&&tab==='log',tracking=()=>cinema&&tab==='queue';
+    const projection=()=>cinemaList()?'list':tab;
     let expanded=new Set(),memory=new Set(),meta=read(storage,key);
     const selectedByTab={};
     const filterKey=()=>tab+':'+category;
-    const labels={event:'EVENT',queue:cinema?'WATCH LIST':'STOCK',log:'LOG'};
-    const titles={event:'Attended Events',queue:cinema?'Watch List':'Stock',log:cinema?'Viewing Log':'Reading Log'};
+    const labels={event:'EVENT',queue:cinema?'WATCH':'STOCK',log:cinema?'LIST':'LOG'};
+    const titles={event:'Attended Events',queue:cinema?'Watch':'Stock',log:cinema?'Lists':'Reading Log'};
     const dialog=doc.createElement('dialog');dialog.id='mediaArchiveDialog';dialog.className='ma-dialog';dialog.setAttribute?.('data-app-back-layer','');doc.body.append(dialog);
     let working=false;
     const getProjects=()=>arr(options.getProjects());
@@ -107,9 +113,9 @@
     const saveMeta=value=>{storage.setItem(key,JSON.stringify(value));meta=value;};
     function categories(){
       if(tab==='event')return meta.eventCategories.map(c=>({id:c.id,label:c.label,editable:true}));
+      if(tracking())return [{id:FOLLOW,label:'FOLLOW'},{id:CONTINUE,label:'CONTINUE'}];
       const lists=getProjects();
-      return [...(cinema&&tab==='queue'?[{id:FOLLOW,label:'FOLLOW'},{id:CONTINUE,label:'CONTINUE'}]:[]),
-        ...shelves(lists,meta.shelves).map(name=>({id:SHELF+name,label:name,editable:true})),
+      return [...shelves(lists,meta.shelves).map(name=>({id:SHELF+name,label:name,editable:true})),
         ...(lists.some(p=>p&&!clean(p.shelf))?[{id:UNSORTED,label:'UNSORTED'}]:[])];
     }
     function ensureCategory(){
@@ -118,7 +124,7 @@
         if(tab==='event')category=valid[0]?.id||DEFAULT;
         else{
           const regular=valid.filter(c=>c.id!==FOLLOW&&c.id!==CONTINUE);
-          category=regular.find(c=>groups(getProjects(),tab,c.id).length)?.id||regular[0]?.id||valid[0]?.id||NONE;
+          category=regular.find(c=>groups(getProjects(),projection(),c.id).length)?.id||regular[0]?.id||valid[0]?.id||NONE;
         }
       }
       selectedByTab[tab]=category;
@@ -132,6 +138,7 @@
     }
     function navigate(next,selected){
       if(!Object.hasOwn(labels,next))return;
+      if(cinema&&next==='queue'&&isListCategory(selected))next='log';
       clearTimeout(categoryDblclickTimer);
       options.exitArrange?.();
       if(tab!==next){tab=next;category=selected||selectedByTab[next]||(next==='event'?(meta.eventCategories[0]?.id||DEFAULT):NONE);}
@@ -139,7 +146,7 @@
       render();remember();win.scrollTo(0,0);
     }
     function toolbar(title,count,action,label){
-      return '<div class="ma-toolbar"><div class="ma-heading"><h2 tabindex="0" title="Double-click to edit" data-ma-heading>'+esc(title)+'</h2><span class="ma-count">'+esc(count)+'</span></div>'+
+      return '<div class="ma-toolbar"><div class="ma-heading"><h2 tabindex="0" title="Double-click to edit" data-ma-heading>'+esc(title)+'</h2><span class="ma-count'+(cinemaList()?' ma-list-count':'')+'">'+esc(count)+'</span></div>'+
         (action?'<button type="button" class="ma-action" data-ma-action="'+action+'">'+esc(label)+'</button>':'')+'</div>';
     }
     function empty(text){return '<div class="ma-empty">'+esc(text)+'</div>';}
@@ -156,12 +163,13 @@
       const item=row.item,title=options.getTitle?.(project,item,row.index)||item.name||'—';
       const info=cinema?[item.releaseDate,item.studio,item.duration]:[item.author,item.publisher,item.format];
       const inSummary=cinema&&tab==='queue'&&category===CONTINUE;
-      const detail=(tab==='log'?[item.collectedDate,...info]:inSummary?[project.name!==title?project.name:'',...info]:info).map(clean).filter(Boolean).join(' · ');
-      const rating=tab==='log'&&item.rating?'<span class="ma-rating" data-rating="'+esc(item.rating)+'">'+esc(item.rating)+'</span>':'';
+      const detail=(tab==='log'&&item.collected?[item.collectedDate,...info]:inSummary?[project.name!==title?project.name:'',...info]:info).map(clean).filter(Boolean).join(' · ');
+      const rating=tab==='log'&&item.collected&&item.rating?'<span class="ma-rating" data-rating="'+esc(item.rating)+'">'+esc(item.rating)+'</span>':'';
+      const watchState=cinemaList()?'<span class="ma-watch-state'+(item.collected?' is-watched':'')+'" role="img" title="'+(item.collected?'Watched':'Unwatched')+'" aria-label="'+(item.collected?'Watched':'Unwatched')+'">'+(item.collected?'✓':'')+'</span>':'';
       const main='<button class="ma-title-row" type="button" data-ma-action="open-title" data-id="'+esc(project.id)+'" data-index="'+row.index+'">'+
         imageMarkup(item.img||item.checkinImg,'','ma-title-cover')+'<span class="ma-title-copy"><strong>'+esc(title)+'</strong>'+
-        (detail?'<small>'+esc(detail)+'</small>':'')+(item.note?'<small class="ma-item-note">'+esc(item.note)+'</small>':'')+'</span>'+rating+'</button>';
-      if(!cinema||tab!=='queue'||!options.saveProgress)return main;
+        (detail?'<small>'+esc(detail)+'</small>':'')+(item.note?'<small class="ma-item-note">'+esc(item.note)+'</small>':'')+'</span>'+rating+watchState+'</button>';
+      if(!cinema||item.collected||!(tracking()||cinemaList())||!options.saveProgress)return main;
       const progress=readProgress(item.watchProgress);
       const marker='<button class="ma-progress-action'+(progress?' tracked':'')+(progress?.paused?' paused':'')+'" type="button" data-ma-action="edit-progress" data-id="'+esc(project.id)+'" data-index="'+row.index+'" aria-label="'+esc((progress?'Edit progress — ':'Set episode progress — ')+title)+'">'+
         '<span>'+esc(progress?progressText(progress):'EP +')+'</span>'+(progress?.paused?'<small>ON HOLD</small>':'')+'</button>';
@@ -169,6 +177,7 @@
     }
     function collectionCard(group){
       const {project,rows,total,done}=group,pid=esc(project.id),open=expanded.has(tab+':'+project.id),count=tab==='log'?done:total-done;
+      const countMarkup=cinemaList()?'<span class="ma-total ma-list-progress"><span>'+done+' / '+total+'</span><small>'+Math.max(0,total-done)+' LEFT</small></span>':'<span class="ma-total">'+esc(count)+'</span>';
       let contents='',previous=-2;
       if(open){
         for(const row of rows){
@@ -178,11 +187,11 @@
       }
       return '<article class="ma-entry ma-collection"><div class="project-row ma-row ma-collection-row" role="button" tabindex="0" data-ma-action="toggle-project" data-id="'+pid+'" aria-expanded="'+open+'">'+
         imageMarkup(project.icon,clean(project.name).slice(0,1),'ma-collection-cover')+'<span class="ma-copy"><strong>'+esc(project.name||'—')+'</strong>'+
-        (project.shelf?'<span>'+esc(project.shelf)+'</span>':'')+(project.note?'<small class="ma-item-note">'+esc(project.note)+'</small>':'')+'</span><span class="ma-total">'+esc(count)+'</span>'+
+        (project.shelf?'<span>'+esc(project.shelf)+'</span>':'')+(project.note?'<small class="ma-item-note">'+esc(project.note)+'</small>':'')+'</span>'+countMarkup+
         '<button class="project-delete-x" type="button" data-ma-action="delete-project" data-id="'+pid+'" aria-label="Delete">×</button></div>'+
         (open?'<div class="ma-expanded ma-collection-expanded"><div class="ma-tools">'+
           '<button type="button" class="ma-action" data-ma-action="manage-project" data-id="'+pid+'">Edit</button>'+
-          (tab==='queue'?'<button type="button" class="ma-action ma-plus" aria-label="Add title" data-ma-action="add-title" data-id="'+pid+'">+</button>':'')+
+          (tab==='queue'||cinemaList()?'<button type="button" class="ma-action ma-plus" aria-label="Add title" data-ma-action="add-title" data-id="'+pid+'">+</button>':'')+
           '</div><div class="ma-child-list">'+(contents||empty('—'))+'</div></div>':'')+'</article>';
     }
     function render(){
@@ -190,7 +199,7 @@
       nav.innerHTML=Object.entries(labels).map(([value,label])=>'<button type="button" data-ma-tab="'+value+'" '+(tab===value?'class="active" aria-current="page"':'aria-current="false"')+'>'+label+'</button>').join('');
       const cats=categories();
       const tabs=cats.map(c=>'<button type="button" class="'+(category===c.id?'active ':'')+'ma-category" data-ma-action="category" data-id="'+esc(c.id)+'" '+(c.editable?'data-ma-editable="true" title="Double-click to edit"':'')+' aria-pressed="'+(category===c.id)+'">'+esc(c.label)+'</button>').join('');
-      let title=meta.headings[filterKey()]||(category.startsWith(SHELF)?category.slice(SHELF.length):category===UNSORTED?'Unsorted':tab==='event'&&category!==(meta.eventCategories[0]?.id)?cats.find(c=>c.id===category)?.label:titles[tab]);
+      let title=meta.headings[filterKey()]||(cinemaList()?meta.headings['queue:'+category]:null)||(category.startsWith(SHELF)?category.slice(SHELF.length):category===UNSORTED?'Unsorted':tab==='event'&&category!==(meta.eventCategories[0]?.id)?cats.find(c=>c.id===category)?.label:titles[tab]);
       let inner;
       if(tab==='event'){
         const rows=eventRows(meta,category);
@@ -202,11 +211,13 @@
         inner=toolbar(meta.headings[filterKey()]||'Continue',rows.length+' 部',null,'')+'<div class="ma-list ma-continue">'+
           (rows.map(row=>titleRow(row.project,row)).join('')||empty('暂无观看进度'))+'</div>';
       }else{
-        const rows=groups(getProjects(),tab,category),count=rows.reduce((n,g)=>n+g.rows.length,0);
-        inner=toolbar(title,count+' '+(cinema?'部':'本'),'new-project','+ List')+'<div class="ma-list">'+
-          (rows.map(collectionCard).join('')||empty(tab==='log'?'暂无记录':cinema?'暂无待看':'暂无待读'))+'</div>';
+        const rows=groups(getProjects(),projection(),category),count=rows.reduce((n,g)=>n+g.rows.length,0);
+        const done=rows.reduce((n,g)=>n+g.done,0),total=rows.reduce((n,g)=>n+g.total,0);
+        const summary=cinemaList()?done+' / '+total+' 部 · '+Math.max(0,total-done)+' LEFT':count+' 本';
+        inner=toolbar(title,summary,'new-project','+ List')+'<div class="ma-list">'+
+          (rows.map(collectionCard).join('')||empty(cinemaList()?'暂无片单':tab==='log'?'暂无记录':'暂无待读'))+'</div>';
       }
-      root.innerHTML='<div class="ma-subnav"><div class="ma-categories" role="group">'+tabs+'</div><button type="button" class="ma-action" data-ma-action="new-category">+ Category</button></div><div class="ma-shell">'+inner+'</div>';
+      root.innerHTML='<div class="ma-subnav"><div class="ma-categories" role="group">'+tabs+'</div>'+(tracking()?'':'<button type="button" class="ma-action" data-ma-action="new-category">+ Category</button>')+'</div><div class="ma-shell">'+inner+'</div>';
       if(tab==='queue'&&category===FOLLOW)options.renderFollow?.();
     }
     function form(title,body,onSave,onDelete){
@@ -326,7 +337,7 @@
     function toggle(set,key){if(set.has(key))set.delete(key);else set.add(key);render();}
     function doAction(action,value,index,event){
       if(action==='category'){category=value;render();remember();win.scrollTo(0,0);}
-      else if(action==='new-category')editCategory();
+      else if(action==='new-category'){if(!tracking())editCategory();}
       else if(action==='new-event')editEvent();
       else if(action==='edit-event')editEvent(value);
       else if(action==='toggle-event')toggle(expanded,'event:'+value);
@@ -363,7 +374,7 @@
     root.closest('#viewHome')?.classList.add('ma-enabled');
     render();remember();
     return {render,navigate,editProgress,isFollowing:()=>tab==='queue'&&category===FOLLOW,
-      afterNewProject:shelf=>{navigate('queue',clean(shelf)?SHELF+clean(shelf):UNSORTED);},
+      afterNewProject:shelf=>{navigate(cinema?'log':'queue',clean(shelf)?SHELF+clean(shelf):UNSORTED);},
       exportMetadata:()=>fresh()};
   }
   return {mount,defaults,metadata,groups,shelves,eventRows,sectionAt,tabFrom,makeProgress,readProgress,progressText,progressRows};

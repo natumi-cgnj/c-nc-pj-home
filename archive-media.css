@@ -155,3 +155,11 @@ body #viewHome.ma-enabled.active{background:#fff;min-height:calc(100dvh - 62px);
 .ma-detail-progress strong{font-size:13px;font-weight:500;color:var(--ma-accent);font-variant-numeric:tabular-nums}
 @media(max-width:480px){.ma-title-line{gap:8px}.ma-progress-action{font-size:10px;min-height:44px;padding-left:4px;max-width:38%}}
 .ma-legacy-progress{color:var(--ma-accent);font-variant-numeric:tabular-nums}
+
+/* Cinema lists retain their full membership and make completion legible at a glance. */
+.ma-list-progress{display:flex;flex:0 0 auto;flex-direction:column;align-items:flex-end;gap:4px;text-align:right;white-space:nowrap}
+.ma-list-progress>small{font-size:10px;letter-spacing:.65px;color:var(--ma-faint);font-variant-numeric:tabular-nums}
+.ma-watch-state{display:grid;place-items:center;flex:0 0 16px;width:16px;height:16px;box-sizing:border-box;border:1px solid #ded9d1;border-radius:50%;font-size:10px;line-height:1;color:transparent}
+.ma-watch-state.is-watched{border-color:var(--ma-gold);background:var(--ma-gold);color:#fff}
+.ma-list-count{white-space:normal;line-height:1.4}
+@media(max-width:480px){.ma-list-progress{font-size:12px}.ma-list-progress>small{font-size:9px}.ma-watch-state{flex-basis:14px;width:14px;height:14px;font-size:9px}}
