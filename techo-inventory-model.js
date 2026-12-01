@@ -24,6 +24,7 @@
   const defaultPage = (place,area='home') => ({id:place+'_page_default',name:LIFE&&place==='stock'?LIFE_HEADINGS[requireLifeArea(area)].toUpperCase():place==='system'&&COLLECTION?'COLLECTION':place.toUpperCase(),heading:place==='stock'?(LIFE?LIFE_HEADINGS[requireLifeArea(area)]:'Stock'):COLLECTION?'Collection':'System'});
   const empty = (area='home') => ({version:1,layoutVersion:1,stockPages:[defaultPage('stock',area)],systemPages:[defaultPage('system')],stockGroups:[],items:[],groups:[],history:[]});
   const text = value => typeof value === 'string' ? value.trim() : '';
+  const matchingName = value => text(value).normalize('NFKC').toLocaleLowerCase();
   const priceText = value => typeof value==='number'&&Number.isFinite(value)&&value>=0?String(value):text(value);
   // Both EVENT and the physical collections use the same exact yen/unknown semantics.
   function parseYen(value){
@@ -136,6 +137,38 @@
     for(let i=2;stockGroupById(state,id);i++)id=base+'_'+i;
     state.stockGroups.push({id,name,pageId:destination,manual:false,image:'',layout:DEFAULT_GROUP_LAYOUT});return id;
   }
+  // All active Techo records belong to an actual SYSTEM column. Deterministic
+  // IDs also make the projection of old standalone records safe on read:
+  // another refresh or device sees the same structure before the next write.
+  function mirrorId(prefix,source,records){
+    const base=prefix+'_'+encodeURIComponent(source);let id=base;
+    for(let i=2;records.some(record=>record.id===id);i++)id=base+'_'+i;
+    return id;
+  }
+  function ensureSystemGroup(state,item,preferredPageId=null){
+    if(!MIRROR_STOCK_SYSTEM||!isUsing(item)||item.groupId)return;
+    const source=stockGroupById(state,item.stockGroupId),sourcePage=pageById(state,'stock',source?.pageId);
+    if(!source||!sourcePage)throw new Error('missing-stock-group');
+    let page=preferredPageId?pageById(state,'system',preferredPageId):state.systemPages.find(entry=>matchingName(entry.name)===matchingName(sourcePage.name));
+    const linked=state.groups.filter(entry=>entry.sourceStockGroupId===source.id);
+    let group=linked.find(entry=>entry.pageId===page?.id)||(!preferredPageId?linked[0]:null);
+    if(!group){
+      if(!page){
+        page=normalizePage({id:mirrorId('system_stock_page',sourcePage.id,state.systemPages),name:sourcePage.name,heading:sourcePage.heading});
+        state.systemPages.push(page);
+      }
+      // A deliberate different page is independent; it must not redirect the
+      // default destination of later items activated in STOCK.
+      const linkSource=!preferredPageId||matchingName(page.name)===matchingName(sourcePage.name);
+      group=state.groups.find(entry=>entry.pageId===page.id&&!entry.sourceStockGroupId&&matchingName(entry.name)===matchingName(source.name));
+      if(group){if(linkSource)group.sourceStockGroupId=source.id;}
+      else{
+        group=normalizeGroup({name:source.name,pageId:page.id,image:source.image,layout:source.layout,sourceStockGroupId:linkSource?source.id:null},mirrorId('system_stock_group',JSON.stringify([source.id,page.id]),state.groups));
+        state.groups.unshift(group);
+      }
+    }
+    item.groupId=group.id;item.systemPageId=group.pageId;item.systemPlacement='stock';
+  }
   function normalize(value,area='home') {
     if (!value || value.version !== 1 || !Array.isArray(value.items) || !Array.isArray(value.groups)) {
       throw new Error('invalid-inventory');
@@ -166,6 +199,7 @@
       if(!stockGroupById(result,item.stockGroupId))assignStockGroup(item,ensureStockGroup(result,item.category));
       item.systemPageId=groupById(result,item.groupId)?.pageId||(pageById(result,'system',item.systemPageId)?item.systemPageId:firstPage(result,'system'));
     }
+    if(MIRROR_STOCK_SYSTEM)for(const item of result.items)ensureSystemGroup(result,item,item.systemPlacement==='manual'?item.systemPageId:null);
     repairPrimaries(result);
     return result;
   }
@@ -258,20 +292,29 @@
     item.systemPageId=groupById(next,item.groupId)?.pageId||(item.systemPageId?requirePage(next,'system',item.systemPageId):firstPage(next,'system'));
     if(MIRROR_STOCK_SYSTEM&&!item.systemPlacement&&(item.groupId||text(fields.systemPageId)))item.systemPlacement='manual';
     next.items.unshift(item);
+    ensureSystemGroup(next,item,text(fields.systemPageId)||null);
     return next;
   }
   function updateItem(state, id, patch) {
     const next = copy(state);
     const index = next.items.findIndex(item => item.id === id);
     if (index < 0) throw new Error('missing-item');
-    const item = normalizeItem({...next.items[index], ...patch}, id);
+    const previous=next.items[index],item = normalizeItem({...previous, ...patch}, id);
     assertGroup(next, item.groupId);
     if(item.stockGroupId&&!stockGroupById(next,item.stockGroupId))throw new Error('missing-stock-group');
     item.stockGroupId=item.stockGroupId||ensureStockGroup(next,item.category,patch.stockPageId?requirePage(next,'stock',patch.stockPageId):null);
-    if(item.stockGroupId!==next.items[index].stockGroupId&&!Object.hasOwn(patch,'stockBundle'))delete item.stockBundle;
+    if(item.stockGroupId!==previous.stockGroupId&&!Object.hasOwn(patch,'stockBundle'))delete item.stockBundle;
     item.systemPageId=groupById(next,item.groupId)?.pageId||(item.systemPageId?requirePage(next,'system',item.systemPageId):firstPage(next,'system'));
-    if(MIRROR_STOCK_SYSTEM&&!Object.hasOwn(patch,'systemPlacement')&&(item.groupId!==next.items[index].groupId||item.systemPageId!==next.items[index].systemPageId))item.systemPlacement='manual';
+    if(MIRROR_STOCK_SYSTEM){
+      if(isMirroredStockMember(previous)&&item.groupId===previous.groupId&&patch.inUse===false&&!isFinished(item)){
+        item.groupId=null;item.systemPlacement='stock';
+      }else if(item.groupId!==previous.groupId||item.systemPageId!==previous.systemPageId){
+        item.systemPlacement='manual';
+        if(previous.groupId&&!item.groupId&&!Object.hasOwn(patch,'inUse'))item.inUse=false;
+      }
+    }
     next.items[index] = item;
+    ensureSystemGroup(next,item,text(patch.systemPageId)||null);
     repairPrimaries(next);
     return next;
   }
@@ -285,41 +328,6 @@
     const item = itemById(state, id);
     if (!item || (inUse && isFinished(item))) throw new Error('invalid-status');
     return updateItem(state, id, {inUse});
-  }
-  // Initial use mirrors the source column's structure, not its other items.
-  // A source link survives renames and moves of that SYSTEM column. Once an
-  // item is manually rearranged, its own SYSTEM placement takes precedence.
-  const matchingName = value => text(value).normalize('NFKC').toLocaleLowerCase();
-  function applyStockUsage(state,id,previous=null){
-    if(!MIRROR_STOCK_SYSTEM)return state;
-    const item=itemById(state,id);
-    if(!item)throw new Error('missing-item');
-    if(isMirroredStockMember(previous)&&item.groupId===previous.groupId&&!isUsing(item)&&!isFinished(item)){
-      return updateItem(state,id,{groupId:null,systemPlacement:'stock'});
-    }
-    if(!isUsing(item)||item.groupId||item.systemPlacement==='manual'||(previous&&isUsing(previous)))return state;
-    const next=copy(state),member=itemById(next,id),source=stockGroupById(next,member.stockGroupId);
-    const sourcePage=pageById(next,'stock',source?.pageId);
-    if(!source||!sourcePage)throw new Error('missing-stock-group');
-    let group=next.groups.find(entry=>entry.sourceStockGroupId===source.id);
-    if(!group){
-      let page=next.systemPages.find(entry=>matchingName(entry.name)===matchingName(sourcePage.name));
-      if(!page){
-        page=normalizePage({id:makeId('system_page'),name:sourcePage.name,heading:sourcePage.heading});
-        next.systemPages.push(page);
-      }
-      group=next.groups.find(entry=>entry.pageId===page.id&&!entry.sourceStockGroupId&&matchingName(entry.name)===matchingName(source.name));
-      if(group)group.sourceStockGroupId=source.id;
-      else{
-        group=normalizeGroup({name:source.name,pageId:page.id,image:source.image,layout:source.layout,sourceStockGroupId:source.id},makeId('group'));
-        next.groups.unshift(group);
-      }
-    }
-    member.groupId=group.id;member.systemPageId=group.pageId;member.systemPlacement='stock';
-    return next;
-  }
-  function setUsingFromStock(state,id,inUse){
-    return applyStockUsage(setUsing(state,id,inUse),id,itemById(state,id));
   }
   function removeItem(state, id) {
     if (!itemById(state, id)) throw new Error('missing-item');
@@ -340,7 +348,7 @@
     for (const memberId of desired) if (!itemById(next, memberId)) throw new Error('missing-item');
     for (const item of next.items) {
       if (desired.has(item.id)) {if(MIRROR_STOCK_SYSTEM&&item.groupId!==group.id)item.systemPlacement='manual';item.groupId=group.id;item.systemPageId=group.pageId;}
-      else if (item.groupId === group.id) {item.groupId=null;if(MIRROR_STOCK_SYSTEM)item.systemPlacement='manual';}
+      else if (item.groupId === group.id) {item.groupId=null;if(MIRROR_STOCK_SYSTEM){item.inUse=false;item.systemPlacement='manual';}}
     }
     if (id) next.groups[next.groups.findIndex(entry => entry.id === id)] = group;
     else next.groups.unshift(group);
@@ -351,7 +359,7 @@
     if (!groupById(state, id)) throw new Error('missing-group');
     const next = copy(state);
     next.groups = next.groups.filter(group => group.id !== id);
-    for (const item of next.items) if (item.groupId === id) {item.groupId=null;if(MIRROR_STOCK_SYSTEM)item.systemPlacement='manual';}
+    for (const item of next.items) if (item.groupId === id) {item.groupId=null;if(MIRROR_STOCK_SYSTEM){item.inUse=false;item.systemPlacement='manual';}}
     return next;
   }
   // A completion is a frozen composition, never a second physical inventory record.
@@ -513,5 +521,5 @@
     const term = text(query).toLocaleLowerCase();
     return state.groups.filter(group => !term || searchable([group.name, ...members(state, group.id).flatMap(item => [item.name, item.category, item.note])]).includes(term));
   }
-  return Object.freeze({KEY,ARCHIVE,TITLE,COLLECTION,LIFE,LIFE_AREAS,STOCK_IS_HOLDINGS,STOCK_BUNDLES,MIRROR_STOCK_SYSTEM,GROUP_LAYOUTS,DEFAULT_GROUP_LAYOUT,DEFAULT_KIND,KINDS,LEVELS,empty,normalize,read,writeLifeArea,makeId,itemById,groupById,stockGroupById,historyById,pages,pageById,firstPage,progressKind,hasProgress,isFinished,isConsumed,isPresent,isUsing,isMirroredStockMember,light,levelBars,progressLevel,nextLevel,priceText,parseYen,spending,itemPrice,collectionSpending,createItem,updateItem,setRemaining,cycleRemaining,setUsing,setUsingFromStock,applyStockUsage,removeItem,saveGroup,removeGroup,logCompletion,historyInPage,removeHistory,addPage,renamePage,setPageHeading,reorderPages,removePage,saveStockGroup,removeStockGroup,members,categories,placement,stockItems,activeItems,completedItems,stockGroupItems,stockBlocks,stockBundleMembers,stockBundleNames,renameStockBundle,stockGroupsInPage,systemsInPage,sortKeys,reorder,stats,filterItems,filterGroups});
+  return Object.freeze({KEY,ARCHIVE,TITLE,COLLECTION,LIFE,LIFE_AREAS,STOCK_IS_HOLDINGS,STOCK_BUNDLES,MIRROR_STOCK_SYSTEM,GROUP_LAYOUTS,DEFAULT_GROUP_LAYOUT,DEFAULT_KIND,KINDS,LEVELS,empty,normalize,read,writeLifeArea,makeId,itemById,groupById,stockGroupById,historyById,pages,pageById,firstPage,progressKind,hasProgress,isFinished,isConsumed,isPresent,isUsing,isMirroredStockMember,light,levelBars,progressLevel,nextLevel,priceText,parseYen,spending,itemPrice,collectionSpending,createItem,updateItem,setRemaining,cycleRemaining,setUsing,removeItem,saveGroup,removeGroup,logCompletion,historyInPage,removeHistory,addPage,renamePage,setPageHeading,reorderPages,removePage,saveStockGroup,removeStockGroup,members,categories,placement,stockItems,activeItems,completedItems,stockGroupItems,stockBlocks,stockBundleMembers,stockBundleNames,renameStockBundle,stockGroupsInPage,systemsInPage,sortKeys,reorder,stats,filterItems,filterGroups});
 });

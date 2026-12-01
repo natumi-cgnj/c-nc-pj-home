@@ -43,7 +43,7 @@ test('in-use and used-up highlights are distinct; finishing ends usage and can b
   assert.equal(inv.light(inv.itemById(state,'tape')),'consumed');
   assert.equal(inv.itemById(state,'tape').inUse,false);
   assert.throws(()=>inv.setUsing(state,'tape',true),/invalid-status/);
-  assert.deepEqual(inv.stats(state),{total:5,consumables:3,retained:0,durables:2,undecided:0,unfinished:2,low:0,finished:1,using:2,groups:0});
+  assert.deepEqual(inv.stats(state),{total:5,consumables:3,retained:0,durables:2,undecided:0,unfinished:2,low:0,finished:1,using:2,groups:2});
   assert.deepEqual(inv.filterItems(state,{status:'using'}).map(item=>item.id),['notebook-b','notebook-a']);
   assert.deepEqual(inv.filterItems(state,{status:'finished'}).map(item=>item.id),['tape']);
   state = inv.setRemaining(state,'tape','half');
@@ -127,7 +127,7 @@ test('undecided items remain distinct, can move between kinds, and do not affect
   assert.equal(inv.isFinished(before),false);
   assert.equal(inv.isUsing(before),true);
   assert.deepEqual(inv.filterItems(state,{kind:'undecided'}).map(item=>item.id),['pending']);
-  assert.deepEqual(inv.stats(state),{total:6,consumables:3,retained:0,durables:2,undecided:1,unfinished:3,low:0,finished:0,using:1,groups:0});
+  assert.deepEqual(inv.stats(state),{total:6,consumables:3,retained:0,durables:2,undecided:1,unfinished:3,low:0,finished:0,using:1,groups:1});
   assert.throws(()=>inv.setRemaining(state,'pending','low'),/invalid-status/);
   state=inv.updateItem(state,'pending',{kind:'consumable'});
   assert.equal(inv.itemById(state,'pending').remaining,'half');
@@ -195,7 +195,8 @@ test('STOCK includes every owned record and SYSTEM is an overlapping working/his
   const snapshot=JSON.stringify(state);
   assert.deepEqual(inv.stockItems(state).map(item=>item.id),['charm','tape','notebook-b','notebook-a']);
   assert.ok(inv.stockItems(state).every(inv.isPresent));
-  assert.deepEqual(inv.activeItems(state).map(item=>item.id),['notebook-b']);
+  assert.deepEqual(inv.activeItems(state),[]);
+  assert.ok(inv.itemById(state,'notebook-b').groupId);
   assert.deepEqual(inv.completedItems(state).map(item=>item.id),['refill']);
   const visible=[...inv.stockItems(state),...inv.activeItems(state),...inv.completedItems(state),...state.groups.flatMap(group=>inv.members(state,group.id))];
   assert.ok(visible.length>state.items.length,'the two views overlap');
@@ -291,12 +292,16 @@ function workView(seed,initial='system',priorSession=null,model=inv,catalog=null
 
 test('the same grouped and active items stay in STOCK while SYSTEM adds or removes its active view',()=>{
   let seed=fixture();
+  seed=inv.renamePage(seed,'system',inv.firstPage(seed,'system'),'STOCK');
   seed=inv.saveGroup(seed,{name:'日常手账体系',primaryId:'notebook-a',memberIds:['tape']},null,'daily');
   seed=inv.setUsing(seed,'notebook-b',true);
   seed=inv.setRemaining(seed,'refill','finished');
   const v=workView(seed),stock=()=>v.node('ivStockList').innerHTML,system=()=>v.node('ivSystemList').innerHTML;
   assert.equal(v.storage.writes,0);
   assert.match(system(),/日常手账体系/);
+  assert.doesNotMatch(system(),/IN USE/);
+  const automaticGroup=inv.itemById(v.read(),'notebook-b').groupId;
+  v.click('toggle-system',{id:automaticGroup},'viewSystem');
   assert.match(system(),/Rollbahn 消耗本/);
   assert.match(system(),/USED UP/);
   assert.doesNotMatch(system(),/mt 纸胶带|替换内页/);
@@ -311,9 +316,9 @@ test('the same grouped and active items stay in STOCK while SYSTEM adds or remov
   assert.doesNotMatch(stock(),/替换内页/);
   v.setMode('system');v.click('toggle-system-section',{id:'finished'},'viewSystem');
   assert.match(system(),/替换内页/);
-  v.click('toggle-use',{id:'notebook-b'},'viewSystem');
-  assert.doesNotMatch(system(),/Rollbahn 消耗本/);
   v.setMode('stock');
+  v.click('toggle-use',{id:'notebook-b'},'viewInventory');
+  assert.doesNotMatch(system(),/Rollbahn 消耗本/);
   // The original collection stays visible; using and stopping are the same record.
   assert.match(stock(),/Rollbahn 消耗本/);
   v.click('toggle-use',{id:'notebook-b'},'viewInventory');
@@ -351,17 +356,20 @@ test('links open the right working page, and long-press sorting persists without
 
 test('old synced records migrate deterministically into the new page layout without dropping physical data',()=>{
   let source=fixture();source=inv.saveGroup(source,{name:'旧手账组合',primaryId:'notebook-a',memberIds:['refill']},null,'set');
-  source=inv.setUsing(source,'charm',true);source=inv.updateItem(source,'tape',{image:'https://example.test/tape.jpg',note:'原本的记录',remaining:'half'});
-  const legacy={version:1,items:source.items.map(({stockGroupId,systemPageId,...item})=>item),groups:source.groups.map(({pageId,...group})=>group)};
+  source=inv.updateItem(source,'tape',{image:'https://example.test/tape.jpg',note:'原本的记录',remaining:'half'});
+  const legacy={version:1,items:source.items.map(({stockGroupId,systemPageId,systemPlacement,...item})=>item.id==='charm'?{...item,inUse:true}:item),groups:source.groups.map(({pageId,...group})=>group)};
   const migrated=inv.normalize(legacy),second=inv.normalize(JSON.parse(JSON.stringify(legacy)));
   assert.deepEqual(migrated,second);assert.deepEqual(inv.normalize(migrated),migrated);
-  assert.deepEqual(migrated.items.map(({stockGroupId,systemPageId,...item})=>item),legacy.items);
-  assert.deepEqual(migrated.groups.map(({pageId,...group})=>group),legacy.groups);
+  const physical=({stockGroupId,systemPageId,systemPlacement,groupId,...item})=>item;
+  assert.deepEqual(migrated.items.map(physical),legacy.items.map(physical));
+  assert.deepEqual(migrated.groups.filter(group=>group.id==='set').map(({pageId,...group})=>group),legacy.groups);
   assert.deepEqual(inv.pages(migrated,'stock').map(page=>page.name),['STOCK']);
-  assert.deepEqual(inv.pages(migrated,'system').map(page=>page.name),['SYSTEM']);
+  assert.deepEqual(inv.pages(migrated,'system').map(page=>page.name),['SYSTEM','STOCK']);
   assert.deepEqual(inv.stockGroupItems(migrated,inv.itemById(migrated,'tape').stockGroupId).map(item=>item.id),['tape']);
   assert.deepEqual(inv.members(migrated,'set').map(item=>item.id).sort(),['notebook-a','refill']);
-  assert.deepEqual(inv.activeItems(migrated).map(item=>item.id),['charm']);
+  assert.deepEqual(inv.activeItems(migrated),[]);
+  const charm=inv.itemById(migrated,'charm'),group=inv.groupById(migrated,charm.groupId);
+  assert.equal(group.name,'挂件');assert.equal(group.pageId,charm.systemPageId);
   const v=workView(legacy,'stock');assert.equal(v.storage.writes,0);
   assert.match(v.node('ivStockList').innerHTML,/纸胶带/);
 });
@@ -691,7 +699,8 @@ test('Doll, Fandom and Etc use the same complete physical holdings view, preserv
     state=M.createItem(state,{name:'Used up',kind:'consumable',remaining:'finished'},'spent');
     state=M.saveGroup(state,{name:'Set',memberIds:['grouped']},null,'set');
     assert.deepEqual(Array.from(M.stockItems(state),x=>x.id).sort(),['active','grouped','idle','retained']);
-    assert.deepEqual(Array.from(M.activeItems(state),x=>x.id),['active']);
+    assert.deepEqual(Array.from(M.activeItems(state),x=>x.id),module==='techo'?[]:['active']);
+    if(module==='techo')assert.ok(M.itemById(state,'active').groupId);
     assert.deepEqual(Array.from(M.members(state,'set'),x=>x.id),['grouped']);
     assert.equal(M.placement(M.itemById(state,'active')),'system');
     assert.equal(M.placement(M.itemById(state,'grouped')),'system');
@@ -699,7 +708,7 @@ test('Doll, Fandom and Etc use the same complete physical holdings view, preserv
     assert.equal(M.isPresent(M.itemById(state,'spent')),false);
     const page=readModulePage(module);
     for(const script of ['techo-inventory-model.js','techo-inventory.js','techo-inventory.css']){
-      const version=module==='techo'?(script.endsWith('.css')?'20261201-stock-bundles1':'20261201-stock-system-mirror1'):'20261201-collection-layout1';
+      const version=module==='techo'?(script.endsWith('.css')?'20261201-stock-bundles1':'20261201-stock-system-mirror2'):'20261201-collection-layout1';
       assert.ok(page.includes(script+'?v='+version));
     }
   }
@@ -921,7 +930,7 @@ function mirrorPens(existingPage=false){
 
 test('STOCK activation copies a missing matching page and column, with only the activated physical record',()=>{
   const seed=mirrorPens(),original=JSON.stringify(seed);
-  let state=inv.setUsingFromStock(seed,'yellow',true);
+  let state=inv.setUsing(seed,'yellow',true);
   assert.equal(JSON.stringify(seed),original);
   const page=state.systemPages.find(page=>page.name==='Pen');
   assert.ok(page);assert.equal(page.heading,'Color Pens');assert.notEqual(page.id,'pen-stock');
@@ -939,7 +948,7 @@ test('STOCK activation copies a missing matching page and column, with only the 
   assert.equal(inv.activeItems(state).length,0,'no fallback IN USE row');
   assert.equal(state.items.length,seed.items.length);
   assert.deepEqual(inv.normalize(JSON.parse(JSON.stringify(state))),state);
-  state=inv.setUsingFromStock(state,'silver',true);
+  state=inv.setUsing(state,'silver',true);
   assert.equal(state.systemPages.length,2);assert.equal(state.groups.length,1);
   assert.deepEqual(inv.members(state,group.id).map(i=>i.id).sort(),['silver','yellow']);
   assert.equal(inv.itemById(state,'spare').inUse,false);
@@ -951,7 +960,7 @@ test('existing same-named SYSTEM page and column are reused without rewriting th
   state=inv.saveGroup(state,{name:'zig clean color dot',pageId:'pen-system',image:'https://example.test/system.jpg',layout:'list',primaryId:'manual',memberIds:[]},null,'existing');
   state=inv.saveGroup(state,{name:'ZIG CLEAN COLOR DOT',pageId:inv.firstPage(state,'system'),memberIds:[]},null,'wrong-page');
   const pages=JSON.stringify(state.systemPages);
-  state=inv.setUsingFromStock(state,'yellow',true);
+  state=inv.setUsing(state,'yellow',true);
   const group=inv.groupById(state,'existing');
   assert.equal(inv.itemById(state,'yellow').groupId,group.id);
   assert.equal(group.name,'zig clean color dot');assert.equal(group.image,'https://example.test/system.jpg');assert.equal(group.layout,'list');
@@ -963,11 +972,11 @@ test('existing same-named SYSTEM page and column are reused without rewriting th
 });
 
 test('later stock activation respects an existing mirror after its manual rename or move, and individual manual assignments win',()=>{
-  let state=inv.setUsingFromStock(mirrorPens(true),'yellow',true);
+  let state=inv.setUsing(mirrorPens(true),'yellow',true);
   const original=inv.itemById(state,'yellow'),mirror=inv.groupById(state,original.groupId);
   state=inv.addPage(state,'system','Favorites','favorite-system');
   state=inv.saveGroup(state,{name:'日常色笔',pageId:'favorite-system',image:'https://example.test/custom.jpg',layout:'list',memberIds:['yellow']},mirror.id);
-  state=inv.setUsingFromStock(state,'silver',true);
+  state=inv.setUsing(state,'silver',true);
   assert.equal(state.groups.length,1);assert.equal(inv.groupById(state,mirror.id).name,'日常色笔');
   assert.equal(inv.itemById(state,'silver').groupId,mirror.id);
   assert.equal(inv.itemById(state,'silver').systemPageId,'favorite-system');
@@ -975,29 +984,41 @@ test('later stock activation respects an existing mirror after its manual rename
   state=inv.saveGroup(state,{name:'手账专用',pageId:'favorite-system',memberIds:['yellow']},null,'custom');
   assert.equal(inv.itemById(state,'yellow').systemPlacement,'manual');
   state=inv.saveStockGroup(state,{name:'Another brand',pageId:'pen-stock',memberIds:['yellow']},null,'other-brand');
-  state=inv.applyStockUsage(inv.updateItem(state,'yellow',{note:'在组合里使用'}),'yellow',inv.itemById(state,'yellow'));
+  state=inv.updateItem(state,'yellow',{note:'在组合里使用'});
   assert.equal(inv.itemById(state,'yellow').groupId,'custom');
   state=inv.removeGroup(state,'custom');
   assert.equal(inv.itemById(state,'yellow').groupId,null);
-  state=inv.setUsingFromStock(state,'yellow',false);
-  state=inv.setUsingFromStock(state,'yellow',true);
-  assert.equal(inv.itemById(state,'yellow').groupId,null);
-  assert.equal(inv.itemById(state,'yellow').systemPageId,'favorite-system');
-  assert.equal(inv.itemById(state,'yellow').stockGroupId,'other-brand');
-  assert.equal(state.groups.length,1);
+  assert.equal(inv.itemById(state,'yellow').inUse,false);
+  assert.equal(inv.activeItems(state).length,0);
+  state=inv.setUsing(state,'yellow',true);
+  const placed=inv.itemById(state,'yellow');
+  assert.equal(inv.groupById(state,placed.groupId).sourceStockGroupId,'other-brand');
+  assert.equal(placed.systemPageId,'pen-system');
+  assert.equal(placed.stockGroupId,'other-brand');
+  assert.equal(state.groups.length,2);
 });
 
-test('normalizing old standalone use does not reorganize it, and a completed mirrored item remains available for history',()=>{
-  let state=inv.setUsing(mirrorPens(true),'spare',true);
-  const previous=inv.itemById(state,'spare');
-  const before=JSON.stringify(state);
-  assert.equal(JSON.stringify(inv.normalize(state)),before);
-  state=inv.applyStockUsage(inv.updateItem(state,'spare',{note:'旧记录'}),'spare',previous);
-  assert.equal(inv.itemById(state,'spare').groupId,null);
-  assert.equal(state.groups.length,0);
-  state=inv.setUsingFromStock(state,'yellow',true);
+test('old standalone use is projected into a real SYSTEM column without writes, and completion remains available for history',()=>{
+  const legacy=mirrorPens(true);
+  inv.itemById(legacy,'spare').inUse=true;
+  const before=JSON.stringify(legacy);
+  let state=inv.normalize(legacy);
+  assert.equal(JSON.stringify(legacy),before);
+  assert.deepEqual(inv.normalize(JSON.parse(before)),state);
+  const group=inv.groupById(state,inv.itemById(state,'spare').groupId);
+  assert.ok(group);assert.equal(group.sourceStockGroupId,'zig');
+  const v=workView(legacy,'system');
+  assert.equal(v.storage.writes,0);
+  v.click('page-tab',{place:'system',id:'pen-system'},'viewSystem');
+  v.click('toggle-system',{id:group.id},'viewSystem');
+  assert.match(v.node('ivSystemList').innerHTML,/备用笔/);
+  assert.doesNotMatch(v.node('ivSystemList').innerHTML,/IN USE/);
+  assert.equal(v.storage.writes,0);
+  state=inv.updateItem(state,'spare',{note:'旧记录'});
+  assert.equal(inv.itemById(state,'spare').groupId,group.id);
+  state=inv.setUsing(state,'yellow',true);
   const active=inv.itemById(state,'yellow');
-  state=inv.applyStockUsage(inv.setRemaining(state,'yellow','finished'),'yellow',active);
+  state=inv.setRemaining(state,'yellow','finished');
   assert.equal(inv.itemById(state,'yellow').groupId,active.groupId);
   assert.equal(inv.itemById(state,'yellow').inUse,false);
   assert.equal(inv.stockItems(state).some(item=>item.id==='yellow'),false);
@@ -1047,10 +1068,43 @@ test('automatic STOCK-to-SYSTEM mirroring is enabled only in Techo',()=>{
     for(const script of ['collection-catalog-model.js','techo-inventory-model.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,'..',script),'utf8'),ctx);
     const M=ctx.TechoInventoryModel;
     const state=M.createItem(M.empty(),{name:'Record',category:'Pen'},'item');
-    const next=M.setUsingFromStock(state,'item',true);
+    const next=M.setUsing(state,'item',true);
     assert.equal(M.MIRROR_STOCK_SYSTEM,false);
     assert.equal(next.groups.length,0);
     assert.equal(next.systemPages.length,1);
     assert.equal(M.itemById(next,'item').inUse,module!=='life');
   }
+});
+
+test('a deliberate SYSTEM page assignment is respected without redirecting future stock activation',()=>{
+  let state=mirrorPens(true);
+  state=inv.addPage(state,'system','Desk','desk');
+  state=inv.updateItem(state,'yellow',{inUse:true,systemPageId:'desk'});
+  const chosen=inv.itemById(state,'yellow'),chosenGroup=inv.groupById(state,chosen.groupId);
+  assert.equal(chosenGroup.pageId,'desk');assert.equal(chosenGroup.name,'ZIG CLEAN COLOR DOT');
+  state=inv.setUsing(state,'silver',true);
+  const automatic=inv.itemById(state,'silver');
+  assert.equal(automatic.systemPageId,'pen-system');assert.notEqual(automatic.groupId,chosen.groupId);
+  assert.equal(inv.itemById(state,'yellow').groupId,chosen.groupId);
+  assert.equal(inv.activeItems(state).length,0);
+});
+
+test('removing an active member through SYSTEM edit or dissolving a column leaves a held idle record, never an IN USE fallback',()=>{
+  let seed=mirrorPens(true);seed=inv.setUsing(seed,'yellow',true);seed=inv.setUsing(seed,'silver',true);
+  const v=workView(seed,'system'),groupId=inv.itemById(seed,'yellow').groupId;
+  v.click('page-tab',{place:'system',id:'pen-system'},'viewSystem');
+  v.click('toggle-system',{id:groupId},'viewSystem');
+  v.click('edit-item',{id:'yellow'},'viewSystem');
+  v.node('ivItemGroup').value='';v.change('ivItemGroup');
+  assert.equal(v.node('ivItemUse').value,'idle');
+  v.submit('ivItemForm');
+  let state=v.read();assert.equal(inv.itemById(state,'yellow').groupId,null);assert.equal(inv.itemById(state,'yellow').inUse,false);
+  assert.deepEqual(inv.members(state,groupId).map(item=>item.id),['silver']);
+  v.setMode('system');
+  v.click('edit-group',{id:groupId},'viewSystem');v.click('delete-group');
+  state=v.read();assert.equal(state.groups.length,0);
+  assert.equal(inv.itemById(state,'silver').inUse,false);assert.equal(inv.itemById(state,'silver').groupId,null);
+  assert.equal(state.items.length,seed.items.length);assert.equal(inv.stockItems(state).length,seed.items.length);
+  assert.doesNotMatch(v.node('ivSystemList').innerHTML,/IN USE/);
+  assert.deepEqual(inv.normalize(state),state);
 });

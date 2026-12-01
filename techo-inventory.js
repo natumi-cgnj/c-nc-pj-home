@@ -352,7 +352,7 @@
     $(p+'NewPage').disabled=locked;$(p+'Add').disabled=locked;
     list.dataset.ivSortScope=place==='stock'?'stock-groups':'systems';list.dataset.ivSortPage=page.id;
     const groups=place==='stock'?M.stockGroupsInPage(state,page.id):M.systemsInPage(state,page.id);
-    const used=place==='system'?M.activeItems(state,page.id):[],completed=place==='system'?M.completedItems(state,page.id):[];
+    const used=place==='system'&&!M.MIRROR_STOCK_SYSTEM?M.activeItems(state,page.id):[],completed=place==='system'?M.completedItems(state,page.id):[];
     const rows=groups.map(place==='stock'?stockRow:systemRow).join('')+(used.length?systemSection(page.id,'using','activeHeading',used):'')+(completed.length?systemSection(page.id,'finished','completedHeading',completed):'')+(place==='system'?renderHistory(page.id):'');
     $(p+'Count').textContent=unreadable?'':!linkReady?t('syncing'):t('rowCount',{n:groups.length+Number(used.length>0)+Number(completed.length>0)});
     list.innerHTML=unreadable?emptyView('readFailed'):rows||emptyView(place==='stock'?'noItems':'noGroups');
@@ -468,7 +468,7 @@
     const initialKind=item?.kind||(M.LIFE&&lifeArea==='daily'?'consumable':M.DEFAULT_KIND);
     const linked=purchasePrices.has(id),linkedPrice=M.priceText(purchasePrices.get(id));
     const stockMirrored=mode()==='stock'&&mirroredStockMember(item);
-    itemDraft={id,place:mode(),stockMirrored,groupId:systemGroup?.id||null,bundleGroup:stockGroup?.id||'',original:signature(item),kind:initialKind,remaining:item?.remaining||'new',inUse:item?(M.isUsing(item)||stockMirrored):!!options.active,image:item?.image||'',manualPrice:item?.price||'',linked,uploading:false,token:++uploadSequence};
+    itemDraft={id,place:mode(),stockMirrored,groupId:systemGroup?.id||null,bundleGroup:stockGroup?.id||'',original:signature(item),kind:initialKind,remaining:item?.remaining||'new',inUse:item?(M.isUsing(item)||mirroredStockMember(item)):!!options.active,image:item?.image||'',manualPrice:item?.price||'',linked,uploading:false,token:++uploadSequence};
     $('ivItemTitle').textContent=t(id?'editItem':'newItem');
     $('ivItemName').value=item?.name||'';$('ivItemCategory').value=item?.category??category??'';$('ivItemNote').value=item?.note||'';
     $('ivItemPrice').value=linked?linkedPrice:itemDraft.manualPrice;$('ivItemPrice').readOnly=linked;$('ivItemPriceSource').hidden=!linked;
@@ -499,8 +499,7 @@
       commit(current=>{
         const actual=M.itemById(current,id);
         if(draft.id&&signature(actual)!==draft.original)throw new Error('stale');
-        const next=draft.id?M.updateItem(current,id,fields):M.createItem(current,fields,id);
-        return M.MIRROR_STOCK_SYSTEM&&draft.place==='stock'?M.applyStockUsage(next,id,actual):next;
+        return draft.id?M.updateItem(current,id,fields):M.createItem(current,fields,id);
       });
       const saved=M.itemById(state,id);
       closeItem();
@@ -639,7 +638,7 @@
       commit(current=>{
         const actual=M.itemById(current,id);
         if(!actual||using(actual)!==wasUsing||actual.kind!==shown.kind||M.isFinished(actual)||actual.groupId!==shown.groupId||(stock&&(actual.stockGroupId!==shown.stockGroupId||actual.systemPlacement!==shown.systemPlacement)))throw new Error('stale');
-        return (stock&&M.MIRROR_STOCK_SYSTEM?M.setUsingFromStock:M.setUsing)(current,id,!wasUsing);
+        return M.setUsing(current,id,!wasUsing);
       });
       const saved=M.itemById(state,id);if(stock)revealMirroredSystem(saved,shown);
       revealItem(saved,true);render();
@@ -876,7 +875,12 @@
     else if(action==='clear-primary'&&groupDraft){groupDraft.primary='';renderPicker();}
   }
   function onChange(event){
-    if(['ivItemKind','ivItemRemaining','ivItemUse','ivItemGroup'].includes(event.target.id))updateUsageFields();
+    if(['ivItemKind','ivItemRemaining','ivItemUse','ivItemGroup'].includes(event.target.id)){
+      // Clearing a SYSTEM assignment is a removal from use. The user can
+      // explicitly select "using" again to request an automatic column.
+      if(M.MIRROR_STOCK_SYSTEM&&event.target.id==='ivItemGroup'&&itemDraft?.place==='system'&&itemDraft.groupId&&!$('ivItemGroup').value)$('ivItemUse').value='idle';
+      updateUsageFields();
+    }
     else if(event.target.id==='ivItemStockPage')stockGroupOptions();
     else if(event.target.id==='ivItemStockGroup')stockBundleOptions();
     else if(event.target.id==='ivItemPhoto')uploadPhoto();
