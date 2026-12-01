@@ -464,9 +464,14 @@ test('clicking a usage circle cycles in place without a modal; durable items hav
   assert.match(v.node('ivStockList').innerHTML,/data-action="restore-completion" data-id="tape"/);
   assert.doesNotMatch(v.node('ivStockList').innerHTML,/data-action="cycle-progress"/);
   v.click('restore-completion',{id:'tape'},'viewInventory');
-  assert.equal(inv.itemById(v.read(),'tape').remaining,'low');
+  assert.equal(inv.itemById(v.read(),'tape').remaining,'new');
   assert.equal(inv.itemById(v.read(),'tape').groupId,'daily');
-  v.setMode('system');assert.match(html(),/iv-progress-dot s3/);
+  assert.equal(inv.groupUsagePercent(v.read(),'daily'),0);
+  assert.equal(v.read().history.some(entry=>entry.completedId==='tape'&&entry.autoCompletion),false);
+  v.setMode('system');assert.match(html(),/iv-progress-dot s0/);
+  v.click('cycle-progress',{id:'tape'},'viewSystem');
+  assert.equal(inv.itemById(v.read(),'tape').remaining,'light');
+  assert.equal(inv.groupUsagePercent(v.read(),'daily'),25);
 });
 
 test('expanded SYSTEM and STOCK details keep their item groups and controls in compact indented lists',()=>{
@@ -600,6 +605,7 @@ test('retained notebooks and consumables have five phases, but completion distin
   assert.equal(state.items.length,2);assert.equal(state.history.length,2,'each completed member retains its composition snapshot');
   assert.equal(inv.completedItems(state).length,0);assert.ok(state.items.every(item=>item.groupId===null));
   state=inv.restoreCompletion(state,'tape');assert.equal(inv.isPresent(inv.itemById(state,'tape')),true,'an accidental full-circle tap can be corrected');
+  assert.equal(inv.itemById(state,'tape').remaining,'new');
 });
 
 test('completion history freezes the set before returning its finished item to STOCK',()=>{
@@ -728,7 +734,7 @@ test('Doll, Fandom and Etc use the same complete physical holdings view, preserv
     assert.equal(M.isPresent(M.itemById(state,'spent')),false);
     const page=readModulePage(module);
     for(const script of ['techo-inventory-model.js','techo-inventory.js','techo-inventory.css']){
-      const version=module==='techo'?(script.endsWith('.css')?'20261201-grid-ten1':'20261201-system-percent1'):script==='techo-inventory.js'?'20261201-arrange-blank1':'20261201-collection-layout1';
+      const version=module==='techo'?(script.endsWith('.css')?'20261201-grid-ten1':'20261202-reset-progress1'):script==='techo-inventory.js'?'20261201-arrange-blank1':'20261201-collection-layout1';
       assert.ok(page.includes(script+'?v='+version));
     }
   }
@@ -1176,6 +1182,7 @@ test('legacy completed members return to STOCK deterministically without inventi
   assert.equal(migrated.history.length,2);
   assert.deepEqual(inv.historyById(migrated,'manual-record'),oldEntry);
   migrated=inv.restoreCompletion(migrated,'notebook-a');
+  assert.equal(inv.itemById(migrated,'notebook-a').remaining,'new');
   assert.equal(inv.itemById(migrated,'notebook-a').groupId,'old-composition');
   assert.equal(inv.groupById(migrated,'old-composition').primaryId,'notebook-a');
   assert.deepEqual(inv.historyById(migrated,'manual-record'),oldEntry,'undo never removes a manually recorded history');
@@ -1199,10 +1206,10 @@ test('a completed grid item stays in its original STOCK column without a progres
   assert.equal(inv.itemById(v.read(),'yellow').stockGroupId,'zig');
   assert.equal(inv.itemById(v.read(),'yellow').stockBundle,'双头系列');
   v.click('restore-completion',{id:'yellow'},'viewInventory');
-  assert.equal(inv.itemById(v.read(),'yellow').remaining,'low');
+  assert.equal(inv.itemById(v.read(),'yellow').remaining,'new');
   assert.equal(inv.itemById(v.read(),'yellow').groupId,groupId);
   assert.equal(v.read().items.length,seed.items.length);
-  v.setMode('system');assert.match(v.node('ivSystemList').innerHTML,/iv-progress-dot s3/);
+  v.setMode('system');assert.match(v.node('ivSystemList').innerHTML,/iv-progress-dot s0/);
 });
 
 test('a fresh blank-space tap closes STOCK and SYSTEM page arrangement without writing or switching pages',()=>{
@@ -1272,7 +1279,8 @@ test('SYSTEM summaries average the five progress levels, including completed mem
   assert.equal(inv.groupUsagePercent(data,'other-group'),100);
   assert.doesNotMatch(v.node('ivSystemList').innerHTML,/data-action="cycle-progress" data-id="book"/);
   v.setMode('stock');v.click('restore-completion',{id:'pen'},'viewInventory');
-  v.setMode('system');assert.equal(summary(),'88');
+  v.setMode('system');assert.equal(summary(),'50');
+  assert.equal(inv.itemById(v.read(),'pen').remaining,'new');
   assert.equal(inv.itemById(v.read(),'pen').groupId,'daily');
   assert.equal(v.read().items.length,seed.items.length);
   assert.match(stock(),/>¥1,900<\/span>/);

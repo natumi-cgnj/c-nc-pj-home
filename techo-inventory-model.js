@@ -373,13 +373,13 @@
     return updateItem(state, id, {remaining},completion);
   }
   function cycleRemaining(state,id,completion={}){const item=itemById(state,id);if(!item||!hasProgress(item))throw new Error('invalid-status');return setRemaining(state,id,nextLevel(item.remaining),completion);}
-  // Undo an accidental full-circle tap from STOCK without adding a STOCK
-  // progress control or losing the previous manually assigned combination.
+  // Restart an accidentally completed item from 0% in its previous combination,
+  // without adding a STOCK progress control.
   function restoreCompletion(state,id){
     const next=copy(state),item=itemById(next,id);
     if(!MIRROR_STOCK_SYSTEM||!item||!isFinished(item))throw new Error('invalid-status');
     const group=groupById(next,item.completedGroupId);
-    item.remaining='low';item.inUse=true;
+    item.remaining='new';item.inUse=true;
     if(group){
       item.groupId=group.id;item.systemPageId=group.pageId;
       if(item.completedWasPrimary&&!group.primaryId)group.primaryId=item.id;
