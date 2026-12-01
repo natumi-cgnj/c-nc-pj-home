@@ -14,6 +14,7 @@
   const COLLECTION = ARCHIVE==='fandom'||ARCHIVE==='etc';
   const STOCK_IS_HOLDINGS = true;
   const STOCK_BUNDLES = ARCHIVE==='techo';
+  const MIRROR_STOCK_SYSTEM = ARCHIVE==='techo';
   const GROUP_LAYOUTS = Object.freeze(['list','grid']);
   const DEFAULT_GROUP_LAYOUT = ARCHIVE==='fandom'?'grid':'list';
   const groupLayout = value => GROUP_LAYOUTS.includes(value)?value:DEFAULT_GROUP_LAYOUT;
@@ -53,6 +54,7 @@
   const isConsumed = item => item.kind==='consumable'&&isFinished(item);
   const isPresent = item => !isConsumed(item);
   const isUsing = item => Boolean(item.inUse && !isFinished(item));
+  const isMirroredStockMember = item => Boolean(MIRROR_STOCK_SYSTEM&&item?.systemPlacement==='stock'&&item.groupId&&!isFinished(item));
   const light = item => isConsumed(item)?'consumed':isFinished(item)?'finished':isUsing(item)?'using':'unlit';
   const levelBars = item => hasProgress(item)?LEVELS.length-1-LEVELS.indexOf(item.remaining):null;
   const progressLevel = item => hasProgress(item)?Math.max(0,LEVELS.indexOf(item.remaining)):null;
@@ -79,6 +81,7 @@
       systemPageId: text(input.systemPageId) || null
     };
     if(STOCK_BUNDLES&&text(input.stockBundle))item.stockBundle=text(input.stockBundle);
+    if(MIRROR_STOCK_SYSTEM&&['stock','manual'].includes(input.systemPlacement))item.systemPlacement=input.systemPlacement;
     if (!item.id || !item.name) throw new Error('invalid-item');
     if (isFinished(item)) item.inUse = false;
     return item;
@@ -87,6 +90,7 @@
     const group = {id, name: text(input.name), primaryId: text(input.primaryId) || null,pageId:text(input.pageId)||null,image:text(input.image),layout:groupLayout(input.layout)};
     if (!group.id || !group.name) throw new Error('invalid-group');
     if(COLLECTION)group.catalogGroups=Catalog.normalizeGroups(input.catalogGroups);
+    if(MIRROR_STOCK_SYSTEM&&text(input.sourceStockGroupId))group.sourceStockGroupId=text(input.sourceStockGroupId);
     return group;
   }
   function normalizePage(input){
@@ -252,6 +256,7 @@
     if(item.stockGroupId&&!stockGroupById(next,item.stockGroupId))throw new Error('missing-stock-group');
     item.stockGroupId=item.stockGroupId||ensureStockGroup(next,item.category,fields.stockPageId?requirePage(next,'stock',fields.stockPageId):null);
     item.systemPageId=groupById(next,item.groupId)?.pageId||(item.systemPageId?requirePage(next,'system',item.systemPageId):firstPage(next,'system'));
+    if(MIRROR_STOCK_SYSTEM&&!item.systemPlacement&&(item.groupId||text(fields.systemPageId)))item.systemPlacement='manual';
     next.items.unshift(item);
     return next;
   }
@@ -265,6 +270,7 @@
     item.stockGroupId=item.stockGroupId||ensureStockGroup(next,item.category,patch.stockPageId?requirePage(next,'stock',patch.stockPageId):null);
     if(item.stockGroupId!==next.items[index].stockGroupId&&!Object.hasOwn(patch,'stockBundle'))delete item.stockBundle;
     item.systemPageId=groupById(next,item.groupId)?.pageId||(item.systemPageId?requirePage(next,'system',item.systemPageId):firstPage(next,'system'));
+    if(MIRROR_STOCK_SYSTEM&&!Object.hasOwn(patch,'systemPlacement')&&(item.groupId!==next.items[index].groupId||item.systemPageId!==next.items[index].systemPageId))item.systemPlacement='manual';
     next.items[index] = item;
     repairPrimaries(next);
     return next;
@@ -280,6 +286,41 @@
     if (!item || (inUse && isFinished(item))) throw new Error('invalid-status');
     return updateItem(state, id, {inUse});
   }
+  // Initial use mirrors the source column's structure, not its other items.
+  // A source link survives renames and moves of that SYSTEM column. Once an
+  // item is manually rearranged, its own SYSTEM placement takes precedence.
+  const matchingName = value => text(value).normalize('NFKC').toLocaleLowerCase();
+  function applyStockUsage(state,id,previous=null){
+    if(!MIRROR_STOCK_SYSTEM)return state;
+    const item=itemById(state,id);
+    if(!item)throw new Error('missing-item');
+    if(isMirroredStockMember(previous)&&item.groupId===previous.groupId&&!isUsing(item)&&!isFinished(item)){
+      return updateItem(state,id,{groupId:null,systemPlacement:'stock'});
+    }
+    if(!isUsing(item)||item.groupId||item.systemPlacement==='manual'||(previous&&isUsing(previous)))return state;
+    const next=copy(state),member=itemById(next,id),source=stockGroupById(next,member.stockGroupId);
+    const sourcePage=pageById(next,'stock',source?.pageId);
+    if(!source||!sourcePage)throw new Error('missing-stock-group');
+    let group=next.groups.find(entry=>entry.sourceStockGroupId===source.id);
+    if(!group){
+      let page=next.systemPages.find(entry=>matchingName(entry.name)===matchingName(sourcePage.name));
+      if(!page){
+        page=normalizePage({id:makeId('system_page'),name:sourcePage.name,heading:sourcePage.heading});
+        next.systemPages.push(page);
+      }
+      group=next.groups.find(entry=>entry.pageId===page.id&&!entry.sourceStockGroupId&&matchingName(entry.name)===matchingName(source.name));
+      if(group)group.sourceStockGroupId=source.id;
+      else{
+        group=normalizeGroup({name:source.name,pageId:page.id,image:source.image,layout:source.layout,sourceStockGroupId:source.id},makeId('group'));
+        next.groups.unshift(group);
+      }
+    }
+    member.groupId=group.id;member.systemPageId=group.pageId;member.systemPlacement='stock';
+    return next;
+  }
+  function setUsingFromStock(state,id,inUse){
+    return applyStockUsage(setUsing(state,id,inUse),id,itemById(state,id));
+  }
   function removeItem(state, id) {
     if (!itemById(state, id)) throw new Error('missing-item');
     const next = copy(state);
@@ -292,14 +333,14 @@
     if (id && !groupById(next, id)) throw new Error('missing-group');
     if (!id && groupById(next, newId)) throw new Error('duplicate-id');
     const old=groupById(next,id);
-    const group = normalizeGroup({...fields,pageId:fields.pageId||old?.pageId||firstPage(next,'system'),image:fields.image===undefined?old?.image:fields.image,catalogGroups:fields.catalogGroups===undefined?old?.catalogGroups:fields.catalogGroups,layout:fields.layout===undefined?old?.layout:fields.layout}, id || newId);
+    const group = normalizeGroup({...fields,pageId:fields.pageId||old?.pageId||firstPage(next,'system'),image:fields.image===undefined?old?.image:fields.image,catalogGroups:fields.catalogGroups===undefined?old?.catalogGroups:fields.catalogGroups,layout:fields.layout===undefined?old?.layout:fields.layout,sourceStockGroupId:old?.sourceStockGroupId}, id || newId);
     requirePage(next,'system',group.pageId);
     // One physical object, one current group. The primary is also a member.
     const desired = new Set([...(fields.memberIds || []), ...(group.primaryId ? [group.primaryId] : [])]);
     for (const memberId of desired) if (!itemById(next, memberId)) throw new Error('missing-item');
     for (const item of next.items) {
-      if (desired.has(item.id)) {item.groupId=group.id;item.systemPageId=group.pageId;}
-      else if (item.groupId === group.id) item.groupId = null;
+      if (desired.has(item.id)) {if(MIRROR_STOCK_SYSTEM&&item.groupId!==group.id)item.systemPlacement='manual';item.groupId=group.id;item.systemPageId=group.pageId;}
+      else if (item.groupId === group.id) {item.groupId=null;if(MIRROR_STOCK_SYSTEM)item.systemPlacement='manual';}
     }
     if (id) next.groups[next.groups.findIndex(entry => entry.id === id)] = group;
     else next.groups.unshift(group);
@@ -310,7 +351,7 @@
     if (!groupById(state, id)) throw new Error('missing-group');
     const next = copy(state);
     next.groups = next.groups.filter(group => group.id !== id);
-    for (const item of next.items) if (item.groupId === id) item.groupId = null;
+    for (const item of next.items) if (item.groupId === id) {item.groupId=null;if(MIRROR_STOCK_SYSTEM)item.systemPlacement='manual';}
     return next;
   }
   // A completion is a frozen composition, never a second physical inventory record.
@@ -472,5 +513,5 @@
     const term = text(query).toLocaleLowerCase();
     return state.groups.filter(group => !term || searchable([group.name, ...members(state, group.id).flatMap(item => [item.name, item.category, item.note])]).includes(term));
   }
-  return Object.freeze({KEY,ARCHIVE,TITLE,COLLECTION,LIFE,LIFE_AREAS,STOCK_IS_HOLDINGS,STOCK_BUNDLES,GROUP_LAYOUTS,DEFAULT_GROUP_LAYOUT,DEFAULT_KIND,KINDS,LEVELS,empty,normalize,read,writeLifeArea,makeId,itemById,groupById,stockGroupById,historyById,pages,pageById,firstPage,progressKind,hasProgress,isFinished,isConsumed,isPresent,isUsing,light,levelBars,progressLevel,nextLevel,priceText,parseYen,spending,itemPrice,collectionSpending,createItem,updateItem,setRemaining,cycleRemaining,setUsing,removeItem,saveGroup,removeGroup,logCompletion,historyInPage,removeHistory,addPage,renamePage,setPageHeading,reorderPages,removePage,saveStockGroup,removeStockGroup,members,categories,placement,stockItems,activeItems,completedItems,stockGroupItems,stockBlocks,stockBundleMembers,stockBundleNames,renameStockBundle,stockGroupsInPage,systemsInPage,sortKeys,reorder,stats,filterItems,filterGroups});
+  return Object.freeze({KEY,ARCHIVE,TITLE,COLLECTION,LIFE,LIFE_AREAS,STOCK_IS_HOLDINGS,STOCK_BUNDLES,MIRROR_STOCK_SYSTEM,GROUP_LAYOUTS,DEFAULT_GROUP_LAYOUT,DEFAULT_KIND,KINDS,LEVELS,empty,normalize,read,writeLifeArea,makeId,itemById,groupById,stockGroupById,historyById,pages,pageById,firstPage,progressKind,hasProgress,isFinished,isConsumed,isPresent,isUsing,isMirroredStockMember,light,levelBars,progressLevel,nextLevel,priceText,parseYen,spending,itemPrice,collectionSpending,createItem,updateItem,setRemaining,cycleRemaining,setUsing,setUsingFromStock,applyStockUsage,removeItem,saveGroup,removeGroup,logCompletion,historyInPage,removeHistory,addPage,renamePage,setPageHeading,reorderPages,removePage,saveStockGroup,removeStockGroup,members,categories,placement,stockItems,activeItems,completedItems,stockGroupItems,stockBlocks,stockBundleMembers,stockBundleNames,renameStockBundle,stockGroupsInPage,systemsInPage,sortKeys,reorder,stats,filterItems,filterGroups});
 });

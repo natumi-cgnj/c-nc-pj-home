@@ -488,8 +488,9 @@ test('item categories are learned only from actual records and STOCK does not of
   v.click('edit-item',{id:'clip'},'viewInventory');assert.ok(categoryChoices().includes('新分類'));
   assert.ok(!categoryChoices().includes('クリップ'),'unused categories are not retained as presets');
   v.node('ivItemUse').value='using';v.change('ivItemUse');
-  assert.equal(v.node('ivItemGroupField').hidden,true);assert.equal(v.node('ivItemSystemPageField').hidden,false);
-  v.submit('ivItemForm');assert.equal(inv.placement(inv.itemById(v.read(),'clip')),'system');assert.equal(inv.itemById(v.read(),'clip').groupId,null);
+  assert.equal(v.node('ivItemGroupField').hidden,true);assert.equal(v.node('ivItemSystemPageField').hidden,true);
+  v.submit('ivItemForm');assert.equal(inv.placement(inv.itemById(v.read(),'clip')),'system');
+  assert.equal(inv.groupById(v.read(),inv.itemById(v.read(),'clip').groupId).sourceStockGroupId,inv.itemById(v.read(),'clip').stockGroupId);
   v.setMode('system');v.click('edit-item',{id:'clip'},'viewSystem');
   assert.equal(v.node('ivItemGroupField').hidden,false);assert.ok(v.node('ivItemGroupTags').choices.some(choice=>choice.value==='daily'));
   v.node('ivItemGroup').value='daily';v.change('ivItemGroup');v.submit('ivItemForm');assert.equal(inv.itemById(v.read(),'clip').groupId,'daily');
@@ -697,8 +698,10 @@ test('Doll, Fandom and Etc use the same complete physical holdings view, preserv
     assert.equal(state.items.length,5,'a record stays unique across views');
     assert.equal(M.isPresent(M.itemById(state,'spent')),false);
     const page=readModulePage(module);
-    const version=module==='techo'?'20261201-stock-bundles1':'20261201-collection-layout1';
-    for(const script of ['techo-inventory-model.js','techo-inventory.js','techo-inventory.css'])assert.ok(page.includes(script+'?v='+version));
+    for(const script of ['techo-inventory-model.js','techo-inventory.js','techo-inventory.css']){
+      const version=module==='techo'?(script.endsWith('.css')?'20261201-stock-bundles1':'20261201-stock-system-mirror1'):'20261201-collection-layout1';
+      assert.ok(page.includes(script+'?v='+version));
+    }
   }
   function readModulePage(module){return fs.readFileSync(path.join(__dirname,'..',module==='doll'?'bjd.html':module+'.html'),'utf8');}
 });
@@ -898,4 +901,156 @@ test('subgroup sorting and GRID rendering are independent of ungrouped stock and
   const systemView=workView(v.read(),'system');systemView.click('edit-item',{id:'notebook-b'},'viewSystem');
   assert.equal(systemView.node('ivItemStockBundleField').hidden,true);systemView.node('ivItemNote').value='Updated from SYSTEM';systemView.submit('ivItemForm');
   assert.equal(inv.itemById(systemView.read(),'notebook-b').stockBundle,'限定色');
+});
+
+function mirrorPens(existingPage=false){
+  let state=inv.empty();
+  state=inv.addPage(state,'stock','Pen','pen-stock');
+  state=inv.setPageHeading(state,'stock','pen-stock','Color Pens');
+  state=inv.createItem(state,{name:'黄色双头笔',kind:'consumable',category:'ペン',price:'400',image:'https://example.test/yellow.jpg'},'yellow');
+  state=inv.createItem(state,{name:'银色双头笔',kind:'consumable',category:'ペン',price:'400'},'silver');
+  state=inv.createItem(state,{name:'备用笔',kind:'consumable',category:'ペン',price:'300'},'spare');
+  state=inv.saveStockGroup(state,{name:'ZIG CLEAN COLOR DOT',pageId:'pen-stock',image:'https://example.test/series.jpg',layout:'grid',memberIds:['yellow','silver','spare']},null,'zig');
+  state=inv.updateItem(state,'yellow',{stockBundle:'双头系列'});
+  if(existingPage){
+    state=inv.addPage(state,'system','PEN','pen-system');
+    state=inv.setPageHeading(state,'system','pen-system','In-use pens');
+  }
+  return state;
+}
+
+test('STOCK activation copies a missing matching page and column, with only the activated physical record',()=>{
+  const seed=mirrorPens(),original=JSON.stringify(seed);
+  let state=inv.setUsingFromStock(seed,'yellow',true);
+  assert.equal(JSON.stringify(seed),original);
+  const page=state.systemPages.find(page=>page.name==='Pen');
+  assert.ok(page);assert.equal(page.heading,'Color Pens');assert.notEqual(page.id,'pen-stock');
+  const item=inv.itemById(state,'yellow'),group=inv.groupById(state,item.groupId);
+  assert.equal(item.systemPageId,page.id);
+  assert.equal(item.systemPlacement,'stock');
+  assert.equal(item.stockGroupId,'zig');assert.equal(item.stockBundle,'双头系列');
+  assert.equal(group.name,'ZIG CLEAN COLOR DOT');assert.equal(group.pageId,page.id);
+  assert.equal(group.image,'https://example.test/series.jpg');assert.equal(group.layout,'grid');
+  assert.equal(group.primaryId,null);assert.equal(group.sourceStockGroupId,'zig');
+  assert.deepEqual(inv.members(state,group.id).map(i=>i.id),['yellow']);
+  assert.equal(inv.itemById(state,'silver').inUse,false);assert.equal(inv.itemById(state,'silver').groupId,null);
+  assert.equal(inv.itemById(state,'spare').inUse,false);
+  assert.deepEqual(inv.stockGroupItems(state,'zig').map(item=>item.id).sort(),['silver','spare','yellow']);
+  assert.equal(inv.activeItems(state).length,0,'no fallback IN USE row');
+  assert.equal(state.items.length,seed.items.length);
+  assert.deepEqual(inv.normalize(JSON.parse(JSON.stringify(state))),state);
+  state=inv.setUsingFromStock(state,'silver',true);
+  assert.equal(state.systemPages.length,2);assert.equal(state.groups.length,1);
+  assert.deepEqual(inv.members(state,group.id).map(i=>i.id).sort(),['silver','yellow']);
+  assert.equal(inv.itemById(state,'spare').inUse,false);
+});
+
+test('existing same-named SYSTEM page and column are reused without rewriting their heading, cover, layout or members',()=>{
+  let state=mirrorPens(true);
+  state=inv.createItem(state,{name:'手动加入的笔',kind:'durable'},'manual');
+  state=inv.saveGroup(state,{name:'zig clean color dot',pageId:'pen-system',image:'https://example.test/system.jpg',layout:'list',primaryId:'manual',memberIds:[]},null,'existing');
+  state=inv.saveGroup(state,{name:'ZIG CLEAN COLOR DOT',pageId:inv.firstPage(state,'system'),memberIds:[]},null,'wrong-page');
+  const pages=JSON.stringify(state.systemPages);
+  state=inv.setUsingFromStock(state,'yellow',true);
+  const group=inv.groupById(state,'existing');
+  assert.equal(inv.itemById(state,'yellow').groupId,group.id);
+  assert.equal(group.name,'zig clean color dot');assert.equal(group.image,'https://example.test/system.jpg');assert.equal(group.layout,'list');
+  assert.equal(group.primaryId,'manual');assert.equal(JSON.stringify(state.systemPages),pages);
+  assert.equal(inv.itemById(state,'yellow').systemPageId,'pen-system');
+  assert.deepEqual(inv.members(state,'existing').map(item=>item.id).sort(),['manual','yellow']);
+  assert.equal(inv.members(state,'wrong-page').length,0);
+  assert.equal(state.groups.length,2);
+});
+
+test('later stock activation respects an existing mirror after its manual rename or move, and individual manual assignments win',()=>{
+  let state=inv.setUsingFromStock(mirrorPens(true),'yellow',true);
+  const original=inv.itemById(state,'yellow'),mirror=inv.groupById(state,original.groupId);
+  state=inv.addPage(state,'system','Favorites','favorite-system');
+  state=inv.saveGroup(state,{name:'日常色笔',pageId:'favorite-system',image:'https://example.test/custom.jpg',layout:'list',memberIds:['yellow']},mirror.id);
+  state=inv.setUsingFromStock(state,'silver',true);
+  assert.equal(state.groups.length,1);assert.equal(inv.groupById(state,mirror.id).name,'日常色笔');
+  assert.equal(inv.itemById(state,'silver').groupId,mirror.id);
+  assert.equal(inv.itemById(state,'silver').systemPageId,'favorite-system');
+  assert.equal(inv.stockGroupById(state,'zig').name,'ZIG CLEAN COLOR DOT');
+  state=inv.saveGroup(state,{name:'手账专用',pageId:'favorite-system',memberIds:['yellow']},null,'custom');
+  assert.equal(inv.itemById(state,'yellow').systemPlacement,'manual');
+  state=inv.saveStockGroup(state,{name:'Another brand',pageId:'pen-stock',memberIds:['yellow']},null,'other-brand');
+  state=inv.applyStockUsage(inv.updateItem(state,'yellow',{note:'在组合里使用'}),'yellow',inv.itemById(state,'yellow'));
+  assert.equal(inv.itemById(state,'yellow').groupId,'custom');
+  state=inv.removeGroup(state,'custom');
+  assert.equal(inv.itemById(state,'yellow').groupId,null);
+  state=inv.setUsingFromStock(state,'yellow',false);
+  state=inv.setUsingFromStock(state,'yellow',true);
+  assert.equal(inv.itemById(state,'yellow').groupId,null);
+  assert.equal(inv.itemById(state,'yellow').systemPageId,'favorite-system');
+  assert.equal(inv.itemById(state,'yellow').stockGroupId,'other-brand');
+  assert.equal(state.groups.length,1);
+});
+
+test('normalizing old standalone use does not reorganize it, and a completed mirrored item remains available for history',()=>{
+  let state=inv.setUsing(mirrorPens(true),'spare',true);
+  const previous=inv.itemById(state,'spare');
+  const before=JSON.stringify(state);
+  assert.equal(JSON.stringify(inv.normalize(state)),before);
+  state=inv.applyStockUsage(inv.updateItem(state,'spare',{note:'旧记录'}),'spare',previous);
+  assert.equal(inv.itemById(state,'spare').groupId,null);
+  assert.equal(state.groups.length,0);
+  state=inv.setUsingFromStock(state,'yellow',true);
+  const active=inv.itemById(state,'yellow');
+  state=inv.applyStockUsage(inv.setRemaining(state,'yellow','finished'),'yellow',active);
+  assert.equal(inv.itemById(state,'yellow').groupId,active.groupId);
+  assert.equal(inv.itemById(state,'yellow').inUse,false);
+  assert.equal(inv.stockItems(state).some(item=>item.id==='yellow'),false);
+  state=inv.logCompletion(state,active.groupId,{completedId:'yellow',date:'2026-12-01'},'pen-history');
+  assert.equal(state.history[0].completedId,'yellow');
+});
+
+test('STOCK grid and edit dialog can activate into the matching SYSTEM and stop use without losing the item',()=>{
+  const seed=mirrorPens(true),v=workView(seed,'stock');
+  const stock=()=>v.node('ivStockList').innerHTML,system=()=>v.node('ivSystemList').innerHTML;
+  v.click('page-tab',{place:'stock',id:'pen-stock'},'viewInventory');
+  v.click('toggle-stock-group',{id:'zig'},'viewInventory');
+  v.click('toggle-stock-bundle',{stockGroup:'zig',stockBundle:'双头系列'},'viewInventory');
+  v.click('toggle-use',{id:'yellow'},'viewInventory');
+  const first=v.read(),groupId=inv.itemById(first,'yellow').groupId;
+  assert.ok(groupId);assert.equal(v.node('ivStockHeading').textContent,'Color Pens');assert.equal(v.node('ivSystemHeading').textContent,'In-use pens');
+  assert.match(system(),/黄色双头笔/);assert.doesNotMatch(system(),/银色双头笔|备用笔/);
+  assert.match(stock(),/data-action="toggle-use" data-id="yellow" aria-pressed="true"/);
+  v.click('toggle-use',{id:'yellow'},'viewInventory');
+  assert.equal(inv.itemById(v.read(),'yellow').groupId,null);
+  assert.equal(inv.itemById(v.read(),'yellow').inUse,false);
+  assert.doesNotMatch(system(),/黄色双头笔/);
+  assert.match(stock(),/黄色双头笔/);
+  v.click('edit-item',{id:'yellow'},'viewInventory');
+  v.node('ivItemUse').value='using';v.change('ivItemUse');
+  assert.equal(v.node('ivItemSystemPageField').hidden,true);
+  v.submit('ivItemForm');
+  assert.equal(inv.itemById(v.read(),'yellow').groupId,groupId);
+  assert.equal(v.read().groups.length,1);
+  v.click('edit-item',{id:'yellow'},'viewInventory');
+  assert.equal(v.node('ivItemUseField').hidden,false);
+  v.node('ivItemUse').value='idle';v.change('ivItemUse');v.submit('ivItemForm');
+  assert.equal(inv.itemById(v.read(),'yellow').groupId,null);assert.equal(v.read().items.length,seed.items.length);
+  v.click('add-item',{stockGroup:'zig'},'viewInventory');
+  v.node('ivItemName').value='新到手的笔';v.node('ivItemUse').value='using';v.change('ivItemUse');v.submit('ivItemForm');
+  const newItem=v.read().items.find(item=>item.name==='新到手的笔');
+  assert.equal(newItem.groupId,groupId);assert.equal(newItem.stockGroupId,'zig');
+  assert.equal(newItem.systemPageId,'pen-system');
+  const refreshed=workView(v.read(),'system',v.window.sessionStorage);
+  assert.equal(refreshed.node('ivSystemHeading').textContent,'In-use pens');
+});
+
+test('automatic STOCK-to-SYSTEM mirroring is enabled only in Techo',()=>{
+  const vm=require('node:vm');
+  for(const module of ['doll','fandom','etc','life']){
+    const ctx=vm.createContext({PhysicalArchiveModule:module});
+    for(const script of ['collection-catalog-model.js','techo-inventory-model.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,'..',script),'utf8'),ctx);
+    const M=ctx.TechoInventoryModel;
+    const state=M.createItem(M.empty(),{name:'Record',category:'Pen'},'item');
+    const next=M.setUsingFromStock(state,'item',true);
+    assert.equal(M.MIRROR_STOCK_SYSTEM,false);
+    assert.equal(next.groups.length,0);
+    assert.equal(next.systemPages.length,1);
+    assert.equal(M.itemById(next,'item').inUse,module!=='life');
+  }
 });
