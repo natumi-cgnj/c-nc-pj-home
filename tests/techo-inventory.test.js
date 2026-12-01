@@ -264,7 +264,7 @@ function workView(seed,initial='system',priorSession=null,model=inv,catalog=null
   const submit=id=>handlers.get(id+':submit')({preventDefault(){}});
   const change=id=>handlers.get('ivDialogRoot:change')({target:{id}});
   function drag(spec,key,surface='viewSystem',grid=false){
-    const list={dataset:{ivSortScope:spec.scope,ivSortPage:spec.pageId||'',ivSortGroup:spec.groupId||'',ivSortLayout:grid?'grid':'list'},children:[],isConnected:true,
+    const list={dataset:{ivSortScope:spec.scope,ivSortPage:spec.pageId||'',ivSortGroup:spec.groupId||'',ivSortBundle:spec.bundle||'',ivSortLayout:grid?'grid':'list'},children:[],isConnected:true,
       insertBefore(row,before){this.children.splice(this.children.indexOf(row),1);this.children.splice(before?this.children.indexOf(before):this.children.length,0,row);}};
     for(const id of model.sortKeys(model.read(storage),spec)){
       const classes=new Set();
@@ -682,7 +682,7 @@ test('Doll, Fandom and Etc use the same complete physical holdings view, preserv
   for(const module of ['techo','doll','fandom','etc']){
     const ctx=vm.createContext({PhysicalArchiveModule:module});
     for(const script of ['collection-catalog-model.js','techo-inventory-model.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,'..',script),'utf8'),ctx);
-    const M=ctx.TechoInventoryModel;assert.equal(M.STOCK_IS_HOLDINGS,true);
+    const M=ctx.TechoInventoryModel;assert.equal(M.STOCK_IS_HOLDINGS,true);assert.equal(M.STOCK_BUNDLES,module==='techo');
     let state=M.createItem(M.empty(),{name:'Idle',kind:'durable'},'idle');
     state=M.createItem(state,{name:'Active',inUse:true,kind:'durable'},'active');
     state=M.createItem(state,{name:'Grouped',kind:'durable'},'grouped');
@@ -697,7 +697,8 @@ test('Doll, Fandom and Etc use the same complete physical holdings view, preserv
     assert.equal(state.items.length,5,'a record stays unique across views');
     assert.equal(M.isPresent(M.itemById(state,'spent')),false);
     const page=readModulePage(module);
-    for(const script of ['techo-inventory-model.js','techo-inventory.js','techo-inventory.css'])assert.ok(page.includes(script+'?v=20261201-collection-layout1'));
+    const version=module==='techo'?'20261201-stock-bundles1':'20261201-collection-layout1';
+    for(const script of ['techo-inventory-model.js','techo-inventory.js','techo-inventory.css'])assert.ok(page.includes(script+'?v='+version));
   }
   function readModulePage(module){return fs.readFileSync(path.join(__dirname,'..',module==='doll'?'bjd.html':module+'.html'),'utf8');}
 });
@@ -791,4 +792,110 @@ test('existing Fandom physical collections default to GRID and may individually 
   v.node('ivGroupLayout').value='list';v.submit('ivGroupForm');
   assert.equal(M.groupById(v.read(),'picks').layout,'list');assert.match(v.node('ivSystemList').innerHTML,/keep my note/);
   assert.equal(M.stockItems(v.read()).length,1);
+});
+
+function bundledStock(layout='list'){
+  let state=fixture();
+  state=inv.saveStockGroup(state,{name:'Pen case',memberIds:['tape','notebook-a','notebook-b'],layout},null,'pens');
+  state=inv.updateItem(state,'notebook-a',{stockBundle:'限定色',price:'500',image:'https://example.test/notebook.jpg',note:'keep this note'});
+  state=inv.updateItem(state,'notebook-b',{stockBundle:'限定色',price:'300',inUse:true});
+  state=inv.updateItem(state,'charm',{stockBundle:'限定色'});
+  return state;
+}
+test('stock subgroups persist without duplicating records, and matching names in other collections are independent',()=>{
+  const seed=bundledStock(),snapshot=JSON.stringify(seed),other=inv.itemById(seed,'charm').stockGroupId;
+  assert.equal(JSON.stringify(inv.normalize(JSON.parse(snapshot))),snapshot);
+  const blocks=inv.stockBlocks(seed,'pens');
+  assert.deepEqual(blocks.map(block=>[block.bundle,block.items.map(item=>item.id)]),[['',['tape']],['限定色',['notebook-b','notebook-a']]]);
+  assert.deepEqual(inv.stockBundleNames(seed,'pens'),['限定色']);
+  assert.deepEqual(inv.collectionSpending(blocks[1].items,new Map()),{amount:800,known:2,unknown:0});
+  const renamed=inv.renameStockBundle(seed,'pens','限定色','季节限定');
+  assert.equal(inv.itemById(renamed,'notebook-a').stockBundle,'季节限定');
+  assert.equal(inv.itemById(renamed,'notebook-b').stockBundle,'季节限定');
+  assert.deepEqual(inv.stockBundleNames(renamed,other),['限定色']);
+  assert.equal(inv.itemById(renamed,'notebook-a').image,'https://example.test/notebook.jpg');
+  assert.equal(inv.itemById(renamed,'notebook-b').inUse,true);
+  assert.equal(renamed.items.length,seed.items.length);
+  const withAnother=inv.updateItem(renamed,'tape',{stockBundle:'常规'});
+  assert.throws(()=>inv.renameStockBundle(withAnother,'pens','季节限定','常规'),/duplicate-stock-bundle/);
+  const dissolved=inv.renameStockBundle(renamed,'pens','季节限定','');
+  assert.deepEqual(inv.stockBundleNames(dissolved,'pens'),[]);
+  assert.deepEqual(dissolved.items.map(item=>item.id),seed.items.map(item=>item.id));
+  assert.equal(JSON.stringify(seed),snapshot,'all mutations preserve the original state');
+});
+test('changing stock collections, system assignments or use status preserves only the appropriate subgroup',()=>{
+  let state=bundledStock();
+  state=inv.saveStockGroup(state,{name:'Other',memberIds:[]},null,'other');
+  state=inv.saveGroup(state,{name:'Daily',memberIds:['notebook-a']},null,'daily');
+  state=inv.updateItem(state,'notebook-a',{note:'edited from SYSTEM'});
+  assert.equal(inv.itemById(state,'notebook-a').stockBundle,'限定色');
+  state=inv.setRemaining(state,'notebook-b','finished');
+  assert.equal(inv.itemById(state,'notebook-b').stockBundle,'限定色');
+  assert.deepEqual(inv.stockBlocks(state,'pens').find(block=>block.bundle).items.map(item=>item.id),['notebook-a']);
+  state=inv.setRemaining(state,'notebook-b','half');
+  assert.equal(inv.stockBlocks(state,'pens').find(block=>block.bundle).items.length,2);
+  state=inv.updateItem(state,'notebook-a',{stockGroupId:'other'});
+  assert.equal(inv.itemById(state,'notebook-a').stockBundle,undefined,'a move does not carry a collection-local label into another column');
+  assert.equal(inv.itemById(state,'notebook-a').groupId,'daily');
+  state=inv.updateItem(state,'notebook-b',{stockGroupId:'other',stockBundle:'常规'});
+  assert.equal(inv.itemById(state,'notebook-b').stockBundle,'常规');
+  state=inv.saveStockGroup(state,{name:'Pen case',memberIds:['notebook-b','tape']},'pens');
+  assert.equal(inv.itemById(state,'notebook-b').stockBundle,undefined);
+  state=inv.createItem(state,{name:'Automatically assigned',category:'New pens',stockBundle:'Set A'},'new-pen');
+  assert.equal(inv.itemById(inv.normalize(state),'new-pen').stockBundle,'Set A');
+});
+test('STOCK add/edit uses an optional typed group and existing group tags, and expanded groups can be renamed or removed',()=>{
+  let seed=fixture();
+  seed=inv.saveStockGroup(seed,{name:'Color pens',memberIds:['notebook-a','notebook-b']},null,'pens');
+  const v=workView(seed,'stock'),html=()=>v.node('ivStockList').innerHTML;
+  v.click('toggle-stock-group',{id:'pens'},'viewInventory');
+  assert.doesNotMatch(html(),/toggle-stock-bundle/);
+  v.click('edit-item',{id:'notebook-a'},'viewInventory');
+  assert.equal(v.node('ivItemStockBundleField').hidden,false);
+  assert.equal(v.node('ivItemStockBundle').value,'');
+  v.node('ivItemStockBundle').value='Metallic & Limited';v.submit('ivItemForm');
+  assert.equal(inv.itemById(v.read(),'notebook-a').stockBundle,'Metallic & Limited');
+  assert.match(html(),/data-action="toggle-stock-bundle"[^>]*data-stock-bundle="Metallic &amp; Limited"[^>]*aria-expanded="true"/);
+  assert.match(html(),/data-action="edit-item" data-id="notebook-a"/);
+  v.click('edit-item',{id:'notebook-b'},'viewInventory');
+  assert.deepEqual(Array.from(v.node('ivItemStockBundleTags').choices,x=>x.value),['','Metallic & Limited']);
+  v.node('ivItemStockBundle').value='Metallic & Limited';v.submit('ivItemForm');
+  v.click('add-item',{stockGroup:'pens',stockBundle:'Metallic & Limited'},'viewInventory');
+  assert.equal(v.node('ivItemStockBundle').value,'Metallic & Limited');
+  v.node('ivItemName').value='Silver';v.submit('ivItemForm');
+  const id=v.read().items.find(item=>item.name==='Silver').id;
+  assert.equal(inv.itemById(v.read(),id).stockGroupId,'pens');
+  assert.equal(inv.itemById(v.read(),id).stockBundle,'Metallic & Limited');
+  assert.match(html(),/Silver/);
+  v.click('toggle-stock-bundle',{stockGroup:'pens',stockBundle:'Metallic & Limited'},'viewInventory');
+  assert.doesNotMatch(html(),/data-id="notebook-a"/);
+  v.click('toggle-stock-bundle',{stockGroup:'pens',stockBundle:'Metallic & Limited'},'viewInventory');
+  v.click('edit-stock-bundle',{stockGroup:'pens',stockBundle:'Metallic & Limited'},'viewInventory');
+  v.node('ivBundleName').value='Metallic';v.submit('ivBundleForm');
+  assert.equal(inv.stockBundleMembers(v.read(),'pens','Metallic').length,3);
+  assert.match(html(),/data-stock-bundle="Metallic"[^>]*aria-expanded="true"/);
+  const count=v.read().items.length;
+  v.click('edit-stock-bundle',{stockGroup:'pens',stockBundle:'Metallic'},'viewInventory');
+  v.click('remove-stock-bundle');
+  assert.equal(v.read().items.length,count);
+  assert.equal(inv.stockBundleMembers(v.read(),'pens','Metallic').length,0);
+  assert.match(html(),/Silver/);assert.doesNotMatch(html(),/toggle-stock-bundle/);
+});
+test('subgroup sorting and GRID rendering are independent of ungrouped stock and the SYSTEM view',()=>{
+  const v=workView(bundledStock('grid'),'stock'),html=()=>v.node('ivStockList').innerHTML;
+  const top={scope:'stock-blocks',groupId:'pens'},inner={scope:'stock-bundle',groupId:'pens',bundle:'限定色'};
+  v.click('toggle-stock-group',{id:'pens'},'viewInventory');
+  assert.match(html(),/data-iv-sort-layout="grid" data-iv-sort-scope="stock-blocks"/);
+  v.click('toggle-stock-bundle',{stockGroup:'pens',stockBundle:'限定色'},'viewInventory');
+  assert.match(html(),/data-iv-sort-layout="grid" data-iv-sort-scope="stock-bundle"[^>]*data-iv-sort-bundle="限定色"/);
+  assert.match(html(),/iv-photo-main[^>]*data-id="notebook-a"/);
+  const itemsBefore=new Map(v.read().items.map(item=>[item.id,item]));
+  const order=inv.sortKeys(v.read(),top);let drag=v.drag(top,order[0],'viewInventory');drag.move(500);drag.finish();
+  assert.deepEqual(inv.sortKeys(v.read(),top),order.slice().reverse());
+  const members=inv.sortKeys(v.read(),inner);drag=v.drag(inner,members[0],'viewInventory',true);drag.move(110,180);drag.finish();
+  assert.deepEqual(inv.sortKeys(v.read(),inner),members.slice().reverse());
+  for(const item of v.read().items)assert.deepEqual(item,itemsBefore.get(item.id));
+  const systemView=workView(v.read(),'system');systemView.click('edit-item',{id:'notebook-b'},'viewSystem');
+  assert.equal(systemView.node('ivItemStockBundleField').hidden,true);systemView.node('ivItemNote').value='Updated from SYSTEM';systemView.submit('ivItemForm');
+  assert.equal(inv.itemById(systemView.read(),'notebook-b').stockBundle,'限定色');
 });

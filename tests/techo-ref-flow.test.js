@@ -295,3 +295,13 @@ assert.equal(document.getElementById('viewSystem').classList.contains('active'),
 windowState.location={href:'https://example.test/techo.html?tab=catalog',pathname:'/techo.html',search:'?tab=catalog',hash:''};
 api.initializeTecho();
 assert.equal(document.getElementById('viewRef').classList.contains('active'),true,'explicit old catalog links still work');
+
+let cartOpenCount=0;
+windowState.StationeryEventsPage={refresh(){},openCart(){cartOpenCount++;return true;}};
+api.switchTechoTab('events');
+assert.equal(cartOpenCount,1,'entering EVENT from another page selects CART');
+api.switchTechoTab('events');
+assert.equal(cartOpenCount,1,'tapping the active EVENT page does not interrupt a manually selected category');
+api.switchTechoTab('stock');
+api.switchTechoTab('events');
+assert.equal(cartOpenCount,2,'returning to EVENT from STOCK selects CART again');

@@ -217,7 +217,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
 .ref-layout-row .techo-tag{min-width:29px}
 </style>
 <link rel="stylesheet" href="techo-tags.css?v=20261129-refinement1">
-<link rel="stylesheet" href="techo-inventory.css?v=20261201-collection-layout1">
+<link rel="stylesheet" href="techo-inventory.css?v=20261201-stock-bundles1">
 <link rel="stylesheet" href="stationery-events.css?v=20261130-cart-sort2">
 </head>
 <body>
@@ -375,11 +375,11 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
 
 <script src="cloudinary-upload.js?v=20261129-upload-diagnostics1"></script>
 <script src="cloud-sync.js?v=20261130-photo-lanes1"></script>
-<script src="techo-inventory-model.js?v=20261201-collection-layout1"></script>
+<script src="techo-inventory-model.js?v=20261201-stock-bundles1"></script>
 <script src="techo-tags.js?v=20261129-refinement1"></script>
-<script src="techo-inventory.js?v=20261201-collection-layout1"></script>
+<script src="techo-inventory.js?v=20261201-stock-bundles1"></script>
 <script src="stationery-events-model.js?v=20261130-photo-lanes1"></script>
-<script src="stationery-events.js?v=20261130-photo-lanes1"></script>
+<script src="stationery-events.js?v=20261201-cart-default1"></script>
 <script src="app-back.js?v=20261130-photo-lanes1"></script>
 <script>
 'use strict';
@@ -606,8 +606,10 @@ function switchTechoTab(key){
   if(key==='inventory')key='stock';
   if(key==='event')key='events';
   if(!techoTabState[key])key='system';
+  const previousView=activeTechoViewId();
   rememberTechoTabState();const state=techoTabState[key];
   rememberTechoPage(key);
+  if(key==='events'&&previousView!=='viewEvents'&&window.StationeryEventsPage?.openCart?.())state.scroll=0;
   if(state.view==='viewRefItemDetail'&&state.itemId&&(key==='items'||state.refId)){if(key==='list')curRefId=state.refId;openGridItemDetail(key,state.itemId,{restoreScroll:state.scroll});return;}
   if(key==='list'&&state.view==='viewRefDetail'&&state.refId){openRefDetail(state.refId,{restoreScroll:state.scroll});return;}
   navTo(key==='events'?'viewEvents':key==='stock'?'viewInventory':key==='system'?'viewSystem':key==='list'?'viewRef':'viewItems',{restoreScroll:state.scroll});

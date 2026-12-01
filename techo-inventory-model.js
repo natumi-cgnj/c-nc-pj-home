@@ -13,6 +13,7 @@
   function requireLifeArea(area){if(!LIFE_AREAS.includes(area))throw new Error('invalid-life-area');return area;}
   const COLLECTION = ARCHIVE==='fandom'||ARCHIVE==='etc';
   const STOCK_IS_HOLDINGS = true;
+  const STOCK_BUNDLES = ARCHIVE==='techo';
   const GROUP_LAYOUTS = Object.freeze(['list','grid']);
   const DEFAULT_GROUP_LAYOUT = ARCHIVE==='fandom'?'grid':'list';
   const groupLayout = value => GROUP_LAYOUTS.includes(value)?value:DEFAULT_GROUP_LAYOUT;
@@ -77,6 +78,7 @@
       stockGroupId: text(input.stockGroupId) || null,
       systemPageId: text(input.systemPageId) || null
     };
+    if(STOCK_BUNDLES&&text(input.stockBundle))item.stockBundle=text(input.stockBundle);
     if (!item.id || !item.name) throw new Error('invalid-item');
     if (isFinished(item)) item.inUse = false;
     return item;
@@ -95,6 +97,8 @@
     const group={id,name:text(input?.name),pageId:text(input?.pageId)||null,manual:input?.manual===true,image:text(input?.image),layout:groupLayout(input?.layout)};
     if(!group.id||!group.name)throw new Error('invalid-stock-group');return group;
   }
+  // A subgroup belongs only to its current STOCK collection, never to SYSTEM.
+  function assignStockGroup(item,id){if(item.stockGroupId!==id){item.stockGroupId=id;delete item.stockBundle;}}
   function historyDate(value){
     const date=text(value),parsed=new Date(date+'T00:00:00Z');
     if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,10)!==date)throw new Error('invalid-history-date');return date;
@@ -155,7 +159,7 @@
     const groupIds = new Set(result.groups.map(group => group.id));
     for (const item of result.items) {
       if (!groupIds.has(item.groupId)) item.groupId = null;
-      if(!stockGroupById(result,item.stockGroupId))item.stockGroupId=ensureStockGroup(result,item.category);
+      if(!stockGroupById(result,item.stockGroupId))assignStockGroup(item,ensureStockGroup(result,item.category));
       item.systemPageId=groupById(result,item.groupId)?.pageId||(pageById(result,'system',item.systemPageId)?item.systemPageId:firstPage(result,'system'));
     }
     repairPrimaries(result);
@@ -259,6 +263,7 @@
     assertGroup(next, item.groupId);
     if(item.stockGroupId&&!stockGroupById(next,item.stockGroupId))throw new Error('missing-stock-group');
     item.stockGroupId=item.stockGroupId||ensureStockGroup(next,item.category,patch.stockPageId?requirePage(next,'stock',patch.stockPageId):null);
+    if(item.stockGroupId!==next.items[index].stockGroupId&&!Object.hasOwn(patch,'stockBundle'))delete item.stockBundle;
     item.systemPageId=groupById(next,item.groupId)?.pageId||(item.systemPageId?requirePage(next,'system',item.systemPageId):firstPage(next,'system'));
     next.items[index] = item;
     repairPrimaries(next);
@@ -345,8 +350,8 @@
       const desired=new Set(fields.memberIds),available=stockItems(next),availableIds=new Set(available.map(item=>item.id));
       for(const memberId of desired)if(!availableIds.has(memberId))throw new Error('stale');
       for(const item of available){
-        if(desired.has(item.id))item.stockGroupId=group.id;
-        else if(item.stockGroupId===group.id)item.stockGroupId=ensureStockGroup(next,'',group.pageId,group.id);
+        if(desired.has(item.id))assignStockGroup(item,group.id);
+        else if(item.stockGroupId===group.id)assignStockGroup(item,ensureStockGroup(next,'',group.pageId,group.id));
       }
     }
     return next;
@@ -355,7 +360,7 @@
     const next=copy(state),group=stockGroupById(next,id);if(!group)throw new Error('missing-stock-group');
     const affected=next.items.filter(item=>item.stockGroupId===id);
     next.stockGroups=next.stockGroups.filter(entry=>entry.id!==id);
-    if(affected.length){const target=ensureStockGroup(next,'',group.pageId);for(const item of affected)item.stockGroupId=target;}
+    if(affected.length){const target=ensureStockGroup(next,'',group.pageId);for(const item of affected)assignStockGroup(item,target);}
     return next;
   }
   const members = (state, groupId) => state.items.filter(item => item.groupId === groupId);
@@ -371,12 +376,39 @@
   const activeItems=(state,pageId=null)=>state.items.filter(item=>!item.groupId&&isUsing(item)&&(!pageId||item.systemPageId===pageId));
   const completedItems=(state,pageId=null)=>state.items.filter(item=>!item.groupId&&isFinished(item)&&(!pageId||item.systemPageId===pageId));
   const stockGroupItems=(state,id)=>stockItems(state).filter(item=>item.stockGroupId===id);
+  const stockBundleMembers=(state,id,name)=>state.items.filter(item=>item.stockGroupId===id&&item.stockBundle===name);
+  const stockBundleNames=(state,id)=>[...new Set(state.items.filter(item=>item.stockGroupId===id).map(item=>item.stockBundle).filter(Boolean))];
+  // Like EVENT shopping bundles, each item remains one physical record.
+  function stockBlocks(state,id){
+    const blocks=[],byName=new Map();
+    for(const item of stockGroupItems(state,id)){
+      const bundle=STOCK_BUNDLES?item.stockBundle||'':'';
+      if(!bundle){blocks.push({key:'item:'+item.id,bundle:'',items:[item]});continue;}
+      if(!byName.has(bundle)){const block={key:'bundle:'+bundle,bundle,items:[]};byName.set(bundle,block);blocks.push(block);}
+      byName.get(bundle).items.push(item);
+    }
+    return blocks;
+  }
+  function renameStockBundle(state,groupId,oldName,value){
+    const next=copy(state),name=text(value),members=stockBundleMembers(next,groupId,oldName);
+    if(!STOCK_BUNDLES||!stockGroupById(next,groupId)||!oldName||!members.length)throw new Error('missing-stock-bundle');
+    if(name.length>80)throw new Error('invalid-stock-bundle');
+    if(name&&name!==oldName&&stockBundleNames(next,groupId).includes(name))throw new Error('duplicate-stock-bundle');
+    for(const item of members){if(name)item.stockBundle=name;else delete item.stockBundle;}
+    return next;
+  }
   const stockGroupsInPage=(state,pageId)=>state.stockGroups.filter(group=>group.pageId===pageId&&(group.manual||stockGroupItems(state,group.id).length));
   const systemsInPage=(state,pageId)=>state.groups.filter(group=>!pageId||group.pageId===pageId);
   function sortEntries(state,spec){
     const records=items=>items.map(item=>({key:item.id,items:[item]}));
     if(spec.scope==='stock-groups')return stockGroupsInPage(state,spec.pageId).map(group=>({key:group.id,group}));
     if(spec.scope==='stock-items')return records(stockGroupItems(state,spec.groupId));
+    if(spec.scope==='stock-blocks')return stockBlocks(state,spec.groupId);
+    if(spec.scope==='stock-bundle'){
+      const block=stockBlocks(state,spec.groupId).find(entry=>entry.bundle&&entry.bundle===spec.bundle);
+      if(!block)throw new Error('stale');
+      return records(block.items);
+    }
     if(spec.scope==='systems')return systemsInPage(state,spec.pageId).map(group=>({key:group.id,group}));
     if(spec.scope==='members'){
       const group=groupById(state,spec.groupId);if(!group)throw new Error('stale');
@@ -433,12 +465,12 @@
       (!filters.kind || filters.kind === 'all' || item.kind === filters.kind) &&
       (!filters.category || item.category === filters.category) &&
       statusMatches(item, filters.status) &&
-      (!query || searchable([item.name, item.category, item.note, names.get(item.groupId)]).includes(query))
+      (!query || searchable([item.name, item.category, item.note, item.stockBundle, names.get(item.groupId)]).includes(query))
     ));
   }
   function filterGroups(state, query = '') {
     const term = text(query).toLocaleLowerCase();
     return state.groups.filter(group => !term || searchable([group.name, ...members(state, group.id).flatMap(item => [item.name, item.category, item.note])]).includes(term));
   }
-  return Object.freeze({KEY,ARCHIVE,TITLE,COLLECTION,LIFE,LIFE_AREAS,STOCK_IS_HOLDINGS,GROUP_LAYOUTS,DEFAULT_GROUP_LAYOUT,DEFAULT_KIND,KINDS,LEVELS,empty,normalize,read,writeLifeArea,makeId,itemById,groupById,stockGroupById,historyById,pages,pageById,firstPage,progressKind,hasProgress,isFinished,isConsumed,isPresent,isUsing,light,levelBars,progressLevel,nextLevel,priceText,parseYen,spending,itemPrice,collectionSpending,createItem,updateItem,setRemaining,cycleRemaining,setUsing,removeItem,saveGroup,removeGroup,logCompletion,historyInPage,removeHistory,addPage,renamePage,setPageHeading,reorderPages,removePage,saveStockGroup,removeStockGroup,members,categories,placement,stockItems,activeItems,completedItems,stockGroupItems,stockGroupsInPage,systemsInPage,sortKeys,reorder,stats,filterItems,filterGroups});
+  return Object.freeze({KEY,ARCHIVE,TITLE,COLLECTION,LIFE,LIFE_AREAS,STOCK_IS_HOLDINGS,STOCK_BUNDLES,GROUP_LAYOUTS,DEFAULT_GROUP_LAYOUT,DEFAULT_KIND,KINDS,LEVELS,empty,normalize,read,writeLifeArea,makeId,itemById,groupById,stockGroupById,historyById,pages,pageById,firstPage,progressKind,hasProgress,isFinished,isConsumed,isPresent,isUsing,light,levelBars,progressLevel,nextLevel,priceText,parseYen,spending,itemPrice,collectionSpending,createItem,updateItem,setRemaining,cycleRemaining,setUsing,removeItem,saveGroup,removeGroup,logCompletion,historyInPage,removeHistory,addPage,renamePage,setPageHeading,reorderPages,removePage,saveStockGroup,removeStockGroup,members,categories,placement,stockItems,activeItems,completedItems,stockGroupItems,stockBlocks,stockBundleMembers,stockBundleNames,renameStockBundle,stockGroupsInPage,systemsInPage,sortKeys,reorder,stats,filterItems,filterGroups});
 });

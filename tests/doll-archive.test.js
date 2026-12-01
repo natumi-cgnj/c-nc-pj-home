@@ -103,7 +103,7 @@ test('Doll uses exactly the shared Techo surfaces with separate sync and backup 
   assert.match(read('cloud-sync.js'),/'bjd\.html': \['doll_db2', 'doll_inventory_v1', 'doll_event_log_v1'\]/);
   assert.match(read('cloud-sync.js'),/'bjd-legacy\.html': \['doll_db2'\]/);
   for(const key of ['doll_db2','doll_inventory_v1','doll_event_log_v1'])assert.ok(read('backup.html').includes("key:'"+key+"'"));
-  assert.match(read('stationery-events.js'),/T\.ARCHIVE==='techo'\?'stationery_event_view_v1':T\.ARCHIVE\+'_event_view_v1'/);
+  assert.match(read('stationery-events.js'),/T\.ARCHIVE==='techo'\?'stationery_event_view_v2':T\.ARCHIVE\+'_event_view_v1'/);
   assert.match(read('techo-inventory.js'),/pageKey=place=>M\.ARCHIVE\+'_'/);
 });
 

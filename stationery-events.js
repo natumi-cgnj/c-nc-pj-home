@@ -100,7 +100,9 @@
   let root,state=M.empty(),inventory=T.empty(),logError=false,inventoryError=false;
   let syncPending=typeof global.CloudSync?.whenReady==='function';
   const mutations=new Set(['new-category','delete-tab','new-event','edit-event','edit-summary','add-purchase','add-wish','edit-purchase','edit-wish','toggle-cart']);
-  const VIEW_KEY=T.ARCHIVE==='techo'?'stationery_event_view_v1':T.ARCHIVE+'_event_view_v1';
+  // Techo now opens on CART; an old remembered log tab must not override the new default.
+  const VIEW_KEY=T.ARCHIVE==='techo'?'stationery_event_view_v2':T.ARCHIVE+'_event_view_v1';
+  const DEFAULT_VIEW=T.ARCHIVE==='techo'?'cart':'log';
   function readViewSelection(){
     try{
       const saved=JSON.parse(global.sessionStorage?.getItem(VIEW_KEY)||'null');
@@ -110,7 +112,7 @@
   }
   const savedView=readViewSelection();
   let restoringView=true;
-  let view=savedView?.view||'log',activeCategoryId=savedView?.categoryId||null,cartOrigin=null;
+  let view=savedView?.view||DEFAULT_VIEW,activeCategoryId=savedView?.categoryId||null,cartOrigin=null;
   function rememberView(){
     if(restoringView||logError||!M.categoryById(state,activeCategoryId))return;
     try{
@@ -337,6 +339,10 @@
     rememberView();global.CollectionCatalogPage?.restoreScroll();
   }
   function navigate(next,categoryId=activeCategoryId){restoringView=false;view=next;activeCategoryId=categoryId||firstCategory();cartOrigin=null;arranging=false;render();global.scrollTo(0,0);}
+  function openCart(){
+    if(view==='cart')return false;
+    navigate('cart');return true;
+  }
   function revealRow(id){
     const button=$(rowId(id))?.querySelector('.se-event-card');
     button?.scrollIntoView?.({block:'nearest'});
@@ -360,7 +366,7 @@
     // During startup the saved category may not exist until cloud data arrives.
     if(!logError&&restoringView){
       activeCategoryId=M.categoryById(state,savedView?.categoryId)?savedView.categoryId:firstCategory();
-      view=savedView?.view||'log';
+      view=savedView?.view||DEFAULT_VIEW;
       if(!syncPending)restoringView=false;
     }
     render();
@@ -870,6 +876,6 @@
     if(activeCategoryId!==firstCategory()){navigate('log',firstCategory());return true;}
     return false;
   }
-  global.StationeryEventsPage=Object.freeze({refresh,back});
+  global.StationeryEventsPage=Object.freeze({refresh,back,openCart});
   mount();
 })(window);

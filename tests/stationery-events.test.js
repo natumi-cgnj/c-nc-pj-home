@@ -383,7 +383,9 @@ test('Events permits independent title and tab renaming, long-press reordering, 
   assert.deepEqual(read().categories.map(c=>c.id),[log,cat],'drag does not write before release');
   release({...press,clientX:15});
   assert.deepEqual(read().categories.map(c=>c.id),[cat,log]);
-  assert.equal(eventView(read()).element('seLogHeading').textContent,'FRIENDS','a fresh session starts on the first ordered category');
+  const fresh=eventView(read());
+  assert.equal(fresh.element('seCartTab').classList.contains('active'),true,'a fresh Techo session starts on CART');
+  assert.equal(fresh.element('seLogHeading').textContent,'FRIENDS','the first ordered category is still the fallback');
   click('category-tab',{id:log});
   click('new-event');element('seEventName').value='LOG中的活动';element('seEventDate').value='2026-11-27';submit('seEventForm');
   click('delete-tab',{id:log});
@@ -519,11 +521,14 @@ test('event section headings and actions are English, and the journal has no ins
   assert.doesNotMatch(markup,/eachLine|每行一点/);
 });
 
-test('CART stays before the reorderable category tabs and the first category opens by default',()=>{
+test('CART stays before the reorderable category tabs and opens by default in Techo',()=>{
   const {element}=eventView(M.addCategory(base(),'REMOTE','remote'));
   const markup=element('seRoot').innerHTML;
   assert.match(markup,/id="seTabs"[\s\S]*?id="seCartTab" data-action="cart"[\s\S]*?id="seCustomTabs"/);
   assert.doesNotMatch(element('seCustomTabs').innerHTML,/seCartTab|data-action="cart"/);
+  assert.equal(element('seCartTab').classList.contains('active'),true);
+  assert.equal(element('seCartView').classList.contains('active'),true);
+  assert.equal(element('seLogView').classList.contains('active'),false);
   assert.equal(element('seLogHeading').textContent,'Attended Events');
 });
 
@@ -538,6 +543,7 @@ test('a refresh remembers the selected event category and CART within the browse
   const state=exhibitionCategories(),sessionStorage=new MemoryStorage();
   const options={sessionStorage};
   const first=eventView(state,T.empty(),options);
+  assert.equal(first.element('seCartTab').classList.contains('active'),true);
   assert.equal(first.element('seLogHeading').textContent,'From Afar');
   first.click('category-tab',{id:'in-person'});
   assert.equal(first.element('seLogHeading').textContent,'In Person');
@@ -553,18 +559,35 @@ test('a refresh remembers the selected event category and CART within the browse
   assert.equal(cart.element('seLogHeading').textContent,'In Person');
   const deleted=eventView(M.removeCategory(cart.read(),'in-person'),T.empty(),options);
   assert.equal(deleted.element('seLogHeading').textContent,'From Afar');
-  assert.deepEqual(JSON.parse(sessionStorage.getItem('stationery_event_view_v1')),{view:'log',categoryId:M.DEFAULT_CATEGORY_ID});
+  assert.deepEqual(JSON.parse(sessionStorage.getItem('stationery_event_view_v2')),{view:'log',categoryId:M.DEFAULT_CATEGORY_ID});
 });
 
 test('cloud startup does not erase a remembered category before it is loaded',()=>{
   const state=exhibitionCategories();
-  const sessionStorage=new MemoryStorage({'stationery_event_view_v1':JSON.stringify({view:'log',categoryId:'in-person'})});
+  const sessionStorage=new MemoryStorage({'stationery_event_view_v2':JSON.stringify({view:'log',categoryId:'in-person'})});
   const startup=eventView(M.empty(),T.empty(),{sessionStorage,cloudSync:{whenReady:()=>new Promise(()=>{})}});
-  assert.equal(JSON.parse(sessionStorage.getItem('stationery_event_view_v1')).categoryId,'in-person');
+  assert.equal(JSON.parse(sessionStorage.getItem('stationery_event_view_v2')).categoryId,'in-person');
   startup.storage.setItem(M.KEY,JSON.stringify(state));
   startup.emit('liminal-cloud-ready');
   assert.equal(startup.element('seLogHeading').textContent,'In Person');
   assert.match(startup.element('seLogList').innerHTML,/纸博 A/);
+});
+
+test('Techo starts on CART even with an old saved activity tab and returns there when re-entering EVENT',()=>{
+  const state=M.addWish(exhibitionCategories(),'a',{name:'购物车里的本子',reason:'sold-out'},'wish');
+  const sessionStorage=new MemoryStorage({'stationery_event_view_v1':JSON.stringify({view:'log',categoryId:'in-person'})});
+  const view=eventView(state,T.empty(),{sessionStorage});
+  assert.equal(view.element('seCartView').classList.contains('active'),true);
+  assert.match(view.element('seCartList').innerHTML,/购物车里的本子/);
+  view.click('category-tab',{id:'in-person'});
+  assert.equal(view.element('seLogView').classList.contains('active'),true);
+  view.w.StationeryEventsPage.refresh();
+  assert.equal(view.element('seLogView').classList.contains('active'),true,'data refresh does not interrupt manual navigation');
+  assert.equal(view.w.StationeryEventsPage.openCart(),true);
+  assert.equal(view.element('seCartView').classList.contains('active'),true);
+  assert.equal(view.w.StationeryEventsPage.openCart(),false);
+  assert.deepEqual(M.cartRows(view.read()),M.cartRows(state));
+  assert.deepEqual(view.storage.writes,[],'changing tabs never writes event or inventory data');
 });
 
 test('saved wishes have no removal action in the event, while CART removal and adding back still work',()=>{
