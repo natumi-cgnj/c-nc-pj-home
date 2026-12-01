@@ -3444,7 +3444,7 @@ window.addEventListener('resize',function(){
   function modeKey(){return window.innerWidth >= 700 ? 'desktop' : 'mobile';}
   function storageKey(section){
     // A fresh namespace preserves the old custom orders and establishes the new vertical pairs.
-    return (section==='collect'?'entry_order_v6_':section==='daily'?'entry_order_v4_':'entry_order_v3_') + modeKey() + '_' + section;
+    return (section==='daily'?'entry_order_v4_':(section==='collect'?'entry_order_v6_':'entry_order_v3_')) + modeKey() + '_' + section;
   }
 
   grids.forEach(function(grid){
