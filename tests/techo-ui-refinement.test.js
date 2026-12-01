@@ -44,7 +44,7 @@ test('STOCK and SYSTEM use compact square collection covers without changing EVE
   assert.match(css,/@media\(min-width:900px\)\{\.iv-system-cover\{width:84px;flex-basis:84px\}/);
   assert.match(css,/@media\(max-width:599px\)\{\s*\.iv-system-cover\{width:66px;flex-basis:66px\}/);
   assert.match(event,/\.se-poster\{[^}]*aspect-ratio:3\/4/);
-  assert.match(html,/techo-inventory\.css\?v=20261201-completion-stock1/);
+  assert.match(html,/techo-inventory\.css\?v=20261201-grid-ten1/);
 });
 test('expanded collection details use the light shopping bundle treatment rather than full-width sections',()=>{
   const css=read('techo-inventory.css'),event=read('stationery-events.css'),js=read('techo-inventory.js'),html=read('techo.html');
@@ -97,4 +97,14 @@ test('physical photo cards wrap without stretching, and the group editor uses ta
   assert.match(js,/data-iv-sort-layout="grid"/);
   assert.match(css,/\.iv-photo-grid\{[^}]*flex-flow:row wrap;[^}]*justify-content:flex-start/);
   assert.match(css,/\.iv-photo-card\{[^}]*flex:0 0 var\(--iv-photo-tile\);width:var\(--iv-photo-tile\);height:var\(--iv-photo-tile\)/);
+});
+
+
+test('TECHO desktop GRID uses ten compact equal square columns while mobile and other archives keep their layout',()=>{
+  const css=read('techo-inventory.css'),html=read('techo.html');
+  assert.match(html,/<body class="techo-grid-10">/);
+  assert.match(css,/@media\(min-width:900px\)\{\s*\.techo-grid-10 \.iv-detail-group \.iv-photo-grid\{display:grid;grid-template-columns:repeat\(10,minmax\(0,96px\)\)/);
+  assert.match(css,/\.techo-grid-10 \.iv-detail-group \.iv-photo-grid>\.iv-photo-card\{width:100%;height:auto;aspect-ratio:1;/);
+  assert.match(css,/\.techo-grid-10 \.iv-detail-group \.iv-photo-grid>\.iv-stock-bundle\{grid-column:1\/-1\}/);
+  assert.match(css,/@media\(max-width:599px\)\{\.iv-detail-group \.iv-photo-grid\{--iv-photo-tile:78px;/);
 });
