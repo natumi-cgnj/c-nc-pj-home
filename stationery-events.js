@@ -2,6 +2,7 @@
   'use strict';
   const M=global.StationeryEventsModel,T=global.TechoInventoryModel;
   if(!M||!T)return;
+  const SIMPLE_ITEMS=T.ARCHIVE==='techo';
   const L={
     home:['← Home','← Home','← Home'],title:['手账活动','手帳・文具イベント','Stationery events'],
     log:['Attended Events','Attended Events','Attended Events'],cart:['暂存购物车','気になるものリスト','Saved for later'],
@@ -26,6 +27,7 @@
     bought:['SHOPPING','SHOPPING','SHOPPING'],missedShort:['WISH LIST','WISH LIST','WISH LIST'],missed:['心动但未入手','気になったもの（未入手）','Liked but not acquired'],
     addBought:['Add shopping item','Add shopping item','Add shopping item'],addMissed:['Add wish list item','Add wish list item','Add wish list item'],
     itemName:['物品名称','アイテム名','Item name'],category:['物品类别','カテゴリ','Category'],kind:['持有方式','保有方法','Management type'],
+    stockPage:['库存分页','在庫ページ','Stock page'],stockCollection:['库存栏目','在庫コレクション','Stock collection'],
     consumable:['消耗','消耗','Consume'],retained:['留存','保存','Retain'],durable:['持有','保有','Keep'],undecided:['未定','未定','Undecided'],
     existing:['关联已有 Techo 物品','既存の Techo アイテムを関連付ける','Link an existing Techo item'],
     newInventory:['新建 Techo 物品','Techo に新規追加','Create a new Techo item'],
@@ -198,7 +200,9 @@
           <div id="seExistingField" hidden><div class="se-label">${mark('existing')}</div>${fieldTags('seExisting',true)}</div>
           <label class="se-label" for="seItemName">${mark('itemName')}</label>
           <input id="seItemName" type="text" maxlength="120" required autofocus>
-          <label class="se-label" for="seItemCategory">${mark('category')}</label><input id="seItemCategory" type="text" maxlength="60"><div class="techo-tags" id="seItemCategoryTags" role="group"></div><div id="seKindField"><div class="se-label">${mark('kind')}</div>${fieldTags('seItemKind')}</div>
+          ${SIMPLE_ITEMS?'':`<label class="se-label" for="seItemCategory">${mark('category')}</label><input id="seItemCategory" type="text" maxlength="60"><div class="techo-tags" id="seItemCategoryTags" role="group"></div>`}
+          <div id="seKindField"><div class="se-label">${mark('kind')}</div>${fieldTags('seItemKind')}</div>
+          ${SIMPLE_ITEMS?`<div id="seStockPlacementField" hidden><div class="se-label">${mark('stockPage')}</div>${fieldTags('seItemStockPage',true)}<div class="se-label">${mark('stockCollection')}</div>${fieldTags('seItemStockGroup',true)}</div>`:''}
           <div id="sePurchaseFields" hidden><label class="se-label" for="seItemBundle">${mark('bundle')}</label><input id="seItemBundle" type="text" maxlength="80"><div class="techo-tags" id="seItemBundleTags" role="group"></div></div>
           <div id="seCartGroupField" hidden><label class="se-label" for="seItemCartGroup">${mark('cartGroup')}</label><input id="seItemCartGroup" type="text" maxlength="80"><div class="techo-tags" id="seItemCartGroupTags" role="group"></div></div>
           <label class="se-label" for="seItemPrice">${mark('price')}</label><input id="seItemPrice" type="text" maxlength="60"><div id="seReasonField" hidden><div class="se-label">${mark('reason')}</div>${fieldTags('seItemReason')}</div>
@@ -241,7 +245,7 @@
     const url=imageURL(item.image);
     return '<span class="se-item-media" aria-hidden="true">'+(url?'<img loading="lazy" draggable="false" alt="" src="'+e(url)+'">':e(Array.from(item.name)[0]))+'</span>';
   }
-  function itemMeta(item,includeKind=false){return [item.category,includeKind?t(item.kind):'',item.note].filter(Boolean).map(e).join(' · ');}
+  function itemMeta(item,includeKind=false){return [SIMPLE_ITEMS?'':item.category,includeKind?t(item.kind):'',item.note].filter(Boolean).map(e).join(' · ');}
   const sortAttrs=(scope,eventId='',group='')=>` data-sort-scope="${e(scope)}" data-sort-event="${e(eventId)}" data-sort-group="${e(group)}"`;
   const sortKeyAttr=key=>' data-sort-key="'+e(key)+'"';
   function purchasedRow(item,event){
@@ -604,22 +608,35 @@
     const groups=[...new Set((event?.purchases||[]).map(item=>item.bundle).filter(Boolean))];
     renderTags('seItemBundle',groups.map(value=>tag(value,value)),$('seItemBundle').value);
   }
+  function stockPlacementOptions(){
+    if(!SIMPLE_ITEMS||!itemDraft)return;
+    const show=itemDraft.type==='purchase'&&!itemDraft.id&&!$('seExisting').value;
+    $('seStockPlacementField').hidden=!show;
+    if(!show)return;
+    let storedPage='';try{storedPage=global.sessionStorage?.getItem('techo_stock_page_v1')||'';}catch{}
+    const page=T.pageById(inventory,'stock',$('seItemStockPage').value)||T.pageById(inventory,'stock',storedPage)||T.pages(inventory,'stock')[0];
+    renderTags('seItemStockPage',T.pages(inventory,'stock').map(entry=>tag(entry.id,entry.name)),page.id);
+    const groups=T.stockGroupsInPage(inventory,page.id),selected=$('seItemStockGroup').value,fallback=groups.find(group=>group.name==='Uncategorized');
+    renderTags('seItemStockGroup',[...(fallback?[]:[tag('','Uncategorized')]),...groups.map(group=>tag(group.id,group.name))],groups.some(group=>group.id===selected)?selected:fallback?.id||'');
+  }
   function itemOptions(){
     const draft=itemDraft;if(!draft)return;
     const kind=$('seItemKind').value||draft.kind||T.DEFAULT_KIND,reason=$('seItemReason').value||draft.reason||'other',existing=$('seExisting').value||'';
     renderTags('seItemKind',T.KINDS.map(v=>tag(v,t(v))),kind);
     renderTags('seItemReason',M.REASONS.map(v=>tag(v,t(v))),reason);
-    renderTags('seExisting',[tag('',t('newInventory')),...draft.available.map(item=>tag(item.id,[item.name,item.category].filter(Boolean).join(' · ')))],existing);
+    renderTags('seExisting',[tag('',t('newInventory')),...draft.available.map(item=>tag(item.id,[item.name,SIMPLE_ITEMS?T.stockGroupById(inventory,item.stockGroupId)?.name:item.category].filter(Boolean).join(' · ')))],existing);
     $('seExistingField').hidden=draft.type!=='purchase'||!!draft.id||!draft.available.length;
     $('seKindField').hidden=draft.type!=='purchase';$('seReasonField').hidden=draft.type!=='wish';
     $('sePurchaseFields').hidden=draft.type!=='purchase';$('seCartGroupField').hidden=draft.type!=='wish';
-    groupOptions();
+    groupOptions();stockPlacementOptions();
     if(draft.type==='wish'){
       const groups=[...new Set(state.events.flatMap(event=>event.missed.map(M.cartGroupName)).filter(Boolean))];
       renderTags('seItemCartGroup',groups.map(value=>tag(value,value)),$('seItemCartGroup').value);
     }
-    const categories=[...new Set([...T.categories(inventory),...state.events.flatMap(event=>[...event.purchases,...event.missed].map(item=>item.category)).filter(Boolean)])].sort();
-    renderTags('seItemCategory',categories.map(value=>tag(value,value)),$('seItemCategory').value);
+    if(!SIMPLE_ITEMS){
+      const categories=[...new Set([...T.categories(inventory),...state.events.flatMap(event=>[...event.purchases,...event.missed].map(item=>item.category)).filter(Boolean)])].sort();
+      renderTags('seItemCategory',categories.map(value=>tag(value,value)),$('seItemCategory').value);
+    }
   }
   function openItemEditor(type,ownerId,id=null){
     if(logError||!M.eventById(state,ownerId))return;
@@ -628,25 +645,31 @@
     if(id&&!item)return toast('stale');
     const linked=M.linkedInventoryIds(state);
     if(T.COLLECTION)for(const group of inventory.groups)for(const record of global.CollectionCatalogModel.links(group.catalogGroups))linked.add(record.inventoryId);
-    itemDraft={type,eventId:ownerId,id,newId:M.makeId(type),inventoryId:M.makeId('event_item'),original:signature(item),kind:item?.kind||T.DEFAULT_KIND,reason:item?.reason||'other',image:item?.image||'',uploading:false,token:++uploadSequence,available:type==='purchase'&&!id?inventory.items.filter(item=>!linked.has(item.id)).map(item=>({...item})):[]};
+    itemDraft={type,eventId:ownerId,id,newId:M.makeId(type),inventoryId:M.makeId('event_item'),original:signature(item),category:item?.category||'',kind:item?.kind||T.DEFAULT_KIND,reason:item?.reason||'other',image:item?.image||'',uploading:false,token:++uploadSequence,available:type==='purchase'&&!id?inventory.items.filter(item=>!linked.has(item.id)).map(item=>({...item})):[]};
     $('seItemTitle').textContent=t(type==='purchase'?(id?'editPurchase':'newPurchase'):(id?'editWish':'newWish'));
-    $('seItemName').value=item?.name||'';$('seItemCategory').value=item?.category||'';$('seItemPrice').value=item?.price||'';$('seItemNote').value=item?.note||'';
-    $('seItemKind').value=itemDraft.kind;$('seItemReason').value=itemDraft.reason;$('seExisting').value='';$('seItemBundle').value=item?.bundle||'';$('seItemCartGroup').value=item?.cartGroup||'';itemOptions();
+    $('seItemName').value=item?.name||'';if(!SIMPLE_ITEMS)$('seItemCategory').value=item?.category||'';$('seItemPrice').value=item?.price||'';$('seItemNote').value=item?.note||'';
+    $('seItemKind').value=itemDraft.kind;$('seItemReason').value=itemDraft.reason;$('seExisting').value='';$('seItemBundle').value=item?.bundle||'';$('seItemCartGroup').value=(SIMPLE_ITEMS?M.cartGroupName(item):item?.cartGroup)||'';
+    if(SIMPLE_ITEMS){$('seItemStockPage').value='';$('seItemStockGroup').value='';}
+    itemOptions();
     $('seItemFile').value='';$('seDeleteItem').hidden=!id;message('Item');photoControls('Item');$('seItemDialog').showModal();
   }
   function selectExisting(){
     const draft=itemDraft;if(!draft||draft.id)return;
     const existing=draft.available.find(item=>item.id===$('seExisting').value);
-    if(!existing)return;
+    if(!existing){itemOptions();return;}
     draft.token=++uploadSequence;draft.uploading=false;draft.image=existing.image;$('seItemFile').value='';
-    $('seItemName').value=existing.name;$('seItemCategory').value=existing.category;$('seItemKind').value=existing.kind;$('seItemNote').value=existing.note;itemOptions();
+    $('seItemName').value=existing.name;draft.category=existing.category||'';if(!SIMPLE_ITEMS)$('seItemCategory').value=existing.category;$('seItemKind').value=existing.kind;$('seItemNote').value=existing.note;itemOptions();
     message('Item');photoControls('Item');
   }
   function closeItem(){++uploadSequence;itemDraft=null;$('seItemDialog').close();}
   function saveItem(ev){
     ev.preventDefault();const draft=itemDraft;if(!draft)return;
     if(draft.uploading)return message('Item','waitUpload');
-    const fields={name:$('seItemName').value,category:$('seItemCategory').value,kind:$('seItemKind').value,image:draft.image,price:$('seItemPrice').value,note:$('seItemNote').value,reason:$('seItemReason').value,bundle:$('seItemBundle').value.trim(),cartGroup:$('seItemCartGroup').value.trim()};
+    const fields={name:$('seItemName').value,category:SIMPLE_ITEMS?draft.category:$('seItemCategory').value,kind:$('seItemKind').value,image:draft.image,price:$('seItemPrice').value,note:$('seItemNote').value,reason:$('seItemReason').value,bundle:$('seItemBundle').value.trim(),cartGroup:$('seItemCartGroup').value.trim()};
+    if(SIMPLE_ITEMS&&draft.type==='wish')fields.cartGroupExplicit=true;
+    if(SIMPLE_ITEMS&&draft.type==='purchase'&&!draft.id&&!$('seExisting').value){
+      fields.stockPageId=$('seItemStockPage').value;fields.stockGroupId=$('seItemStockGroup').value||null;
+    }
     if(!fields.name.trim())return $('seItemName').focus();
     try{
       let resultKey='saved';
@@ -820,6 +843,7 @@
     if(ev.target.id==='seEventFile')uploadPhoto('Event');
     else if(ev.target.id==='seItemFile')uploadPhoto('Item');
     else if(ev.target.id==='seExisting')selectExisting();
+    else if(SIMPLE_ITEMS&&ev.target.id==='seItemStockPage')stockPlacementOptions();
   }
   function languageChange(){
     translate();render();

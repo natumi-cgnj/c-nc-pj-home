@@ -166,24 +166,25 @@ test('STOCK uses custom collection pages and keeps management kinds in the item 
   click('add-item');
   node('ivItemKind').value='undecided';change('ivItemKind');
   assert.deepEqual(Array.from(node('ivItemKindTags').choices,tag=>tag.label),['消耗','留存','持有','未定']);
-  assert.equal(node('ivItemRemainingField').hidden,true);
+  assert.doesNotMatch(node('ivDialogRoot').innerHTML,/id="(?:ivItemCategory|ivItemRemainingField|ivDraftProgress)"/);
   node('ivItemPhoto').files=[{type:'image/gif',size:100}];change('ivItemPhoto');
   await Promise.resolve();await Promise.resolve();await Promise.resolve();
   assert.match(node('ivItemMessage').textContent,/HTTP 401: Upload preset not found/);
   assert.equal(node('ivSaveItem').disabled,false);
-  node('ivItemName').value='待决定物品';node('ivItemCategory').value='杂物';
+  node('ivItemName').value='待决定物品';
   handlers.get('ivItemForm:submit')({preventDefault(){}});
   const stored=inv.read(store).items.find(item=>item.name==='待决定物品');
-  assert.equal(stored.kind,'undecided');
+  assert.equal(stored.kind,'undecided');assert.equal(stored.category,'');
   assert.match(node('ivStockList').innerHTML,/待决定物品/);
   assert.doesNotMatch(node('ivStockList').innerHTML,/data-action="cycle-progress"/);
   click('edit-item',{id:stored.id});node('ivItemKind').value='consumable';change('ivItemKind');
-  assert.equal(node('ivItemRemainingField').hidden,false);
-  assert.match(node('ivDraftProgress').innerHTML,/iv-progress-dot s0/);
-  click('cycle-draft-progress');assert.equal(node('ivItemRemaining').value,'light');
-  assert.equal(inv.itemById(inv.read(store),stored.id).remaining,'new','draft clicks do not write before saving');
+  assert.doesNotMatch(node('ivDialogRoot').innerHTML,/ivDraftProgress|ivItemRemainingField/);
+  click('cycle-draft-progress');
   handlers.get('ivItemForm:submit')({preventDefault(){}});
   assert.equal(inv.itemById(inv.read(store),stored.id).kind,'consumable');
+  assert.equal(inv.itemById(inv.read(store),stored.id).remaining,'new');
+  assert.match(node('ivStockList').innerHTML,/data-action="cycle-progress"[^>]*><span class="iv-progress-dot s0"/);
+  click('cycle-progress',{id:stored.id});
   assert.equal(inv.itemById(inv.read(store),stored.id).remaining,'light');
 });
 
@@ -476,29 +477,32 @@ test('expanded SYSTEM and STOCK details keep their item groups and controls in c
   assert.match(stock(),/狐狸挂件/);assert.equal(v.storage.writes,0);
 });
 
-test('item categories are learned only from actual records and STOCK does not offer system group assignment',()=>{
+test('TECHO uses actual stock columns instead of category fields and preserves legacy category data',()=>{
   const empty=workView(inv.empty(),'stock');empty.click('add-item',{},'viewInventory');
-  assert.equal(empty.node('ivItemCategoryTags').hidden,true);
-  assert.deepEqual(Array.from(empty.node('ivItemCategoryTags').choices),[]);
+  assert.doesNotMatch(empty.node('ivDialogRoot').innerHTML,/id="ivItemCategory/);
   let seed=inv.empty();
-  seed=inv.createItem(seed,{name:'クリップ',category:'クリップ',kind:'durable'},'clip');
+  seed=inv.addPage(seed,'stock','Clips','clip-page');
+  seed=inv.saveStockGroup(seed,{name:'My clips',pageId:'clip-page',memberIds:[]},null,'clip-column');
+  seed=inv.createItem(seed,{name:'クリップ',category:'old-private-category',kind:'durable',stockGroupId:'clip-column'},'clip');
   seed=inv.createItem(seed,{name:'M5',category:'システム手帳',kind:'durable'},'m5');
   seed=inv.createItem(seed,{name:'ボールペン',category:'ペン',kind:'consumable'},'pen');
   seed=inv.saveGroup(seed,{name:'M5 set',primaryId:'m5',memberIds:[]},null,'daily');
-  const v=workView(seed,'stock'),categoryChoices=()=>Array.from(v.node('ivItemCategoryTags').choices,choice=>choice.value);
+  const v=workView(seed,'stock');
+  v.click('page-tab',{place:'stock',id:'clip-page'},'viewInventory');v.click('toggle-stock-group',{id:'clip-column'},'viewInventory');
+  assert.match(v.node('ivStockList').innerHTML,/クリップ/);assert.doesNotMatch(v.node('ivStockList').innerHTML,/old-private-category/);
   v.click('edit-item',{id:'clip'},'viewInventory');
-  assert.deepEqual(categoryChoices(),inv.categories(seed));assert.equal(v.node('ivItemCategoryTags').hidden,false);
+  assert.doesNotMatch(v.node('ivDialogRoot').innerHTML,/id="(?:ivItemCategory|ivItemRemainingField|ivDraftProgress)"/);
   assert.equal(v.node('ivItemGroupField').hidden,true);assert.deepEqual(Array.from(v.node('ivItemGroupTags').choices),[]);
   assert.equal(v.node('ivItemStockPlacement').hidden,false);
-  v.node('ivItemCategory').value='新分類';assert.ok(!categoryChoices().includes('新分類'));
-  v.node('ivItemGroup').value='daily';v.submit('ivItemForm');
+  assert.equal(v.node('ivItemStockGroup').value,'clip-column');
+  v.node('ivItemNote').value='我的夹子';v.node('ivItemGroup').value='daily';v.submit('ivItemForm');
   assert.equal(inv.itemById(v.read(),'clip').groupId,null,'a hidden group control cannot change STOCK membership');
-  v.click('edit-item',{id:'clip'},'viewInventory');assert.ok(categoryChoices().includes('新分類'));
-  assert.ok(!categoryChoices().includes('クリップ'),'unused categories are not retained as presets');
+  assert.equal(inv.itemById(v.read(),'clip').category,'old-private-category');
+  v.click('edit-item',{id:'clip'},'viewInventory');
   v.node('ivItemUse').value='using';v.change('ivItemUse');
   assert.equal(v.node('ivItemGroupField').hidden,true);assert.equal(v.node('ivItemSystemPageField').hidden,true);
   v.submit('ivItemForm');assert.equal(inv.placement(inv.itemById(v.read(),'clip')),'system');
-  assert.equal(inv.groupById(v.read(),inv.itemById(v.read(),'clip').groupId).sourceStockGroupId,inv.itemById(v.read(),'clip').stockGroupId);
+  assert.equal(inv.groupById(v.read(),inv.itemById(v.read(),'clip').groupId).sourceStockGroupId,'clip-column');
   v.setMode('system');v.click('edit-item',{id:'clip'},'viewSystem');
   assert.equal(v.node('ivItemGroupField').hidden,false);assert.ok(v.node('ivItemGroupTags').choices.some(choice=>choice.value==='daily'));
   v.node('ivItemGroup').value='daily';v.change('ivItemGroup');v.submit('ivItemForm');assert.equal(inv.itemById(v.read(),'clip').groupId,'daily');
@@ -621,7 +625,7 @@ test('SYSTEM completion circles use distinct colors and its Log action saves a r
   assert.match(html(),/data-action="cycle-progress" data-id="notebook-a"[^>]*><span class="iv-progress-dot s4"/);
   assert.match(html(),/data-action="cycle-progress" data-id="tape"[^>]*><span class="iv-progress-dot s4 iv-consumed"/);
   assert.equal(v.read().history.length,0);assert.match(html(),/data-action="log-completion" data-id="daily"/);
-  v.click('edit-item',{id:'notebook-a'},'viewSystem');assert.equal(v.node('ivItemRemainingField').hidden,false);assert.match(v.node('ivDraftProgress').innerHTML,/iv-progress-dot s4"/);v.click('close-item');
+  v.click('edit-item',{id:'notebook-a'},'viewSystem');assert.doesNotMatch(v.node('ivDialogRoot').innerHTML,/ivItemRemainingField|ivDraftProgress/);v.submit('ivItemForm');assert.equal(inv.itemById(v.read(),'notebook-a').remaining,'finished');
   v.click('log-completion',{id:'daily'},'viewSystem');assert.equal(v.node('ivHistoryDialog').open,true);assert.equal(v.node('ivHistoryItem').value,'notebook-a');
   v.node('ivHistoryDate').value='2026-11-30';v.submit('ivHistoryForm');
   const stored=v.read(),entry=stored.history[0];assert.equal(entry.completedId,'notebook-a');assert.equal(stored.items.length,5);assert.equal(inv.members(stored,'daily').length,3);
@@ -708,7 +712,7 @@ test('Doll, Fandom and Etc use the same complete physical holdings view, preserv
     assert.equal(M.isPresent(M.itemById(state,'spent')),false);
     const page=readModulePage(module);
     for(const script of ['techo-inventory-model.js','techo-inventory.js','techo-inventory.css']){
-      const version=module==='techo'?(script.endsWith('.css')?'20261201-stock-bundles1':'20261201-stock-system-mirror2'):'20261201-collection-layout1';
+      const version=module==='techo'?(script.endsWith('.css')?'20261201-stock-bundles1':'20261201-simple-items1'):'20261201-collection-layout1';
       assert.ok(page.includes(script+'?v='+version));
     }
   }
@@ -1107,4 +1111,24 @@ test('removing an active member through SYSTEM edit or dissolving a column leave
   assert.equal(state.items.length,seed.items.length);assert.equal(inv.stockItems(state).length,seed.items.length);
   assert.doesNotMatch(v.node('ivSystemList').innerHTML,/IN USE/);
   assert.deepEqual(inv.normalize(state),state);
+});
+
+test('editing a Techo record preserves its hidden category and usage ring even when moving to an unclassified column',()=>{
+  let seed=mirrorPens(true);
+  seed=inv.updateItem(seed,'yellow',{remaining:'half',category:'legacy-meta'});
+  seed=inv.addPage(seed,'stock','Other','other-stock');
+  const v=workView(seed,'stock');
+  v.click('edit-item',{id:'yellow'},'viewInventory');
+  assert.doesNotMatch(v.node('ivDialogRoot').innerHTML,/ivItemRemainingField|ivDraftProgress|id="ivItemCategory/);
+  v.node('ivItemStockPage').value='other-stock';v.change('ivItemStockPage');
+  v.node('ivItemStockGroup').value='';v.node('ivItemNote').value='updated';v.submit('ivItemForm');
+  let item=inv.itemById(v.read(),'yellow'),group=inv.stockGroupById(v.read(),item.stockGroupId);
+  assert.equal(item.category,'legacy-meta');assert.equal(item.remaining,'half');
+  assert.equal(group.pageId,'other-stock');assert.equal(group.name,'Uncategorized');
+  assert.match(v.node('ivStockList').innerHTML,/iv-progress-dot s2/);
+  assert.doesNotMatch(v.node('ivStockList').innerHTML,/legacy-meta/);
+  v.click('cycle-progress',{id:'yellow'},'viewInventory');
+  item=inv.itemById(v.read(),'yellow');assert.equal(item.remaining,'low');
+  v.click('edit-item',{id:'yellow'},'viewInventory');v.submit('ivItemForm');
+  assert.equal(inv.itemById(v.read(),'yellow').remaining,'low');
 });

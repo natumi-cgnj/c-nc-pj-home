@@ -45,7 +45,9 @@
   }
   function wishRecord(input,id) {
     if (!id) throw new Error('invalid-wish');
-    return {id,...itemFields(input),reason:REASONS.includes(input.reason)?input.reason:'other',cartGroup:text(input.cartGroup)};
+    const record={id,...itemFields(input),reason:REASONS.includes(input.reason)?input.reason:'other',cartGroup:text(input.cartGroup)};
+    if(Techo.ARCHIVE==='techo'&&input.cartGroupExplicit===true)record.cartGroupExplicit=true;
+    return record;
   }
   function eventRecord(input,id) {
     if (!id) throw new Error('invalid-event');
@@ -192,7 +194,9 @@
       record=purchaseRecord(fields,id,inventoryId);
       // This is the only action that creates a physical record. Never recreate one from history on load.
       nextInventory=Techo.createItem(inventory,{
-        name:record.name,category:record.category,kind:record.kind,image:record.image,price:record.price,note:record.note,remaining:'new',inUse:false
+        name:record.name,category:record.category,kind:record.kind,image:record.image,price:record.price,note:record.note,remaining:'new',inUse:false,
+        ...(Techo.ARCHIVE==='techo'&&Object.hasOwn(fields,'stockPageId')?{stockPageId:fields.stockPageId}:{}),
+        ...(Techo.ARCHIVE==='techo'&&Object.hasOwn(fields,'stockGroupId')?{stockGroupId:fields.stockGroupId}:{})
       },inventoryId);
     }
     event.purchases.push(record);
@@ -254,7 +258,7 @@
   // Grouping is presentation only; the original event and physical inventory links stay intact.
   const itemSortKey=id=>'item:'+id;
   const cartSortKey=(eventId,wishId)=>itemSortKey(cartKey(eventId,wishId));
-  const cartGroupName=wish=>text(wish?.cartGroup)||text(wish?.category);
+  const cartGroupName=wish=>text(wish?.cartGroup)||(Techo.ARCHIVE==='techo'&&wish?.cartGroupExplicit===true?'':text(wish?.category));
   function groupRecords(records,groupOf,keyOf){
     const groups=new Map(),blocks=[];
     for(const record of records){

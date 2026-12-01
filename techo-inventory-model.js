@@ -282,13 +282,16 @@
   function assertGroup(state, groupId) {
     if (groupId && !groupById(state, groupId)) throw new Error('missing-group');
   }
+  // Explicit page/column selection supersedes the old category fallback.
+  // Imports that still supply only category continue to resolve as before.
+  const stockFallbackCategory=(fields,item)=>ARCHIVE==='techo'&&text(fields.stockPageId)&&Object.hasOwn(fields,'stockGroupId')&&!text(fields.stockGroupId)?'':item.category;
   function createItem(state, fields, id = makeId('item')) {
     if (itemById(state, id)) throw new Error('duplicate-id');
     const next = copy(state);
     const item = normalizeItem(fields, id);
     assertGroup(next, item.groupId);
     if(item.stockGroupId&&!stockGroupById(next,item.stockGroupId))throw new Error('missing-stock-group');
-    item.stockGroupId=item.stockGroupId||ensureStockGroup(next,item.category,fields.stockPageId?requirePage(next,'stock',fields.stockPageId):null);
+    item.stockGroupId=item.stockGroupId||ensureStockGroup(next,stockFallbackCategory(fields,item),fields.stockPageId?requirePage(next,'stock',fields.stockPageId):null);
     item.systemPageId=groupById(next,item.groupId)?.pageId||(item.systemPageId?requirePage(next,'system',item.systemPageId):firstPage(next,'system'));
     if(MIRROR_STOCK_SYSTEM&&!item.systemPlacement&&(item.groupId||text(fields.systemPageId)))item.systemPlacement='manual';
     next.items.unshift(item);
@@ -302,7 +305,7 @@
     const previous=next.items[index],item = normalizeItem({...previous, ...patch}, id);
     assertGroup(next, item.groupId);
     if(item.stockGroupId&&!stockGroupById(next,item.stockGroupId))throw new Error('missing-stock-group');
-    item.stockGroupId=item.stockGroupId||ensureStockGroup(next,item.category,patch.stockPageId?requirePage(next,'stock',patch.stockPageId):null);
+    item.stockGroupId=item.stockGroupId||ensureStockGroup(next,stockFallbackCategory(patch,item),patch.stockPageId?requirePage(next,'stock',patch.stockPageId):null);
     if(item.stockGroupId!==previous.stockGroupId&&!Object.hasOwn(patch,'stockBundle'))delete item.stockBundle;
     item.systemPageId=groupById(next,item.groupId)?.pageId||(item.systemPageId?requirePage(next,'system',item.systemPageId):firstPage(next,'system'));
     if(MIRROR_STOCK_SYSTEM){

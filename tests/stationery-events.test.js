@@ -747,3 +747,59 @@ test('the Events tabs stick directly below the shared header and adapt to header
   resizeHeader(61.5);
   assert.equal(element('seRoot').style['--se-sticky-top'],'61.5px');
 });
+
+test('TECHO purchase placement uses the selected STOCK page and column rather than a redundant category',()=>{
+  let inventory=T.empty();
+  inventory=T.addPage(inventory,'stock','Color Pen','pens');
+  inventory=T.saveStockGroup(inventory,{name:'ZIG',pageId:'pens',memberIds:[]},null,'zig');
+  inventory=T.createItem(inventory,{name:'Old pen',category:'旧物品类别',stockGroupId:'zig',remaining:'half'},'old-pen');
+  const view=eventView(base(),inventory),{element,click,submit,read,readInventory}=view;
+  assert.doesNotMatch(element('seRoot').innerHTML,/id="seItemCategory/);
+  click('add-purchase',{event:'a'});
+  assert.equal(element('seStockPlacementField').hidden,false);
+  element('seItemStockPage').value='pens';
+  element('seRoot').handlers.get('change')({target:{id:'seItemStockPage'}});
+  assert.ok(element('seItemStockGroupTags').choices.some(choice=>choice.value==='zig'));
+  element('seItemStockGroup').value='zig';element('seItemName').value='New color pen';element('seItemPrice').value='440円';
+  submit('seItemForm');
+  const record=M.eventById(read(),'a').purchases.find(item=>item.name==='New color pen');
+  const item=T.itemById(readInventory(),record.inventoryId);
+  assert.equal(item.stockGroupId,'zig');assert.equal(item.category,'');assert.equal(item.remaining,'new');
+  assert.deepEqual(T.itemById(readInventory(),'old-pen'),T.itemById(inventory,'old-pen'));
+  click('edit-purchase',{event:'a',id:record.id});
+  assert.equal(element('seStockPlacementField').hidden,true);
+  element('seItemNote').value='event snapshot edit';submit('seItemForm');
+  assert.equal(T.itemById(readInventory(),item.id).stockGroupId,'zig');
+  click('add-purchase',{event:'a'});
+  element('seExisting').value='old-pen';element('seRoot').handlers.get('change')({target:{id:'seExisting'}});
+  assert.equal(element('seStockPlacementField').hidden,true);
+  submit('seItemForm');
+  assert.equal(readInventory().items.length,2,'linking an existing record never creates a duplicate or relocates it');
+  assert.equal(T.itemById(readInventory(),'old-pen').remaining,'half');
+});
+
+test('explicitly unclassified purchases keep their chosen page, and category-only legacy imports still resolve',()=>{
+  let inventory=T.addPage(T.empty(),'stock','Pens','pens');
+  const initial=M.addPurchase(base(),inventory,'a',{name:'Unfiled purchase',category:'old category',stockPageId:'pens',stockGroupId:null},{id:'p1',inventoryId:'unfiled'});
+  const item=T.itemById(initial.inventory,'unfiled'),group=T.stockGroupById(initial.inventory,item.stockGroupId);
+  assert.equal(group.pageId,'pens');assert.equal(group.name,'Uncategorized');
+  assert.equal(item.category,'old category','the historical metadata is not discarded');
+  const legacy=M.addPurchase(initial.state,initial.inventory,'a',{name:'Imported pen',category:'Pens'},{id:'p2',inventoryId:'legacy'});
+  const legacyGroup=T.stockGroupById(legacy.inventory,T.itemById(legacy.inventory,'legacy').stockGroupId);
+  assert.equal(legacyGroup.pageId,'pens');assert.equal(legacyGroup.name,'Pens');
+});
+
+test('old CART groups are preserved but a deliberate edit can clear the legacy category fallback',()=>{
+  const seed=M.addWish(base(),'a',{name:'旧待购',category:'Legacy grouping only',reason:'hesitated'},'old');
+  const view=eventView(seed),{element,click,submit,read}=view;
+  assert.equal(M.cartGroupName(M.wishById(read(),'a','old')),'Legacy grouping only');
+  click('edit-wish',{event:'a',id:'old'});
+  assert.equal(element('seItemCartGroup').value,'Legacy grouping only');
+  assert.doesNotMatch(element('seRoot').innerHTML,/id="seItemCategory/);
+  assert.equal(element('seStockPlacementField').hidden,true);
+  element('seItemCartGroup').value='';submit('seItemForm');
+  const wish=M.wishById(read(),'a','old');
+  assert.equal(wish.category,'Legacy grouping only');assert.equal(wish.cartGroupExplicit,true);
+  assert.equal(M.cartGroupName(wish),'');
+  assert.equal(M.cartGroupName(M.wishById(M.normalize(read()),'a','old')),'');
+});
