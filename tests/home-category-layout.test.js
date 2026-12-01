@@ -20,7 +20,7 @@ function parseCards(source) {
     }));
 }
 const expected = {
-  daily:['ledger','diet','work-slot','admin','home-slot','study-slot'],
+  daily:['ledger','diet','work-slot','home-slot','admin','study-slot'],
   collect:['book','doll','collect-topic-2','cinema','techo','food-archive'],
   rewards:['favorite-au','favorite-character','favorite-brand','favorite-canon','favorite-relation','favorite-shop']
 };
@@ -46,7 +46,9 @@ test('three retained categories preserve their intended slots and have no dead l
       }
     }
   }
-  assert.deepEqual(groups.daily.filter(c=>c.href).map(c=>c.href),['ledger.html','diet.html','earn.html','admin.html','life.html','learn.html']);
+  assert.deepEqual(groups.daily.filter(c=>c.href).map(c=>c.href),['ledger.html','diet.html','earn.html','life.html','admin.html','learn.html']);
+  assert.deepEqual(groups.daily.map(c=>c.label),['Fund','DIET','Earn','Items','Admin','Learn']);
+  assert.ok(html.includes("'ledger':'Fund'"));
   assert.ok(html.includes("section==='daily'?'entry_order_v4_'"));
   assert.deepEqual(groups.collect.filter(c=>c.href).map(c=>c.href),['reading.html','bjd.html','etc.html','cinema.html','techo.html','fandom.html']);
   assert.doesNotMatch(html,/id="pageEvents"|data-section="events"|data-entry-id="(?:stationery-events-slot|screen-events-slot|observe-events-1|doll-events-slot|collab-events-slot|observe-events-2)"/);
@@ -116,7 +118,9 @@ test('retired wallet and meal shortcuts are hidden without deleting, reindexing 
     {href:'kitchen.html',label:'旧饮食',icon:'🍴',moduleId:'kitchen'},
     {href:'kitchen.html',label:'ACTIVITY',icon:'🎟',moduleId:''},
     {href:'ledger.html',label:'LEDGER',icon:'▦',moduleId:'ledger'},
-    {href:'diet.html',label:'DIET',icon:'🍽',moduleId:'diet'}
+    {href:'diet.html',label:'DIET',icon:'🍽',moduleId:'diet'},
+    {href:'life.html',label:'Life',icon:'⌂',moduleId:''},
+    {href:'life.html?tab=closet',label:'Wardrobe',icon:'⌂',moduleId:''}
   ];
   const before = JSON.stringify(list);
   const desktop = {innerHTML:''}, mobile = {innerHTML:''};
@@ -128,7 +132,10 @@ test('retired wallet and meal shortcuts are hidden without deleting, reindexing 
   context.renderDSShortcuts();
   for (const wrap of [desktop,mobile]) {
     const cards = [...wrap.innerHTML.matchAll(/<a class="ds-item"([^>]*)data-ds-idx="(\d+)"/g)];
-    assert.deepEqual(cards.map(card=>[Number(card[2]),/\bhidden\b/.test(card[1])]),[[0,true],[1,true],[2,true],[3,false],[4,false],[5,false]]);
+    assert.deepEqual(cards.map(card=>[Number(card[2]),/\bhidden\b/.test(card[1])]),[[0,true],[1,true],[2,true],[3,false],[4,false],[5,false],[6,false],[7,false]]);
+    assert.match(wrap.innerHTML,/<div class="entry-label">Fund<\/div>/);
+    assert.match(wrap.innerHTML,/<div class="entry-label">Items<\/div>/);
+    assert.match(wrap.innerHTML,/<div class="entry-label">Wardrobe<\/div>/);
   }
   assert.equal(JSON.stringify(list),before,'saved old shortcuts and their positions are untouched');
 });

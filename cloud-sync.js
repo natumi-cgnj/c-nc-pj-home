@@ -592,7 +592,7 @@
       wallet_db: '记账', home_modules: '房间连接', home_lines: '首页台词',
       home_skins: '衣柜候选', home_skin_custom: '衣柜衣装', home_wardrobe_tabs: '衣柜分类', home_skin_daily: '今日衣装',
       home_cg_library: '首页 CG 库', home_cg_period: '当前时段 CG',
-      memo_db: '备忘录', study_db: '学习', earn_topics_v1: 'Earn', learn_topics_v1: 'Learn', admin_topics_v1: 'Admin', life_inventory_v1: 'Life', organize_db: '整理',
+      memo_db: '备忘录', study_db: '学习', earn_topics_v1: 'Earn', learn_topics_v1: 'Learn', admin_topics_v1: 'Admin', life_inventory_v1: 'Items', organize_db: '整理',
       artist_db: '艺人', music_db: '音乐', reading_db: '读书'
     };
     return labels[key] || key;

@@ -136,7 +136,7 @@ const SYS=[
 {key:'earn_topics_v1',name:'Earn',color:'#B39C71',desc:d=>d?(d.topics||[]).length+' 栏':'-'},
 {key:'learn_topics_v1',name:'Learn',color:'#B39C71',desc:d=>d?(d.topics||[]).length+' 栏':'-'},
 {key:'admin_topics_v1',name:'Admin',color:'#B39C71',desc:d=>d?(d.topics||[]).length+' 栏':'-'},
-{key:'life_inventory_v1',name:'Life',color:'#B39C71',desc:d=>{if(!d)return'-';const areas=Object.values(d.areas||{});return areas.reduce((n,a)=>n+(a?.items||[]).length,0)+' 件 / '+areas.reduce((n,a)=>n+(a?.stockGroups||[]).length,0)+' 栏';}},
+{key:'life_inventory_v1',name:'Items',color:'#B39C71',desc:d=>{if(!d)return'-';const areas=Object.values(d.areas||{});return areas.reduce((n,a)=>n+(a?.items||[]).length,0)+' 件 / '+areas.reduce((n,a)=>n+(a?.stockGroups||[]).length,0)+' 栏';}},
 {key:'reading_archive_v1',name:'Book · Event',color:'#B39C71',desc:d=>d?(d.events||[]).length+' 场':'-'},
 {key:'cinema_archive_v1',name:'Cinema · Event',color:'#B39C71',desc:d=>d?(d.events||[]).length+' 场':'-'},
 {key:'techo_inventory_v1',name:'手账 · 持有',color:'#B39C71',desc:d=>{if(!d)return'-';const label=(d.items||[]).length+'件 / '+(d.groups||[]).length+'组';return window.AppLanguage?.ui(label)||label;}},

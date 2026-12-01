@@ -6,7 +6,7 @@
 })(globalThis, function (ARCHIVE,Catalog) {
   'use strict';
   const KEY = ARCHIVE + '_inventory_v1';
-  const TITLE = ({techo:'Techo',doll:'Doll',fandom:'Fandom',etc:'Etc.',life:'Life'})[ARCHIVE];
+  const TITLE = ({techo:'Techo',doll:'Doll',fandom:'Fandom',etc:'Etc.',life:'Items'})[ARCHIVE];
   const LIFE = ARCHIVE==='life';
   const LIFE_AREAS = Object.freeze(['home','closet','daily']);
   const LIFE_HEADINGS = Object.freeze({home:'Home',closet:'Closet',daily:'Daily'});
