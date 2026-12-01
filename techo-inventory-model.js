@@ -84,7 +84,13 @@
     if(STOCK_BUNDLES&&text(input.stockBundle))item.stockBundle=text(input.stockBundle);
     if(MIRROR_STOCK_SYSTEM&&['stock','manual'].includes(input.systemPlacement))item.systemPlacement=input.systemPlacement;
     if (!item.id || !item.name) throw new Error('invalid-item');
-    if (isFinished(item)) item.inUse = false;
+    if (isFinished(item)) {
+      item.inUse = false;
+      if(MIRROR_STOCK_SYSTEM&&text(input.completedGroupId)){
+        item.completedGroupId=text(input.completedGroupId);
+        if(input.completedWasPrimary===true)item.completedWasPrimary=true;
+      }
+    }
     return item;
   }
   function normalizeGroup(input, id) {
@@ -114,9 +120,11 @@
   }
   function normalizeHistory(value){
     if(!Array.isArray(value?.items))throw new Error('invalid-history');
-    const entry={id:text(value.id),groupId:text(value.groupId),pageId:text(value.pageId),name:text(value.name),image:text(value.image),date:historyDate(value.date),primaryId:text(value.primaryId)||null,completedId:text(value.completedId),items:value.items.map(snapshotItem)};
+    const entry={id:text(value.id),groupId:text(value.groupId),pageId:text(value.pageId),name:text(value.name),image:text(value.image),date:MIRROR_STOCK_SYSTEM&&value.unknownDate===true&&!text(value.date)?'':historyDate(value.date),primaryId:text(value.primaryId)||null,completedId:text(value.completedId),items:value.items.map(snapshotItem)};
     if(!entry.id||!entry.groupId||!entry.name||new Set(entry.items.map(item=>item.id)).size!==entry.items.length||!entry.items.some(item=>item.id===entry.completedId&&isFinished(item)))throw new Error('invalid-history');
     if(!entry.items.some(item=>item.id===entry.primaryId))entry.primaryId=null;
+    if(MIRROR_STOCK_SYSTEM&&value.unknownDate===true&&!entry.date)entry.unknownDate=true;
+    if(MIRROR_STOCK_SYSTEM&&value.autoCompletion===true)entry.autoCompletion=true;
     return entry;
   }
   function requirePage(state,place,id){if(!pageById(state,place,id))throw new Error('missing-page');return id;}
@@ -169,6 +177,25 @@
     }
     item.groupId=group.id;item.systemPageId=group.pageId;item.systemPlacement='stock';
   }
+  // Completing a current SYSTEM member returns the same physical record to
+  // STOCK. Preserve the composition before releasing any of its members.
+  // Legacy completions have no reliable date; never invent one while loading.
+  function archiveFinishedMembers(state,date=null,purchasePrices=null){
+    if(!MIRROR_STOCK_SYSTEM)return;
+    const completed=state.items.filter(item=>item.groupId&&isFinished(item));
+    for(const item of completed){
+      const group=groupById(state,item.groupId);if(!group)continue;
+      item.completedGroupId=group.id;
+      if(group.primaryId===item.id)item.completedWasPrimary=true;
+      if(!state.history.some(entry=>entry.completedId===item.id)){
+        const id=mirrorId('history_completed',JSON.stringify([group.id,item.id]),state.history);
+        const snapshot=state.items.filter(member=>member.groupId===group.id).map(member=>({...member,price:itemPrice(member,purchasePrices)}));
+        state.history.unshift(normalizeHistory({id,groupId:group.id,pageId:group.pageId,name:group.name,image:group.image,date:date||'',unknownDate:!date,autoCompletion:true,primaryId:group.primaryId,completedId:item.id,items:snapshot}));
+      }
+    }
+    for(const item of completed){item.groupId=null;item.inUse=false;}
+  }
+  function workingDate(){const d=new Date();if(d.getHours()<4)d.setDate(d.getDate()-1);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');}
   function normalize(value,area='home') {
     if (!value || value.version !== 1 || !Array.isArray(value.items) || !Array.isArray(value.groups)) {
       throw new Error('invalid-inventory');
@@ -200,6 +227,7 @@
       item.systemPageId=groupById(result,item.groupId)?.pageId||(pageById(result,'system',item.systemPageId)?item.systemPageId:firstPage(result,'system'));
     }
     if(MIRROR_STOCK_SYSTEM)for(const item of result.items)ensureSystemGroup(result,item,item.systemPlacement==='manual'?item.systemPageId:null);
+    archiveFinishedMembers(result);
     repairPrimaries(result);
     return result;
   }
@@ -296,9 +324,11 @@
     if(MIRROR_STOCK_SYSTEM&&!item.systemPlacement&&(item.groupId||text(fields.systemPageId)))item.systemPlacement='manual';
     next.items.unshift(item);
     ensureSystemGroup(next,item,text(fields.systemPageId)||null);
+    archiveFinishedMembers(next);
+    repairPrimaries(next);
     return next;
   }
-  function updateItem(state, id, patch) {
+  function updateItem(state, id, patch, completion={}) {
     const next = copy(state);
     const index = next.items.findIndex(item => item.id === id);
     if (index < 0) throw new Error('missing-item');
@@ -318,15 +348,31 @@
     }
     next.items[index] = item;
     ensureSystemGroup(next,item,text(patch.systemPageId)||null);
+    archiveFinishedMembers(next,!isFinished(previous)&&isFinished(item)?completion.date||workingDate():null,completion.purchasePrices);
     repairPrimaries(next);
     return next;
   }
-  function setRemaining(state, id, remaining) {
+  function setRemaining(state, id, remaining, completion={}) {
     const item = itemById(state, id);
     if (!item || !hasProgress(item) || !LEVELS.includes(remaining)) throw new Error('invalid-status');
-    return updateItem(state, id, {remaining});
+    return updateItem(state, id, {remaining},completion);
   }
-  function cycleRemaining(state,id){const item=itemById(state,id);if(!item||!hasProgress(item))throw new Error('invalid-status');return setRemaining(state,id,nextLevel(item.remaining));}
+  function cycleRemaining(state,id,completion={}){const item=itemById(state,id);if(!item||!hasProgress(item))throw new Error('invalid-status');return setRemaining(state,id,nextLevel(item.remaining),completion);}
+  // Undo an accidental full-circle tap from STOCK without adding a STOCK
+  // progress control or losing the previous manually assigned combination.
+  function restoreCompletion(state,id){
+    const next=copy(state),item=itemById(next,id);
+    if(!MIRROR_STOCK_SYSTEM||!item||!isFinished(item))throw new Error('invalid-status');
+    const group=groupById(next,item.completedGroupId);
+    item.remaining='low';item.inUse=true;
+    if(group){
+      item.groupId=group.id;item.systemPageId=group.pageId;
+      if(item.completedWasPrimary&&!group.primaryId)group.primaryId=item.id;
+    }else ensureSystemGroup(next,item);
+    delete item.completedGroupId;delete item.completedWasPrimary;
+    next.history=next.history.filter(entry=>entry.completedId!==id||!entry.autoCompletion);
+    repairPrimaries(next);return next;
+  }
   function setUsing(state, id, inUse) {
     const item = itemById(state, id);
     if (!item || (inUse && isFinished(item))) throw new Error('invalid-status');
@@ -348,7 +394,10 @@
     requirePage(next,'system',group.pageId);
     // One physical object, one current group. The primary is also a member.
     const desired = new Set([...(fields.memberIds || []), ...(group.primaryId ? [group.primaryId] : [])]);
-    for (const memberId of desired) if (!itemById(next, memberId)) throw new Error('missing-item');
+    for (const memberId of desired) {
+      const item=itemById(next,memberId);if(!item)throw new Error('missing-item');
+      if(MIRROR_STOCK_SYSTEM&&isFinished(item))throw new Error('invalid-status');
+    }
     for (const item of next.items) {
       if (desired.has(item.id)) {if(MIRROR_STOCK_SYSTEM&&item.groupId!==group.id)item.systemPlacement='manual';item.groupId=group.id;item.systemPageId=group.pageId;}
       else if (item.groupId === group.id) {item.groupId=null;if(MIRROR_STOCK_SYSTEM){item.inUse=false;item.systemPlacement='manual';}}
@@ -420,13 +469,13 @@
   // placement is the preferred working page, not necessarily exclusive visibility.
   // All physical archive modules show every still-owned object in STOCK,
   // even while in use, in a combination, or sorted into a collection.
-  // Completed retained objects remain held; spent consumables are history.
-  // Life has no SYSTEM or automatic completion archive: spent items remain
-  // editable, grey, and in their original column until explicitly removed.
-  const placement=item=>LIFE?'stock':(item.groupId||isUsing(item)||isFinished(item)?'system':'stock');
-  const stockItems=state=>LIFE?state.items.slice():state.items.filter(isPresent);
+  // Techo's STOCK is also the record of completed objects; spent consumables
+  // stay grey and retained objects stay bright. SYSTEM has current use only.
+  // Other archive modules keep their established placement rules.
+  const placement=item=>LIFE||MIRROR_STOCK_SYSTEM&&isFinished(item)?'stock':(item.groupId||isUsing(item)||isFinished(item)?'system':'stock');
+  const stockItems=state=>LIFE||MIRROR_STOCK_SYSTEM?state.items.slice():state.items.filter(isPresent);
   const activeItems=(state,pageId=null)=>state.items.filter(item=>!item.groupId&&isUsing(item)&&(!pageId||item.systemPageId===pageId));
-  const completedItems=(state,pageId=null)=>state.items.filter(item=>!item.groupId&&isFinished(item)&&(!pageId||item.systemPageId===pageId));
+  const completedItems=(state,pageId=null)=>MIRROR_STOCK_SYSTEM?[]:state.items.filter(item=>!item.groupId&&isFinished(item)&&(!pageId||item.systemPageId===pageId));
   const stockGroupItems=(state,id)=>stockItems(state).filter(item=>item.stockGroupId===id);
   const stockBundleMembers=(state,id,name)=>state.items.filter(item=>item.stockGroupId===id&&item.stockBundle===name);
   const stockBundleNames=(state,id)=>[...new Set(state.items.filter(item=>item.stockGroupId===id).map(item=>item.stockBundle).filter(Boolean))];
@@ -450,7 +499,7 @@
     return next;
   }
   const stockGroupsInPage=(state,pageId)=>state.stockGroups.filter(group=>group.pageId===pageId&&(group.manual||stockGroupItems(state,group.id).length));
-  const systemsInPage=(state,pageId)=>state.groups.filter(group=>!pageId||group.pageId===pageId);
+  const systemsInPage=(state,pageId)=>state.groups.filter(group=>(!pageId||group.pageId===pageId)&&(!MIRROR_STOCK_SYSTEM||!(group.sourceStockGroupId||group.id.startsWith('system_stock_group_')||state.items.some(item=>isFinished(item)&&item.completedGroupId===group.id))||members(state,group.id).length));
   function sortEntries(state,spec){
     const records=items=>items.map(item=>({key:item.id,items:[item]}));
     if(spec.scope==='stock-groups')return stockGroupsInPage(state,spec.pageId).map(group=>({key:group.id,group}));
@@ -524,5 +573,5 @@
     const term = text(query).toLocaleLowerCase();
     return state.groups.filter(group => !term || searchable([group.name, ...members(state, group.id).flatMap(item => [item.name, item.category, item.note])]).includes(term));
   }
-  return Object.freeze({KEY,ARCHIVE,TITLE,COLLECTION,LIFE,LIFE_AREAS,STOCK_IS_HOLDINGS,STOCK_BUNDLES,MIRROR_STOCK_SYSTEM,GROUP_LAYOUTS,DEFAULT_GROUP_LAYOUT,DEFAULT_KIND,KINDS,LEVELS,empty,normalize,read,writeLifeArea,makeId,itemById,groupById,stockGroupById,historyById,pages,pageById,firstPage,progressKind,hasProgress,isFinished,isConsumed,isPresent,isUsing,isMirroredStockMember,light,levelBars,progressLevel,nextLevel,priceText,parseYen,spending,itemPrice,collectionSpending,createItem,updateItem,setRemaining,cycleRemaining,setUsing,removeItem,saveGroup,removeGroup,logCompletion,historyInPage,removeHistory,addPage,renamePage,setPageHeading,reorderPages,removePage,saveStockGroup,removeStockGroup,members,categories,placement,stockItems,activeItems,completedItems,stockGroupItems,stockBlocks,stockBundleMembers,stockBundleNames,renameStockBundle,stockGroupsInPage,systemsInPage,sortKeys,reorder,stats,filterItems,filterGroups});
+  return Object.freeze({KEY,ARCHIVE,TITLE,COLLECTION,LIFE,LIFE_AREAS,STOCK_IS_HOLDINGS,STOCK_BUNDLES,MIRROR_STOCK_SYSTEM,GROUP_LAYOUTS,DEFAULT_GROUP_LAYOUT,DEFAULT_KIND,KINDS,LEVELS,empty,normalize,read,writeLifeArea,makeId,itemById,groupById,stockGroupById,historyById,pages,pageById,firstPage,progressKind,hasProgress,isFinished,isConsumed,isPresent,isUsing,isMirroredStockMember,light,levelBars,progressLevel,nextLevel,priceText,parseYen,spending,itemPrice,collectionSpending,createItem,updateItem,setRemaining,cycleRemaining,restoreCompletion,setUsing,removeItem,saveGroup,removeGroup,logCompletion,historyInPage,removeHistory,addPage,renamePage,setPageHeading,reorderPages,removePage,saveStockGroup,removeStockGroup,members,categories,placement,stockItems,activeItems,completedItems,stockGroupItems,stockBlocks,stockBundleMembers,stockBundleNames,renameStockBundle,stockGroupsInPage,systemsInPage,sortKeys,reorder,stats,filterItems,filterGroups});
 });

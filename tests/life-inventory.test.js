@@ -82,8 +82,8 @@ test('spent consumables remain a grey editable stock record; retained and durabl
   assert.equal(M.itemById(db,'keepsake').name,'Keepsake');
   assert.equal(db.history.length,0);
   const other=T.createItem(T.empty(),{name:'Tape',kind:'consumable',remaining:'finished'},'tape');
-  assert.equal(T.stockItems(other).length,0);
-  assert.equal(T.placement(T.itemById(other,'tape')),'system');
+  assert.equal(T.stockItems(other).length,1);
+  assert.equal(T.placement(T.itemById(other,'tape')),'stock');
 });
 function uiFixture(local=storage(),session=storage(),area='home'){
   const nodes=new Map(),handlers=new Map(),listeners=new Map();
