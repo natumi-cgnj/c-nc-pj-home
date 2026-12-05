@@ -512,7 +512,17 @@
     const entry=normalizeHistory({id,groupId,pageId:group.pageId,name:group.name,image:group.image,date:fields.date,primaryId:group.primaryId,completedId,items:items.map(item=>({...item,price:itemPrice(item,purchasePrices)}))});
     next.history.unshift(entry);return next;
   }
-  const historyInPage=(state,pageId)=>(state.history||[]).filter(entry=>entry.pageId===pageId).slice().sort((a,b)=>b.date.localeCompare(a.date));
+  function historyPageId(state,entry,place='system'){
+    if(!TECHO||place!=='stock')return entry.pageId;
+    const item=itemById(state,entry.completedId),system=groupById(state,entry.groupId);
+    const stockGroup=stockGroupById(state,item?.stockGroupId)||stockGroupById(state,system?.sourceStockGroupId);
+    if(stockGroup)return stockGroup.pageId;
+    // Old snapshots can outlive the physical item and its source group.
+    const systemPage=pageById(state,'system',entry.pageId);
+    const name=matchingName(systemPage?.name);
+    return state.stockPages.find(page=>matchingName(page.name)===name)?.id||firstPage(state,'stock');
+  }
+  const historyInPage=(state,pageId,place='system')=>(state.history||[]).filter(entry=>historyPageId(state,entry,place)===pageId).sort((a,b)=>b.date.localeCompare(a.date));
   function removeHistory(state,id){const next=copy(state);if(!historyById(next,id))throw new Error('missing-history');next.history=next.history.filter(entry=>entry.id!==id);return next;}
   function addPage(state,place,name,id=makeId(place+'_page')){
     const next=copy(state),label=checkPageName(next,place,name);if(!text(id)||pageById(next,place,id))throw new Error('duplicate-id');
@@ -661,5 +671,5 @@
     const term = text(query).toLocaleLowerCase();
     return state.groups.filter(group => !term || searchable([group.name, ...members(state, group.id).flatMap(item => [item.name, item.category, item.note])]).includes(term));
   }
-  return Object.freeze({KEY,ARCHIVE,TITLE,COLLECTION,LIFE,LIFE_AREAS,STOCK_IS_HOLDINGS,STOCK_BUNDLES,MIRROR_STOCK_SYSTEM,GROUP_LAYOUTS,DEFAULT_GROUP_LAYOUT,DEFAULT_KIND,KINDS,LEVELS,empty,normalize,normalizeKind,read,writeLifeArea,makeId,itemById,groupById,stockGroupById,historyById,pages,pageById,firstPage,progressKind,hasProgress,isFinished,isConsumed,isPresent,isUsing,isMirroredStockMember,light,levelBars,progressLevel,nextLevel,workingDate,holdingDays,usageProgress,groupUsagePercent,priceText,parseYen,spending,itemPrice,collectionSpending,createItem,updateItem,setRemaining,cycleRemaining,restoreCompletion,setUsing,removeItem,saveGroup,removeGroup,logCompletion,historyInPage,removeHistory,addPage,renamePage,setPageHeading,reorderPages,removePage,saveStockGroup,removeStockGroup,members,categories,placement,stockItems,activeItems,completedItems,stockGroupItems,stockBlocks,stockBundleMembers,stockBundleNames,renameStockBundle,stockGroupsInPage,systemsInPage,sortKeys,reorder,stats,filterItems,filterGroups});
+  return Object.freeze({KEY,ARCHIVE,TITLE,COLLECTION,LIFE,LIFE_AREAS,STOCK_IS_HOLDINGS,STOCK_BUNDLES,MIRROR_STOCK_SYSTEM,GROUP_LAYOUTS,DEFAULT_GROUP_LAYOUT,DEFAULT_KIND,KINDS,LEVELS,empty,normalize,normalizeKind,read,writeLifeArea,makeId,itemById,groupById,stockGroupById,historyById,pages,pageById,firstPage,progressKind,hasProgress,isFinished,isConsumed,isPresent,isUsing,isMirroredStockMember,light,levelBars,progressLevel,nextLevel,workingDate,holdingDays,usageProgress,groupUsagePercent,priceText,parseYen,spending,itemPrice,collectionSpending,createItem,updateItem,setRemaining,cycleRemaining,restoreCompletion,setUsing,removeItem,saveGroup,removeGroup,logCompletion,historyPageId,historyInPage,removeHistory,addPage,renamePage,setPageHeading,reorderPages,removePage,saveStockGroup,removeStockGroup,members,categories,placement,stockItems,activeItems,completedItems,stockGroupItems,stockBlocks,stockBundleMembers,stockBundleNames,renameStockBundle,stockGroupsInPage,systemsInPage,sortKeys,reorder,stats,filterItems,filterGroups});
 });

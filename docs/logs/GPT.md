@@ -1725,3 +1725,10 @@ Keep each head and torso about the SAME SIZE as its reference counterpart. Prese
 - EVENT、STOCK、SYSTEM 各自记住选中的分页，CART 也可恢复。来回切换恢复各自的页面和滚动位置。首次进入某个 Tab 时使用当前最右分页。
 - 从首页重新打开 Techo 时，同一浏览器恢复上次的主 Tab 和分页。指定 Tab 或物品的链接仍可直接打开目标。STOCK 的使用操作保留 SYSTEM 最近打开的分页。
 - 125 项相关测试通过，全量 14 项基线失败与改动前一致。393px 独立浏览器预览验证首次定位、三个 Tab 之间切换、列表滚动原位恢复，以及新浏览器标签页恢复 CART 和各分页。
+
+## 2026-12-05｜Techo 用完履历移到 STOCK
+
+- Codex 基于 `fea272f` 在 `fix/techo-stock-completion-history` 更新 `techo-inventory.js`、`techo-inventory-model.js`、Techo 资源版本和相关测试。提交见本条所在提交。
+- 用完 HISTORY 随物品显示在对应的 STOCK 分类底部。旧履历通过原组合或同名分类找到归属，缺少关联时显示在第一个 STOCK 分类。
+- 沿用同一份履历快照和存档。折叠、展开、返回、查看原组合与删除履历都通过 STOCK 的 HISTORY 入口操作。
+- 125 项相关测试通过，全量 14 项基线失败与改动前相同。393px 独立浏览器预览验证旧履历及通过 SYSTEM 刚用完的物品都能在 STOCK 的 GEL PEN 页展开查看。

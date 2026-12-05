@@ -4,6 +4,7 @@
   const M = global.TechoInventoryModel;
   if (!M) return;
   const SIMPLE_ITEMS=M.ARCHIVE==='techo';
+  const historyPlace=SIMPLE_ITEMS?'stock':'system';
   const metadataOnly=place=>SIMPLE_ITEMS||place==='stock';
   const mirroredStockMember=item=>Boolean(M.MIRROR_STOCK_SYSTEM&&M.isMirroredStockMember(item));
   const labels = {
@@ -386,10 +387,11 @@
     const primary=entry.items.find(item=>item.id===entry.primaryId),completed=entry.items.find(item=>item.id===entry.completedId),others=entry.items.filter(item=>item.id!==entry.primaryId),cover=collectionCover(entry,primary||coverFor(entry.items));
     const open=expandedHistory.has(entry.id),panel=panelId('history',entry.id);
     const detail='<div class="se-expanded-tools"><button class="iv-text-action muted" type="button" data-action="delete-history" data-id="'+dataValue(entry.id)+'">'+h('deleteHistory')+'</button></div>'+(primary?detailGroup('primaryHeading','',historyItemRow(primary)):'')+(others.length?detailGroup('membersHeading','',others.map(historyItemRow).join('')):'');
-    return '<article class="se-event-entry iv-system-entry iv-history-entry"><button type="button" class="se-event-card" data-action="toggle-history-entry" data-id="'+dataValue(entry.id)+'" aria-expanded="'+open+'" aria-controls="'+dataValue(panel)+'"><span class="iv-system-cover">'+media(cover)+'</span><span class="se-event-info"><span class="se-event-date">'+esc(entry.date?entry.date.replace(/-/g,'.'):'—')+'</span><strong class="se-event-name">'+esc(entry.name)+'</strong><span class="se-event-location">'+esc(completed?.name||'')+'</span></span></button><div class="se-event-expanded" id="'+dataValue(panel)+'"'+(open?'':' hidden')+'>'+(open?detail:'')+'</div></article>';
+    return '<article class="se-event-entry iv-'+historyPlace+'-entry iv-history-entry"><button type="button" class="se-event-card" data-action="toggle-history-entry" data-id="'+dataValue(entry.id)+'" aria-expanded="'+open+'" aria-controls="'+dataValue(panel)+'"><span class="iv-system-cover">'+media(cover)+'</span><span class="se-event-info"><span class="se-event-date">'+esc(entry.date?entry.date.replace(/-/g,'.'):'—')+'</span><strong class="se-event-name">'+esc(entry.name)+'</strong><span class="se-event-location">'+esc(completed?.name||'')+'</span></span></button><div class="se-event-expanded" id="'+dataValue(panel)+'"'+(open?'':' hidden')+'>'+(open?detail:'')+'</div></article>';
   }
+  const historyEntries=pageId=>M.historyInPage(state,pageId,historyPlace);
   function renderHistory(pageId){
-    const entries=M.historyInPage(state,pageId);if(!entries.length)return '';
+    const entries=historyEntries(pageId);if(!entries.length)return '';
     const open=openHistoryPages.has(pageId),panel=panelId('history-page',pageId);
     return '<section class="iv-history-section"><button type="button" class="iv-history-heading" data-action="toggle-history" data-id="'+dataValue(pageId)+'" aria-expanded="'+open+'" aria-controls="'+dataValue(panel)+'">'+h('history')+'<span class="se-count">'+entries.length+'</span></button><div class="iv-history-list" id="'+dataValue(panel)+'"'+(open?'':' hidden')+'>'+(open?entries.map(historyRow).join(''):'')+'</div></section>';
   }
@@ -416,7 +418,7 @@
     list.dataset.ivSortScope=place==='stock'?'stock-groups':'systems';list.dataset.ivSortPage=page.id;
     const groups=place==='stock'?M.stockGroupsInPage(state,page.id):M.systemsInPage(state,page.id);
     const used=place==='system'&&!M.MIRROR_STOCK_SYSTEM?M.activeItems(state,page.id):[],completed=place==='system'?M.completedItems(state,page.id):[];
-    const rows=groups.map(place==='stock'?stockRow:systemRow).join('')+(used.length?systemSection(page.id,'using','activeHeading',used):'')+(completed.length?systemSection(page.id,'finished','completedHeading',completed):'')+(place==='system'?renderHistory(page.id):'');
+    const rows=groups.map(place==='stock'?stockRow:systemRow).join('')+(used.length?systemSection(page.id,'using','activeHeading',used):'')+(completed.length?systemSection(page.id,'finished','completedHeading',completed):'')+(place===historyPlace?renderHistory(page.id):'');
     const groupIds=new Set(groups.map(group=>group.id));
     const held=state.items.filter(item=>M.isPresent(item)&&groupIds.has(place==='stock'?item.stockGroupId:item.groupId)).length+
       used.filter(M.isPresent).length+completed.filter(M.isPresent).length;
@@ -431,7 +433,7 @@
     for(const id of expandedStock)if(!M.stockGroupById(state,id))expandedStock.delete(id);
     for(const key of expandedStockBundles){const [id,bundle]=JSON.parse(key);if(!M.stockBundleMembers(state,id,bundle).some(item=>SIMPLE_ITEMS||M.isPresent(item)))expandedStockBundles.delete(key);}
     for(const id of expandedHistory)if(!M.historyById(state,id))expandedHistory.delete(id);
-    for(const id of openHistoryPages)if(!M.historyInPage(state,id).length)openHistoryPages.delete(id);
+    for(const id of openHistoryPages)if(!historyEntries(id).length)openHistoryPages.delete(id);
     for(const place of PLACES){
       const visible=placeVisible(place),previous=selectedPages[place];
       if(linkReady&&!unreadable&&(SIMPLE_ITEMS?visible:!M.pageById(state,place,previous)))setPage(place,activePage(place).id);
@@ -456,8 +458,9 @@
     if(linkedFromEvents&&typeof global.switchTechoTab==='function'){linkedFromEvents=false;global.switchTechoTab('events');return true;}
     const place=mode(),page=activePage(place);
     if(arrangingPlace===place){arrangingPlace='';renderPageTabs(place);return true;}
-    if(place==='system'&&openHistoryPages.has(page.id)){
-      const ids=[...expandedHistory].filter(id=>M.historyById(state,id)?.pageId===page.id);
+    if(place===historyPlace&&openHistoryPages.has(page.id)){
+      const pageEntries=new Set(historyEntries(page.id).map(entry=>entry.id));
+      const ids=[...expandedHistory].filter(id=>pageEntries.has(id));
       if(ids.length)expandedHistory.delete(ids.at(-1));else openHistoryPages.delete(page.id);
       render();return true;
     }
@@ -777,7 +780,8 @@
     try{
       refreshPurchasePrices();
       commit(current=>{if(historySignature(current,draft.groupId)!==draft.original)throw new Error('stale');return M.logCompletion(current,draft.groupId,fields,draft.newId,purchasePrices);});
-      closeHistory();openHistoryPages.add(draft.pageId);expandedHistory.add(draft.newId);render();toast('saved');
+      const pageId=SIMPLE_ITEMS?M.historyPageId(state,M.historyById(state,draft.newId),historyPlace):draft.pageId;
+      closeHistory();openHistoryPages.add(pageId);expandedHistory.add(draft.newId);render();toast('saved');
     }catch(error){showError(error,'ivHistoryMessage');}
   }
   function deleteHistory(id){
