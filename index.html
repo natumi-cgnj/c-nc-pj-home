@@ -3865,13 +3865,21 @@ function isPausedHomeShortcut(entry){
   if(tab)return tab[1]==='habits'||tab[1]==='todo';
   return ['打卡','日课','行动','日程'].indexOf(entry.label)>=0;
 }
+function shortcutPageName(href){
+  return String(href||'').split(/[?#]/,1)[0].split('/').pop().toLowerCase();
+}
+var shortcutSvgById=new Map();
+var shortcutSvgByPage=new Map();
+document.querySelectorAll('.entry-card .entry-icon[data-icon] > svg').forEach(function(svg){
+  var card=svg.closest('.entry-card');
+  var href=card.dataset.baseHref||card.getAttribute('href');
+  var markup=svg.outerHTML;
+  shortcutSvgById.set(svg.parentElement.dataset.icon,markup);
+  shortcutSvgByPage.set(shortcutPageName(href),markup);
+});
 function shortcutIconMarkup(entry){
-  var href=String(entry.href||''),icon=entry.icon||'';
-  if(icon==='book-line'||/(?:^|\/)reading\.html(?:[?#]|$)/i.test(href))return '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5.5C9 3.8 5.8 3.8 3.2 5v14c2.7-1.2 6-1.1 8.8.6 2.8-1.7 6.1-1.8 8.8-.6V5C18.2 3.8 15 3.8 12 5.5Z"/><path d="M12 5.5v14.1"/></svg>';
-  if(icon==='cinema-line'||/(?:^|\/)cinema\.html(?:[?#]|$)/i.test(href))return '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="1.8"/><path d="M7.5 3.5v17M16.5 3.5v17M3.5 8h4m-4 8h4m9-8h4m-4 8h4M7.5 12h9"/></svg>';
-  if(icon==='fandom-line'||/(?:^|\/)fandom\.html(?:[?#]|$)/i.test(href))return '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6.5h16v3a2.5 2.5 0 0 0 0 5v3H4v-3a2.5 2.5 0 0 0 0-5z"/><path d="M14.5 7v2m0 3v1m0 3v1"/></svg>';
-  if(icon==='etc-line'||/(?:^|\/)etc\.html(?:[?#]|$)/i.test(href))return '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="5" cy="12" r="1.45"/><circle cx="12" cy="12" r="1.45"/><circle cx="19" cy="12" r="1.45"/></svg>';
-  return icon;
+  var icon=entry.icon||'';
+  return shortcutSvgById.get(icon)||shortcutSvgByPage.get(shortcutPageName(entry.href))||icon;
 }
 function renderDSShortcuts(){
   var wraps=[document.getElementById('desktopShortcuts'),document.getElementById('mobileShortcuts')].filter(Boolean);

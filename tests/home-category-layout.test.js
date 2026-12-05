@@ -10,9 +10,9 @@ vm.runInNewContext(fs.readFileSync(path.join(root,'app-language-data.js'),'utf8'
 const labels = catalog.window.AppLanguageCatalog;
 
 function parseCards(source) {
-  return [...source.matchAll(/<(a|div) class="entry-card([^"]*)"([^>]+)>\s*<div class="entry-icon"(?: data-icon="[^"]+")?>([\s\S]*?)<\/div><div class="entry-label"(?: data-ui="([^"]+)")?>([^<]+)<\/div>/g)]
-    .map(([,tag,classes,attrs,icon,translation,label]) => ({
-      tag,classes,attrs,icon,translation,label,
+  return [...source.matchAll(/<(a|div) class="entry-card([^"]*)"([^>]+)>\s*<div class="entry-icon"(?: data-icon="([^"]+)")?>([\s\S]*?)<\/div><div class="entry-label"(?: data-ui="([^"]+)")?>([^<]+)<\/div>/g)]
+    .map(([,tag,classes,attrs,iconId,icon,translation,label]) => ({
+      tag,classes,attrs,iconId,icon,translation,label,
       id:attrs.match(/data-entry-id="([^"]+)"/)?.[1],
       href:attrs.match(/\bhref="([^"]+)"/)?.[1] || '',
       moduleId:attrs.match(/data-world-module="([^"]+)"/)?.[1] || '',
@@ -30,6 +30,12 @@ const groups = Object.fromEntries(Object.keys(expected).map(name => {
 }));
 const drawer = html.match(/<dialog class="home-tools-dialog" id="homeToolsDialog"[\s\S]*?<\/dialog>/)?.[0] || '';
 const old = parseCards(drawer);
+const shortcutIconCards = [...groups.daily, ...groups.collect].filter(card => card.iconId);
+const shortcutIconNodes = shortcutIconCards.map(card => ({
+  outerHTML: card.icon,
+  parentElement: { dataset: { icon: card.iconId } },
+  closest: () => ({ dataset: {}, getAttribute: () => card.href })
+}));
 
 test('three retained categories preserve their intended slots and have no dead links', () => {
   for (const [name, ids] of Object.entries(expected)) {
@@ -109,6 +115,19 @@ test('shortcut picker includes only real entries, including Tools, regardless of
   assert.ok(!entries.some(entry=>['wallet','kitchen'].includes(entry.moduleId)||['wallet.html','meals.html'].includes(entry.href)));
 });
 
+test('shortcut picker and saved shortcuts can resolve the same SVGs as their home cards', () => {
+  const source = html.slice(html.indexOf('function isPausedHomeShortcut(entry){'),html.indexOf('function renderDSShortcuts(){'));
+  const context = {document:{querySelectorAll:()=>shortcutIconNodes}};
+  vm.runInNewContext(source,context);
+  for (const card of shortcutIconCards) {
+    assert.match(card.icon, /^<svg\b/, card.label);
+    assert.equal(context.shortcutIconMarkup({href:card.href,icon:card.iconId}),card.icon,card.label);
+    assert.equal(context.shortcutIconMarkup({icon:card.iconId}),card.icon,card.label);
+    const savedHref = '/c-nc-pj-home/' + card.href.toUpperCase() + '?world=cbi#tab';
+    assert.equal(context.shortcutIconMarkup({href:savedHref,icon:'✧'}),card.icon,card.label);
+  }
+  assert.equal(context.shortcutIconMarkup({href:'techo.html',icon:'✎'}),'✎');
+});
 
 test('retired wallet and meal shortcuts are hidden without deleting, reindexing or hiding the global archive', () => {
   const source = html.slice(html.indexOf('function isPausedHomeShortcut(entry){'),html.indexOf('function removeDSShortcut(idx){'));
@@ -124,7 +143,7 @@ test('retired wallet and meal shortcuts are hidden without deleting, reindexing 
   ];
   const before = JSON.stringify(list);
   const desktop = {innerHTML:''}, mobile = {innerHTML:''};
-  const context = {window:{},document:{getElementById:id=>id==='desktopShortcuts'?desktop:mobile},loadDSShortcuts:()=>list};
+  const context = {window:{},document:{querySelectorAll:()=>shortcutIconNodes,getElementById:id=>id==='desktopShortcuts'?desktop:mobile},loadDSShortcuts:()=>list};
   vm.createContext(context); vm.runInContext(source,context);
   for (const [entryIndex,entry] of list.entries()) {
     assert.equal(context.isPausedHomeShortcut(entry),entryIndex<3);
