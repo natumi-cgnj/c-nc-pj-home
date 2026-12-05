@@ -1740,3 +1740,10 @@ Keep each head and torso about the SAME SIZE as its reference counterpart. Prese
 - WISH LIST 把「种草／拔草」放到价格左侧，切换时留在当前页。首次创建仍自动种草，CART 中保留「不要了／买到了」。
 - EVENT、STOCK 和 SYSTEM 通过现有 `inventoryId` 关联共享物品资料。旧入手记录优先显示当前物品资料，价格沿用 EVENT 的购入金额。三页编辑时同步保存名称、照片、备注、持有方式和价格。活动分组、库存归属、使用进度及用完快照各自沿用原记录。存档沿用现有同步键与格式。
 - 126 项相关检查通过，全量 14 项基线失败与改动前相同。393px 预览确认完成物品归拢、两边封面同步、种草与拔草同排切换，以及从三页分别保存的名称、备注和金额互通。
+
+## 2026-12-05｜Techo 刷新后恢复折叠状态
+
+- Codex 基于 `9ecff33` 在 `fix/techo-remember-folds` 更新 `techo-inventory.js`、`stationery-events.js`、Techo 资源版本和相关测试。提交见本条所在提交。
+- 同一浏览器恢复 EVENT 活动、活动区块和 SHOPPING 子分组，STOCK 栏目、子分组和 HISTORY 各层，以及 SYSTEM 组合的展开状态。手动收起会更新记忆。EVENT 沿用此前保存的分页和 CART 分组状态。
+- 折叠状态随浏览器视图保存。启动同步等待实际记录到达后再清理失效的栏目 ID，避免空列表覆盖记忆。物品和活动数据沿用现有存档和同步机制。
+- 128 项相关检查通过。全量 14 项基线失败与改动前相同。393px 浏览器预览实际刷新验证了三页多层展开的恢复，以及手动收起 WISH LIST 后的状态。

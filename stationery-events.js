@@ -124,14 +124,24 @@
   let view=savedView?.view||'log',activeCategoryId=savedView?.categoryId||null,cartOrigin=null;
   function rememberView(){
     if(restoringView||syncPending||logError||!M.categoryById(state,activeCategoryId)||SIMPLE_ITEMS&&!eventVisible())return;
-    const collapsed=SIMPLE_ITEMS&&closedCartGroups.size?{closedCartGroups:[...closedCartGroups]}:{};
-    const value=JSON.stringify({view,categoryId:activeCategoryId,...collapsed});
+    const selection={view,categoryId:activeCategoryId};
+    if(SIMPLE_ITEMS){
+      if(closedCartGroups.size)selection.closedCartGroups=[...closedCartGroups];
+      if(expandedIds.size)selection.expandedEvents=[...expandedIds];
+      const eventFolds=[...foldStates].filter(([,folds])=>folds.sections.size||folds.bundles.size);
+      if(eventFolds.length)selection.eventFolds=eventFolds.map(([id,folds])=>[id,[...folds.sections],[...folds.bundles]]);
+    }
+    const value=JSON.stringify(selection);
     for(const storage of viewStores()){
       try{if(storage&&storage.getItem(VIEW_KEY)!==value)storage.setItem(VIEW_KEY,value);}catch{}
     }
   }
-  const storedFolds=SIMPLE_ITEMS&&Array.isArray(savedView?.closedCartGroups)?savedView.closedCartGroups.filter(name=>typeof name==='string'):[];
-  const expandedIds=new Set(),foldStates=new Map(),closedCartGroups=new Set(storedFolds);
+  const storedSet=values=>new Set(SIMPLE_ITEMS&&Array.isArray(values)?values.filter(value=>typeof value==='string'):[]);
+  const eventFolds=SIMPLE_ITEMS&&Array.isArray(savedView?.eventFolds)?savedView.eventFolds:[];
+  const foldStates=new Map(eventFolds
+    .filter(entry=>Array.isArray(entry)&&typeof entry[0]==='string')
+    .map(([id,sections,bundles])=>[id,{sections:storedSet(sections),bundles:storedSet(bundles)}]));
+  const expandedIds=storedSet(savedView?.expandedEvents),closedCartGroups=storedSet(savedView?.closedCartGroups);
   const firstCategory=()=>state.categories[0]?.id;
   const defaultCategory=()=>SIMPLE_ITEMS?state.categories.at(-1)?.id:firstCategory();
   function folds(id){
@@ -360,8 +370,10 @@
     if(productPress)clearProductPress();
     if(!M.categoryById(state,activeCategoryId))activeCategoryId=defaultCategory();
     const activeCategory=M.categoryById(state,activeCategoryId);
-    for(const id of expandedIds)if(!M.eventById(state,id))expandedIds.delete(id);
-    for(const id of foldStates.keys())if(!M.eventById(state,id))foldStates.delete(id);
+    if(!SIMPLE_ITEMS||!syncPending&&!logError){
+      for(const id of expandedIds)if(!M.eventById(state,id))expandedIds.delete(id);
+      for(const id of foldStates.keys())if(!M.eventById(state,id))foldStates.delete(id);
+    }
     if(cartOrigin&&!M.eventById(state,cartOrigin.id))cartOrigin=null;
     const ids={log:'seLogView',cart:'seCartView'};
     Object.entries(ids).forEach(([key,id])=>$(id).classList.toggle('active',key===view));

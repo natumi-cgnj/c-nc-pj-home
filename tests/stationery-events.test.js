@@ -160,7 +160,6 @@ test('Events has a five-field objective editor and a separate subjective editor'
 test('event rows expand independently in the log and retain a one-column desktop layout',()=>{
   const source=fs.readFileSync(path.join(__dirname,'..','stationery-events.js'),'utf8');
   const css=fs.readFileSync(path.join(__dirname,'..','stationery-events.css'),'utf8');
-  assert.match(source,/const expandedIds=new Set\(\)/);
   assert.match(source,/class="se-event-entry"[\s\S]*?aria-expanded="[\s\S]*?class="se-event-expanded"/);
   assert.match(source,/expandedIds\.has\(id\)\)expandedIds\.delete\(id\);else expandedIds\.add\(id\)/);
   assert.doesNotMatch(source,/id="seDetailView"|navigate\('detail'\)/);
@@ -614,6 +613,33 @@ test('EVENT waits for the remembered category before falling back to the rightmo
   startup.emit('liminal-cloud-ready');
   assert.equal(startup.element('seLogHeading').textContent,'In Person');
   assert.match(startup.element('seLogList').innerHTML,/纸博 A/);
+});
+
+test('EVENT restores multiple open events and their nested sections and purchase bundles on reload',()=>{
+  const seed=M.addPurchase(base(),T.empty(),'a',{name:'新入手的胶带',price:'400円',bundle:'纸物'},{id:'purchase',inventoryId:'tape'});
+  const log=M.addWish(M.updateEvent(seed.state,'b',{note:'市集的回忆'}),'a',{name:'想买的本子'},'wish');
+  const first=eventView(log,seed.inventory);
+  for(const id of ['a','b'])first.click('open-event',{id});
+  for(const section of ['bought','missed'])first.click('toggle-section',{event:'a',section});
+  first.click('toggle-bundle',{event:'a',bundle:'纸物'});
+  first.click('toggle-section',{event:'b',section:'journal'});
+  assert.ok(first.storage.writes.every(key=>key==='stationery_event_view_v2'));
+
+  const reloaded=eventView(M.empty(),T.empty(),{sessionStorage:first.sessionStorage,cloudSync:{whenReady:()=>new Promise(()=>{})}});
+  reloaded.storage.setItem(M.KEY,JSON.stringify(log));reloaded.storage.setItem(T.KEY,JSON.stringify(seed.inventory));
+  reloaded.emit('liminal-cloud-ready');
+  const html=()=>reloaded.element('seLogList').innerHTML;
+  assert.match(html(),/新入手的胶带/);assert.match(html(),/想买的本子/);assert.match(html(),/市集的回忆/);
+  reloaded.click('toggle-section',{event:'a',section:'missed'});
+  reloaded.click('open-event',{id:'a'});
+
+  const newTab=eventView(log,seed.inventory,{storage:reloaded.storage});
+  const newHTML=()=>newTab.element('seLogList').innerHTML;
+  assert.match(newHTML(),/data-action="open-event" data-id="a" aria-expanded="false"/);
+  assert.match(newHTML(),/市集的回忆/);
+  newTab.click('open-event',{id:'a'});
+  assert.match(newHTML(),/新入手的胶带/);
+  assert.doesNotMatch(newHTML(),/想买的本子/);
 });
 
 test('reordering EVENT keeps the selection and a removed category falls back to the current rightmost',()=>{

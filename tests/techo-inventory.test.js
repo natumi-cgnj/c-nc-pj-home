@@ -244,7 +244,7 @@ test('the stock collections, sets and individual items support isolated persiste
   assert.throws(()=>inv.reorder(state,systemSpec,systems,systems),/stale/);
 });
 
-function workView(seed,initial='system',priorSession=null,model=inv,catalog=null,priorStorage=null){
+function workView(seed,initial='system',priorSession=null,model=inv,catalog=null,priorStorage=null,cloudSync=null){
   const vm=require('node:vm'),nodes=new Map(),handlers=new Map(),listeners=new Map(),timers=new Map(),switches=[];
   let seq=0,capture=null;
   function node(id){
@@ -262,7 +262,7 @@ function workView(seed,initial='system',priorSession=null,model=inv,catalog=null
   const sessionStorage=priorSession||{data:new Map(),getItem(key){return this.data.get(key)??null;},setItem(key,value){this.data.set(key,value);}};
   function setMode(key){node('viewSystem').classList.toggle('active',key==='system');node('viewInventory').classList.toggle('active',key==='stock');node('viewEvents').classList.toggle('active',key==='events');}
   setMode(initial);
-  const window={TechoInventoryModel:model,CollectionCatalogModel:catalog,localStorage:storage,sessionStorage,AppLanguage:{uiLanguage:'zh'},location:{search:''},
+  const window={TechoInventoryModel:model,CollectionCatalogModel:catalog,localStorage:storage,sessionStorage,CloudSync:cloudSync,AppLanguage:{uiLanguage:'zh'},location:{search:''},
     TechoTags:{render(id,choices,value){node(id).value=String(value??'');node(id+'Tags').choices=choices;}},
     scrollTo(){},addEventListener(type,fn){listeners.set(type,fn);},toast(){},confirm(){return true;},
     switchTechoTab(key){switches.push(key);setMode(key);window.TechoInventoryPage.refresh();}};
@@ -816,7 +816,7 @@ test('Doll, Fandom and Etc use the same complete physical holdings view, preserv
     const page=readModulePage(module);
     const version=module==='techo'?'20261205-history-columns1':'20261205-choice-cleanup1';
     assert.ok(page.includes('techo-inventory-model.js?v='+version));
-    assert.ok(page.includes('techo-inventory.js?v='+version));
+    assert.ok(page.includes('techo-inventory.js?v='+(module==='techo'?'20261205-remember-folds1':version)));
     assert.ok(page.includes('techo-inventory.css?v='+(module==='techo'?'20261205-stock-picker1':'20261205-use-progress1')));
   }
   function readModulePage(module){return fs.readFileSync(path.join(__dirname,'..',module==='doll'?'bjd.html':module+'.html'),'utf8');}
@@ -1350,6 +1350,40 @@ test('STOCK and SYSTEM remember their selected page across switches, reordering 
     assert.equal(reopened.node(place==='stock'?'ivStockHeading':'ivSystemHeading').textContent,pageHeading(last));
     assert.equal(v.storage.writes,writes);
   }
+});
+
+test('STOCK, HISTORY and SYSTEM restore open columns, bundles and entries on reload',()=>{
+  let seed=mirrorPens(true);
+  seed=inv.updateItem(seed,'silver',{stockBundle:'双头系列'});
+  seed=inv.setUsing(seed,'yellow',true);
+  seed=inv.setRemaining(seed,'yellow','finished',{date:'2026-12-05'});
+  seed=inv.setUsing(seed,'silver',true);
+  const systemId=inv.itemById(seed,'silver').groupId,historyId=seed.history[0].id;
+  const first=workView(seed,'stock');
+  first.click('toggle-stock-group',{id:'zig'},'viewInventory');
+  first.click('toggle-stock-bundle',{stockGroup:'zig',stockBundle:'双头系列'},'viewInventory');
+  openStockHistory(first,'yellow');
+  first.click('toggle-history-entry',{id:historyId},'viewInventory');
+  first.setMode('system');first.click('toggle-system',{id:systemId},'viewSystem');
+  assert.equal(first.storage.writes,0);
+
+  const reloaded=workView(inv.empty(),'stock',first.window.sessionStorage,inv,null,null,{whenReady:()=>new Promise(()=>{})});
+  reloaded.storage.data.set(inv.KEY,JSON.stringify(seed));reloaded.emitGlobal('liminal-cloud-ready');
+  const stock=()=>reloaded.node('ivStockList').innerHTML;
+  assert.match(stock().split('class="iv-history-section"')[0],/银色双头笔/);
+  assert.match(stock().split('class="iv-history-section"')[1],/iv-progress-static/);
+  assert.match(reloaded.node('ivSystemList').innerHTML,/银色双头笔/);
+  reloaded.click('toggle-stock-bundle',{stockGroup:'zig',stockBundle:'双头系列'},'viewInventory');
+  assert.equal(reloaded.window.TechoInventoryPage.back(),true);
+  reloaded.setMode('system');reloaded.click('toggle-system',{id:systemId},'viewSystem');
+
+  const newTab=workView(seed,'stock',null,inv,null,reloaded.storage);
+  const [upper,history]=newTab.node('ivStockList').innerHTML.split('class="iv-history-section"');
+  assert.match(upper,/data-stock-bundle="双头系列" aria-expanded="false"/);
+  assert.doesNotMatch(upper,/银色双头笔/);
+  assert.match(history,/黄色双头笔/);assert.doesNotMatch(history,/iv-progress-static/);
+  assert.doesNotMatch(newTab.node('ivSystemList').innerHTML,/银色双头笔/);
+  assert.equal(reloaded.storage.writes,0);
 });
 
 test('a fresh blank-space tap closes STOCK and SYSTEM page arrangement without writing or switching pages',()=>{
