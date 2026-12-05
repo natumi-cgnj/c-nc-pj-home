@@ -303,9 +303,12 @@ function eventView(seed,inventory=T.empty(),options={}){
     }};
   }
   const event=(action,extra={},x=50)=>({target:target(action,extra),button:0,pointerId:1,clientX:x,clientY:15,preventDefault(){}});
-  const click=(action,extra={})=>{
-    const ev=event(action,extra);element('seRoot').handlers.get('pointerdown')(ev);listeners.get('pointerup')(ev);element('seRoot').handlers.get('click')(ev);
+  const click=(action,extra={},detail=0)=>{
+    const ev={...event(action,extra),detail};element('seRoot').handlers.get('pointerdown')(ev);listeners.get('pointerup')(ev);element('seRoot').handlers.get('click')(ev);
   };
+  function runTimers(delay){
+    for(const [id,pending] of [...timers])if(pending.ms===delay){timers.delete(id);pending.fn();}
+  }
   function hold(id,x=150){
     const ev=event('category-tab',{id},x);element('seRoot').handlers.get('pointerdown')(ev);
     const pending=Array.from(timers).find(([_,timer])=>timer.ms===460);
@@ -341,7 +344,7 @@ function eventView(seed,inventory=T.empty(),options={}){
       finish(cancelled=false){if(kind==='touch')handlers.get(cancelled?'touchcancel':'touchend')(touch(startY,true));else listeners.get(cancelled?'pointercancel':'pointerup')(pointer(startY));},
       keys:()=>list.children.map(node=>node.dataset.sortKey)};
   }
-  return {element,click,hold,release,move:ev=>listeners.get('pointermove')(ev),submit,productGesture,resizeHeader:height=>{topBarHeight=height;headerResize?.();},read:()=>M.read(storage),readInventory:()=>T.read(storage),storage,sessionStorage,emit:(type,event)=>listeners.get(type)?.(event),w,confirmations};
+  return {element,click,hold,release,move:ev=>listeners.get('pointermove')(ev),submit,runTimers,productGesture,resizeHeader:height=>{topBarHeight=height;headerResize?.();},read:()=>M.read(storage),readInventory:()=>T.read(storage),storage,sessionStorage,emit:(type,event)=>listeners.get(type)?.(event),w,confirmations};
 }
 
 test('Events permits independent title and tab renaming, long-press reordering, safe deletion and category moves',()=>{
@@ -684,6 +687,44 @@ test('direct cart and event wishes share sortable frames with separate identitie
   assert.equal(M.isInCart(reloaded,'','tape'),false);
   assert.equal(M.isInCart(reloaded,'b','tape'),true);
   assert.deepEqual(reloaded.events,seed.events);
+});
+
+test('double-clicking a SHOPPING subgroup renames all its members and keeps its fold state',()=>{
+  let seed=base(),inventory=T.empty();
+  for(const [eventId,id,bundle,price] of [['a','sticker','零碎','300円'],['a','memo','零碎','200円'],['a','stamp','印章','600円'],['b','tape','零碎','500円']]){
+    const result=M.addPurchase(seed,inventory,eventId,{name:id,bundle,price},{id,inventoryId:'inv-'+id});seed=result.state;inventory=result.inventory;
+  }
+  const v=eventView(seed,inventory),group={event:'a',bundle:'零碎'};
+  const html=()=>v.element('seLogList').innerHTML;
+  v.click('category-tab',{id:M.DEFAULT_CATEGORY_ID});
+  v.click('open-event',{id:'a'});v.click('toggle-section',{event:'a',section:'bought'});
+  v.click('toggle-bundle',group,1);v.runTimers(400);
+  assert.match(html(),/data-bundle="零碎" aria-expanded="true"/);
+  v.click('toggle-bundle',group,1);v.click('toggle-bundle',group,2);v.runTimers(400);
+  assert.equal(v.element('seBundleDialog').open,true);
+  assert.equal(v.element('seBundleName').value,'零碎');
+  assert.match(html(),/data-bundle="零碎" aria-expanded="true"/);
+
+  v.element('seBundleName').value='印章';v.submit('seBundleForm');
+  assert.equal(v.element('seBundleDialog').open,true);
+  assert.equal(v.element('seBundleMessage').dataset.message,'duplicateBundle');
+  assert.deepEqual(v.read(),seed);
+
+  v.element('seBundleName').value=' 纸品 ';v.submit('seBundleForm');
+  assert.equal(v.element('seBundleDialog').open,false);
+  assert.match(html(),/data-bundle="纸品" aria-expanded="true"/);
+  const before=M.eventById(seed,'a'),after=M.eventById(v.read(),'a');
+  assert.deepEqual(after.purchases,before.purchases.map(item=>item.bundle==='零碎'?{...item,bundle:'纸品'}:item));
+  assert.deepEqual(M.eventSpending(after),M.eventSpending(before));
+  assert.deepEqual(M.eventById(v.read(),'b'),M.eventById(seed,'b'));
+  assert.deepEqual(v.readInventory(),inventory);
+
+  const renamed={...group,bundle:'纸品'};
+  v.click('toggle-bundle',renamed,1);v.runTimers(400);
+  v.click('toggle-bundle',renamed,1);v.click('toggle-bundle',renamed,2);v.runTimers(400);
+  assert.equal(v.element('seBundleDialog').open,true);
+  assert.match(html(),/data-bundle="纸品" aria-expanded="false"/);
+  v.click('close-bundle');assert.equal(v.element('seBundleDialog').open,false);
 });
 
 test('purchase rows, whole bundles, bundle members and wishes can be reordered without changing their data',()=>{

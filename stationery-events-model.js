@@ -221,6 +221,15 @@
     event.purchases[index]=purchaseRecord({...old,...fields},id,old.inventoryId);
     return next;
   }
+  function renamePurchaseBundle(state,eventId,group,input) {
+    const next=copy(state),event=requireEvent(next,eventId),name=text(input);
+    const members=event.purchases.filter(item=>item.bundle===group);
+    if(!group||!members.length)throw new Error('stale');
+    if(!name||name.length>80)throw new Error('invalid-bundle');
+    if(name!==group&&event.purchases.some(item=>item.bundle===name))throw new Error('duplicate-bundle');
+    for(const item of members)item.bundle=name;
+    return next;
+  }
   function removePurchase(state,eventId,id) {
     const next=copy(state),event=requireEvent(next,eventId);
     if(!event.purchases.some(p=>p.id===id))throw new Error('missing-purchase');
@@ -384,5 +393,5 @@
     return result;
   }
   const eventsInCategory=(state,id=null)=>sortedEvents(state).filter(event=>(event.categoryId||state.categories[0].id)===(id||state.categories[0].id));
-  return Object.freeze({KEY,REASONS,SOURCES,CART_OUTCOMES,DEFAULT_CATEGORY_ID,empty,normalize,read,makeId,metadata,parseYen,spending,eventSpending,eventById,categoryById,addCategory,renameCategory,setCategoryHeading,reorderCategories,removeCategory,eventsInCategory,purchaseById,wishById,newEvent,updateEvent,removeEvent,linkedInventoryIds,purchasePrices,addPurchase,updatePurchase,removePurchase,addWish,updateWish,removeWish,addCartItem,updateCartItem,resolveCartItem,cartItemById,isInCart,setCartActive,cartRows,cartGroupName,purchaseGroups,cartGroups,itemSortKey,cartSortKey,sortKeys,reorderItems,sortedEvents,saveNewPurchase});
+  return Object.freeze({KEY,REASONS,SOURCES,CART_OUTCOMES,DEFAULT_CATEGORY_ID,empty,normalize,read,makeId,metadata,parseYen,spending,eventSpending,eventById,categoryById,addCategory,renameCategory,setCategoryHeading,reorderCategories,removeCategory,eventsInCategory,purchaseById,wishById,newEvent,updateEvent,removeEvent,linkedInventoryIds,purchasePrices,addPurchase,updatePurchase,renamePurchaseBundle,removePurchase,addWish,updateWish,removeWish,addCartItem,updateCartItem,resolveCartItem,cartItemById,isInCart,setCartActive,cartRows,cartGroupName,purchaseGroups,cartGroups,itemSortKey,cartSortKey,sortKeys,reorderItems,sortedEvents,saveNewPurchase});
 });
