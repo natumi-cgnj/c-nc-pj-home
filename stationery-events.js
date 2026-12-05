@@ -41,7 +41,7 @@
     note:['备注','メモ','Notes'],photo:['物品照片（选填）','商品写真（任意）','Item photo (optional)'],
     chooseImage:['选择图片','画像を選ぶ','Choose image'],removeImage:['移除图片','画像を削除','Remove image'],
     addCart:['加入暂存','リストに追加','Save for later'],removeCart:['移出暂存','リストから外す','Remove'],
-    inCart:['已在 CART','CART に追加済み','In CART'],
+    saveWish:['种草','気になる','Save'],dropWish:['拔草','リストから外す','Remove'],
     cartDeclined:['不要了','見送り','No longer want'],cartBought:['买到了','購入済み','Bought'],
     noEvents:['暂无活动记录','イベント記録がありません','No attended events yet'],
     noCart:['暂存购物车是空的','気になるものはありません','Nothing saved for later'],
@@ -268,13 +268,16 @@
   function itemMeta(item,includeKind=false){return [SIMPLE_ITEMS?'':item.category,includeKind?t(item.kind):'',item.note].filter(Boolean).map(e).join(' · ');}
   const sortAttrs=(scope,eventId='',group='')=>` data-sort-scope="${e(scope)}" data-sort-event="${e(eventId)}" data-sort-group="${e(group)}"`;
   const sortKeyAttr=key=>' data-sort-key="'+e(key)+'"';
-  function purchasedRow(item,event){
+  function purchasedRow(record,event){
+    const item=SIMPLE_ITEMS?M.currentPurchase(record,inventoryError?null:inventory):record;
     return `<div class="se-item-row"${sortKeyAttr(M.itemSortKey(item.id))}><button class="se-row-main" type="button" data-sort-handle data-action="edit-purchase" data-event="${e(event.id)}" data-id="${e(item.id)}">${media(item)}<span class="se-row-text"><strong class="se-row-name">${e(item.name)}</strong><span class="se-row-meta">${itemMeta(item,true)}</span></span></button><span class="se-row-price" data-sort-handle>${e(ticketAmount(item.price))}</span></div>`;
   }
   function cartButton(item,event,inCart){
     const saved=M.isInCart(state,event.id,item.id);
-    if(saved&&!inCart)return SIMPLE_ITEMS?`<button class="se-cart-source" type="button" data-action="show-cart-item" data-event="${e(event.id)}" data-id="${e(item.id)}">${h('inCart')}</button>`:'';
-    return `<button class="se-mini ${saved?'remove':'saved'}" type="button" data-action="toggle-cart" data-event="${e(event.id)}" data-id="${e(item.id)}" data-add="${!saved}" aria-pressed="${saved}">${h(saved?'removeCart':'addCart')}</button>`;
+    if(saved&&!inCart&&!SIMPLE_ITEMS)return '';
+    const style=SIMPLE_ITEMS?'techo-tag iv-state-tag':`se-mini ${saved?'remove':'saved'}`;
+    const label=SIMPLE_ITEMS?(saved?'dropWish':'saveWish'):(saved?'removeCart':'addCart');
+    return `<button class="${style}" type="button" data-action="toggle-cart" data-event="${e(event.id)}" data-id="${e(item.id)}" data-add="${!saved}" aria-pressed="${saved}">${h(label)}</button>`;
   }
   const outcomeLabel=outcome=>outcome==='bought'?'cartBought':'cartDeclined';
   function cartActions(eventId,item){
@@ -282,13 +285,15 @@
     return M.CART_OUTCOMES.map(outcome=>`<button class="se-mini ${outcome==='bought'?'saved':'remove'}" type="button" data-action="resolve-cart" ${attrs} data-outcome="${outcome}">${h(outcomeLabel(outcome))}</button>`).join('');
   }
   function wishRow(item,event,inCart=false){
-    const eventId=event?.id||'';
+    const eventId=event?.id||'',inlineToggle=SIMPLE_ITEMS&&!inCart;
     const meta=itemMeta(item),reason=M.REASONS.includes(item.reason)?'<span class="se-reason">'+h(item.reason)+'</span>':'';
-    const contents=`${media(item)}<span class="se-row-text"><strong class="se-row-name">${e(item.name)}</strong><span class="se-row-meta">${[reason,meta].filter(Boolean).join(' · ')}</span></span>`;
-    const source=inCart&&event?`<button class="se-cart-source" type="button" data-action="open-source" data-id="${e(eventId)}">${formatDate(event.date)} · ${e(event.name)}</button>`:'';
     const outcome=!inCart&&item.cartOutcome?'<span class="se-cart-outcome">'+h(outcomeLabel(item.cartOutcome))+'</span>':'';
-    const links=source+outcome+(SIMPLE_ITEMS&&inCart?cartActions(eventId,item):cartButton(item,event,inCart));
-    return `<div class="se-item-row${inCart?' se-cart-row':''}"${sortKeyAttr(inCart?M.cartSortKey(eventId,item.id):M.itemSortKey(item.id))}><div class="se-wish-content"><button type="button" class="se-row-main" data-sort-handle data-action="${event?'edit-wish':'edit-cart-item'}" data-event="${e(eventId)}" data-id="${e(item.id)}">${contents}</button>${links?'<div class="se-wish-links">'+links+'</div>':''}</div><span class="se-row-price" data-sort-handle>${e(ticketAmount(item.price))}</span></div>`;
+    const contents=`${media(item)}<span class="se-row-text"><strong class="se-row-name">${e(item.name)}</strong><span class="se-row-meta">${[reason,meta,outcome].filter(Boolean).join(' · ')}</span></span>`;
+    const source=inCart&&event?`<button class="se-cart-source" type="button" data-action="open-source" data-id="${e(eventId)}">${formatDate(event.date)} · ${e(event.name)}</button>`:'';
+    const links=inlineToggle?'':source+(SIMPLE_ITEMS?cartActions(eventId,item):cartButton(item,event,inCart));
+    const price=`<span class="se-row-price${inlineToggle?' iv-stock-item-price':''}" data-sort-handle>${e(ticketAmount(item.price))}</span>`;
+    const right=inlineToggle?'<div class="iv-row-actions iv-stock-row-actions">'+cartButton(item,event,inCart)+price+'</div>':price;
+    return `<div class="se-item-row${inCart?' se-cart-row':''}"${sortKeyAttr(inCart?M.cartSortKey(eventId,item.id):M.itemSortKey(item.id))}><div class="se-wish-content"><button type="button" class="se-row-main" data-sort-handle data-action="${event?'edit-wish':'edit-cart-item'}" data-event="${e(eventId)}" data-id="${e(item.id)}">${contents}</button>${links?'<div class="se-wish-links">'+links+'</div>':''}</div>${right}</div>`;
   }
   const foldId=(...parts)=>'seFold-'+encodeURIComponent(JSON.stringify(parts));
   function acquisitionRows(event){
@@ -380,15 +385,6 @@
   function openCart(){
     if(view==='cart')return false;
     navigate('cart');return true;
-  }
-  function showCartItem(eventId,id){
-    const item=M.wishById(state,eventId,id);
-    if(logError||!item||!M.isInCart(state,eventId,id))return toast('stale');
-    closedCartGroups.delete(M.cartGroupName(item));navigate('cart');
-    const key=M.cartSortKey(eventId,id);
-    const row=Array.from($('seCartList').querySelectorAll('.se-cart-row')).find(node=>node.dataset.sortKey===key);
-    row?.scrollIntoView({block:'center'});
-    row?.querySelector('.se-row-main')?.focus({preventScroll:true});
   }
   function revealRow(id){
     const button=$(rowId(id))?.querySelector('.se-event-card');
@@ -699,12 +695,14 @@
       if(!SIMPLE_ITEMS)return;
       if(id&&!M.isInCart(state,'',id))return toast('stale');
     }else if(!M.eventById(state,ownerId))return;
-    if(type==='purchase'&&!id&&inventoryError)return toast('inventoryError');
-    const item=id?(type==='purchase'?M.purchaseById(state,ownerId,id):M.cartItemById(state,ownerId,id)):null;
+    if(type==='purchase'&&(!id||SIMPLE_ITEMS)&&inventoryError)return toast('inventoryError');
+    const record=id?(type==='purchase'?M.purchaseById(state,ownerId,id):M.cartItemById(state,ownerId,id)):null;
+    const item=SIMPLE_ITEMS&&type==='purchase'?M.currentPurchase(record,inventory):record;
     if(id&&!item)return toast('stale');
     const linked=M.linkedInventoryIds(state);
     if(T.COLLECTION)for(const group of inventory.groups)for(const record of global.CollectionCatalogModel.links(group.catalogGroups))linked.add(record.inventoryId);
-    itemDraft={type,eventId:ownerId,id,newId:M.makeId(type),inventoryId:M.makeId('event_item'),original:signature(item),category:item?.category||'',kind:item?.kind||T.DEFAULT_KIND,reason:item?.reason||'other',image:item?.image||'',uploading:false,token:++uploadSequence,available:type==='purchase'&&!id?inventory.items.filter(item=>!linked.has(item.id)).map(item=>({...item})):[]};
+    itemDraft={type,eventId:ownerId,id,newId:M.makeId(type),inventoryId:M.makeId('event_item'),original:signature(record),category:item?.category||'',kind:item?.kind||T.DEFAULT_KIND,reason:item?.reason||'other',image:item?.image||'',uploading:false,token:++uploadSequence,available:type==='purchase'&&!id?inventory.items.filter(item=>!linked.has(item.id)).map(item=>({...item})):[]};
+    if(SIMPLE_ITEMS&&type==='purchase'&&id)itemDraft.originalPurchase=signature(item);
     $('seItemTitle').textContent=itemTitle(itemDraft);
     $('seItemName').value=item?.name||'';if(!SIMPLE_ITEMS)$('seItemCategory').value=item?.category||'';$('seItemPrice').value=item?.price||'';$('seItemNote').value=item?.note||'';
     $('seItemKind').value=itemDraft.kind;$('seItemReason').value=itemDraft.reason;$('seExisting').value='';$('seItemBundle').value=item?.bundle||'';$('seItemCartGroup').value=(SIMPLE_ITEMS?M.cartGroupName(item):item?.cartGroup)||'';
@@ -743,9 +741,13 @@
       if(draft.type==='purchase'&&!draft.id){
         if(inventoryError)return message('Item','inventoryError');
         const existingItemId=$('seExisting').value||null;
-        const result=M.saveNewPurchase(global.localStorage,draft.eventId,fields,{id:draft.newId,inventoryId:draft.inventoryId,existingItemId});
+        const expectedItem=SIMPLE_ITEMS&&existingItemId?signature(draft.available.find(item=>item.id===existingItemId)):undefined;
+        const result=M.saveNewPurchase(global.localStorage,draft.eventId,fields,{id:draft.newId,inventoryId:draft.inventoryId,existingItemId,expectedItem});
         state=result.state;inventory=result.inventory;inventoryError=false;render();
         resultKey=result.created?'purchased':'linked';
+      }else if(SIMPLE_ITEMS&&draft.type==='purchase'){
+        const result=M.savePurchaseEdit(global.localStorage,draft.eventId,draft.id,fields,draft.originalPurchase);
+        state=result.state;inventory=result.inventory;inventoryError=false;
       }else{
         commit(current=>{
           if(draft.id){
@@ -938,7 +940,6 @@
     else if(action==='new-event')openEventEditor();
     else if(action==='open-event')toggleEvent(id);
     else if(action==='open-source')openSource(id);
-    else if(action==='show-cart-item')showCartItem(event,id);
     else if(action==='log')navigate('log',null);
     else if(action==='cart')openCart();
     else if(action==='toggle-section')toggleFold(event,action,section);
@@ -971,7 +972,14 @@
       try{commit(current=>M.resolveCartItem(current,event||'',id,outcome));toast(outcomeLabel(outcome));}catch(error){report(error);}
     }
     else if(action==='toggle-cart'){
-      try{commit(current=>M.setCartActive(current,event,id,add==='true'));toast(add==='true'?'addedCart':'removedCart');}catch(error){report(error);}
+      try{
+        commit(current=>M.setCartActive(current,event,id,add==='true'));
+        if(SIMPLE_ITEMS){
+          const toggles=$('seLogList').querySelectorAll('[data-action="toggle-cart"]');
+          Array.from(toggles).find(node=>node.dataset.event===event&&node.dataset.id===id)?.focus({preventScroll:true});
+        }
+        toast(add==='true'?'addedCart':'removedCart');
+      }catch(error){report(error);}
     }
   }
   function onChange(ev){

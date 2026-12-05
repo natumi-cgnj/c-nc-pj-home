@@ -191,6 +191,17 @@
     return new Set(state.events.flatMap(e=>[...e.purchases,...eventCopies(e)].map(p=>p.inventoryId).filter(Boolean)));
   }
   const purchasePrices=state=>new Map(state.events.flatMap(event=>[...event.purchases,...eventCopies(event)].filter(record=>record.inventoryId).map(record=>[record.inventoryId,record.price])));
+  // Older EVENT prices may differ from the inventory copy. Keep the recorded purchase amount.
+  function currentPurchase(record,inventory){
+    if(!DIRECT_CART||!record||!inventory)return record;
+    const item=Techo.itemById(inventory,record.inventoryId);
+    return item?{...record,...itemFields(item),price:record.price}:record;
+  }
+  function applyPurchaseToInventory(inventory,item,record){
+    if(!item)return inventory;
+    const fields=itemFields(record);
+    return Object.keys(fields).some(key=>fields[key]!==item[key])?Techo.updateItem(inventory,item.id,fields):inventory;
+  }
   function addPurchase(state,inventory,eventId,fields,options={}) {
     const next=copy(state),event=requireEvent(next,eventId),id=options.id||makeId('purchase');
     assertFreeRecordId(event,id);
@@ -201,6 +212,7 @@
       const item=Techo.itemById(inventory,existingId);
       if(!item)throw new Error('missing-inventory-item');
       record=purchaseRecord({...item,...fields,price:priceText(fields?.price)||priceText(item.price)},id,existingId);
+      if(DIRECT_CART)nextInventory=applyPurchaseToInventory(inventory,item,record);
     } else {
       record=purchaseRecord(fields,id,inventoryId);
       // This is the only action that creates a physical record. Never recreate one from history on load.
@@ -217,7 +229,6 @@
     const next=copy(state),event=requireEvent(next,eventId),index=event.purchases.findIndex(p=>p.id===id);
     if(index<0)throw new Error('missing-purchase');
     const old=event.purchases[index];
-    // Event history is a snapshot. The user can edit the physical record in Techo independently.
     event.purchases[index]=purchaseRecord({...old,...fields},id,old.inventoryId);
     return next;
   }
@@ -387,11 +398,34 @@
   }
   function saveNewPurchase(storage,eventId,fields,options={}) {
     const state=read(storage),inventory=Techo.read(storage);
+    if(options.expectedItem!==undefined&&JSON.stringify(Techo.itemById(inventory,options.existingItemId)??null)!==options.expectedItem)throw new Error('stale');
     const result=addPurchase(state,inventory,eventId,fields,options);
-    const changes=result.created?[[Techo.KEY,result.inventory],[KEY,result.state]]:[[KEY,result.state]];
+    const changes=result.inventory!==inventory?[[Techo.KEY,result.inventory],[KEY,result.state]]:[[KEY,result.state]];
     writeAtomically(storage,changes);
     return result;
   }
+  function savePurchaseEdit(storage,eventId,id,fields,expected){
+    const state=read(storage),inventory=Techo.read(storage),previous=purchaseById(state,eventId,id);
+    const current=currentPurchase(previous,inventory);
+    if(!current||JSON.stringify(current)!==expected)throw new Error('stale');
+    const next=updatePurchase(state,eventId,id,{...current,...fields}),record=purchaseById(next,eventId,id);
+    const nextInventory=applyPurchaseToInventory(inventory,Techo.itemById(inventory,record.inventoryId),record);
+    const changes=nextInventory!==inventory?[[Techo.KEY,nextInventory],[KEY,next]]:[[KEY,next]];
+    writeAtomically(storage,changes);
+    return {state:next,inventory:nextInventory};
+  }
+  function saveInventoryEdit(storage,inventory,id,expectedPrice){
+    const state=read(storage);
+    const event=state.events.find(event=>event.purchases.some(record=>record.inventoryId===id));
+    const record=event?.purchases.find(record=>record.inventoryId===id);
+    if(record?.price!==expectedPrice)throw new Error('stale');
+    const changes=[[Techo.KEY,inventory]];
+    if(record){
+      const fields=itemFields(Techo.itemById(inventory,id));
+      if(Object.keys(fields).some(key=>fields[key]!==record[key]))changes.push([KEY,updatePurchase(state,event.id,record.id,fields)]);
+    }
+    writeAtomically(storage,changes);
+  }
   const eventsInCategory=(state,id=null)=>sortedEvents(state).filter(event=>(event.categoryId||state.categories[0].id)===(id||state.categories[0].id));
-  return Object.freeze({KEY,REASONS,SOURCES,CART_OUTCOMES,DEFAULT_CATEGORY_ID,empty,normalize,read,makeId,metadata,parseYen,spending,eventSpending,eventById,categoryById,addCategory,renameCategory,setCategoryHeading,reorderCategories,removeCategory,eventsInCategory,purchaseById,wishById,newEvent,updateEvent,removeEvent,linkedInventoryIds,purchasePrices,addPurchase,updatePurchase,renamePurchaseBundle,removePurchase,addWish,updateWish,removeWish,addCartItem,updateCartItem,resolveCartItem,cartItemById,isInCart,setCartActive,cartRows,cartGroupName,purchaseGroups,cartGroups,itemSortKey,cartSortKey,sortKeys,reorderItems,sortedEvents,saveNewPurchase});
+  return Object.freeze({KEY,REASONS,SOURCES,CART_OUTCOMES,DEFAULT_CATEGORY_ID,empty,normalize,read,makeId,metadata,parseYen,spending,eventSpending,eventById,categoryById,addCategory,renameCategory,setCategoryHeading,reorderCategories,removeCategory,eventsInCategory,purchaseById,currentPurchase,wishById,newEvent,updateEvent,removeEvent,linkedInventoryIds,purchasePrices,addPurchase,updatePurchase,renamePurchaseBundle,removePurchase,addWish,updateWish,removeWish,addCartItem,updateCartItem,resolveCartItem,cartItemById,isInCart,setCartActive,cartRows,cartGroupName,purchaseGroups,cartGroups,itemSortKey,cartSortKey,sortKeys,reorderItems,sortedEvents,saveNewPurchase,savePurchaseEdit,saveInventoryEdit});
 });

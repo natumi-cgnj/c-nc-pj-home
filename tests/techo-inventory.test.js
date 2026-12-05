@@ -190,7 +190,7 @@ test('STOCK uses custom collection pages and keeps management kinds in the item 
   assert.equal(inv.itemById(inv.read(store),stored.id).remaining,'new','STOCK cannot change use progress');
 });
 
-test('STOCK includes every recorded object including completed ones without duplicate physical records',()=>{
+test('STOCK keeps completed records for history and restoration without duplicating them',()=>{
   let state=fixture();
   state=inv.saveGroup(state,{name:'日常本',primaryId:'notebook-a',memberIds:['tape']},null,'daily');
   state=inv.setUsing(state,'notebook-b',true);
@@ -202,6 +202,11 @@ test('STOCK includes every recorded object including completed ones without dupl
   assert.ok(inv.itemById(state,'notebook-b').groupId);
   assert.deepEqual(inv.completedItems(state),[]);
   assert.equal(inv.placement(inv.itemById(state,'refill')),'stock');
+  const refillGroup=inv.itemById(state,'refill').stockGroupId;
+  assert.deepEqual(inv.currentStockGroupItems(state,refillGroup),[]);
+  const [historyGroup]=inv.stockHistoryGroups(state,inv.firstPage(state,'stock'));
+  assert.equal(historyGroup.group.id,refillGroup);
+  assert.deepEqual(historyGroup.rows,[{entry:null,item:inv.itemById(state,'refill')}]);
   const visible=[...inv.stockItems(state),...inv.activeItems(state),...inv.completedItems(state),...state.groups.flatMap(group=>inv.members(state,group.id))];
   assert.ok(visible.length>state.items.length,'the two views overlap');
   assert.equal(new Set(visible.map(item=>item.id)).size,state.items.length);
@@ -295,6 +300,12 @@ function workView(seed,initial='system',priorSession=null,model=inv,catalog=null
   return {node,click,gesture,submit,change,read:()=>model.read(storage),setMode,storage,window,switches,drag,dragPage,emitGlobal:(type,event)=>listeners.get(type)?.(event),storageEvent:key=>listeners.get('storage')?.({key})};
 }
 
+function openStockHistory(view,itemId){
+  const state=view.read(),item=inv.itemById(state,itemId),group=inv.stockGroupById(state,item.stockGroupId);
+  view.click('toggle-history',{id:group.pageId},'viewInventory');
+  view.click('toggle-history-group',{id:'stock:'+group.id},'viewInventory');
+}
+
 test('the same grouped and active items stay in STOCK while SYSTEM adds or removes its active view',()=>{
   let seed=fixture();
   seed=inv.renamePage(seed,'system',inv.firstPage(seed,'system'),'STOCK');
@@ -319,6 +330,8 @@ test('the same grouped and active items stay in STOCK while SYSTEM adds or remov
   assert.match(stock(),/Rollbahn 换芯本/);assert.match(stock(),/mt 纸胶带/);assert.match(stock(),/Rollbahn 消耗本/);
   assert.match(stock(),/iv-static-state[^>]*>在用/);
   v.click('toggle-stock-group',{id:inv.itemById(v.read(),'refill').stockGroupId},'viewInventory');
+  assert.doesNotMatch(stock(),/替换内页|data-action="restore-completion"/);
+  openStockHistory(v,'refill');
   assert.match(stock(),/替换内页/);assert.match(stock(),/data-action="restore-completion" data-id="refill"/);
   assert.doesNotMatch(stock(),/data-action="cycle-progress"/);
   assert.doesNotMatch(system(),/替换内页|USED UP/);
@@ -475,7 +488,7 @@ test('clicking a usage circle cycles in place without a modal; durable items hav
   }
   assert.doesNotMatch(html(),/data-action="cycle-progress" data-id="tape"|USED UP/);
   assert.equal(v.node('ivItemDialog').open,false);
-  v.setMode('stock');
+  v.setMode('stock');openStockHistory(v,'tape');
   assert.match(v.node('ivStockList').innerHTML,/data-action="restore-completion" data-id="tape"/);
   assert.doesNotMatch(v.node('ivStockList').innerHTML,/data-action="cycle-progress"/);
   v.click('restore-completion',{id:'tape'},'viewInventory');
@@ -600,14 +613,20 @@ test('STOCK spending still uses linked EVENT prices, manual prices, free and unk
   assert.deepEqual(inv.collectionSpending([...items,items[0]],E.purchasePrices(events)),{amount:750,known:3,unknown:1});
   assert.deepEqual(inv.collectionSpending([{id:'only',price:''}],new Map()),{amount:0,known:0,unknown:1});
   assert.deepEqual(inv.collectionSpending([{id:'only',price:'900円'}],new Map([['only','']])),{amount:0,known:0,unknown:1},'clearing an EVENT price does not reuse an outdated purchase snapshot');
-  v.click('edit-item',{id:'tape'},'viewInventory');assert.equal(v.node('ivItemPrice').value,'500円');assert.equal(v.node('ivItemPrice').readOnly,true);
-  assert.equal(v.node('ivItemPriceSource').hidden,false);v.node('ivItemPrice').value='1';v.submit('ivItemForm');assert.equal(inv.itemById(v.read(),'tape').price,'');assert.match(stock(),/>¥750\+<\/span>/);
-  v.click('edit-item',{id:'unknown'},'viewInventory');assert.equal(v.node('ivItemPrice').readOnly,false);v.node('ivItemPrice').value='无料';v.submit('ivItemForm');assert.match(stock(),/>¥750<\/span>/);
-  events=E.updatePurchase(events,'event','bought-tape',{price:'800円'});v.storage.data.set(E.KEY,JSON.stringify(events));v.storageEvent(E.KEY);assert.match(stock(),/>¥1,050<\/span>/);rowPrice('tape','¥800');
+  v.click('edit-item',{id:'tape'},'viewInventory');assert.equal(v.node('ivItemPrice').value,'500円');assert.equal(v.node('ivItemPrice').readOnly,false);
+  assert.equal(v.node('ivItemPriceSource').hidden,false);v.node('ivItemPrice').value='1';v.submit('ivItemForm');
+  assert.equal(inv.itemById(v.read(),'tape').price,'1');assert.equal(E.purchaseById(E.read(v.storage),'event','bought-tape').price,'1');assert.match(stock(),/>¥251\+<\/span>/);
+  v.click('edit-item',{id:'unknown'},'viewInventory');assert.equal(v.node('ivItemPrice').readOnly,false);v.node('ivItemPrice').value='无料';v.submit('ivItemForm');assert.match(stock(),/>¥251<\/span>/);
+  events=E.updatePurchase(E.read(v.storage),'event','bought-tape',{price:'800円'});v.storage.data.set(E.KEY,JSON.stringify(events));v.storageEvent(E.KEY);assert.match(stock(),/>¥1,050<\/span>/);rowPrice('tape','¥800');
   events=E.updatePurchase(events,'event','bought-tape',{price:''});v.storage.data.set(E.KEY,JSON.stringify(events));v.storageEvent(E.KEY);assert.match(stock(),/>¥250\+<\/span>/);rowPrice('tape','—');
-  v.click('edit-item',{id:'tape'},'viewInventory');assert.equal(v.node('ivItemPrice').value,'');assert.equal(v.node('ivItemPrice').readOnly,true);v.click('close-item');
+  v.click('edit-item',{id:'tape'},'viewInventory');assert.equal(v.node('ivItemPrice').value,'');assert.equal(v.node('ivItemPrice').readOnly,false);v.click('close-item');
   v.setMode('system');v.click('edit-item',{id:'refill'},'viewSystem');v.node('ivItemPrice').value='440円';v.submit('ivItemForm');assert.match(system(),/>0%<\/span>/);assert.doesNotMatch(system(),/¥8,140|¥8,360/);
   assert.equal(inv.itemById(v.read(),'refill').price,'440円');
+  v.click('edit-item',{id:'book'},'viewSystem');
+  v.node('ivItemName').value='M5 改名';v.node('ivItemPrice').value='¥4,700';v.node('ivItemNote').value='在用备注';v.submit('ivItemForm');
+  const updated=E.purchaseById(E.read(v.storage),'event','bought-book');
+  assert.equal(updated.name,'M5 改名');assert.equal(updated.price,'¥4,700');assert.equal(updated.note,'在用备注');
+  assert.equal(inv.itemById(v.read(),'book').groupId,'daily');assert.match(stock(),/>¥4,700<\/span>/);
 });
 
 test('legacy retained notebooks share consumption levels and remain held when finished',()=>{
@@ -660,13 +679,17 @@ test('completion history freezes the set before returning its finished item to S
   assert.deepEqual(inv.historyInPage(state,'stock-m5','stock').map(history=>history.id),[id],'an older snapshot can use the matching STOCK page after the item is removed');
   state=inv.removePage(state,'system','m5');assert.equal(inv.historyById(state,id).pageId,inv.firstPage(state,'system'));
   assert.deepEqual(inv.historyInPage(state,inv.firstPage(state,'stock'),'stock').map(history=>history.id),[id],'an unlinked snapshot is still visible in STOCK');
+  const [unlinked]=inv.stockHistoryGroups(state,inv.firstPage(state,'stock'));
+  assert.equal(unlinked.name,'Original set');assert.equal(unlinked.rows[0].item.id,'notebook-a');
   const live=JSON.stringify(state.items);state=inv.removeHistory(state,id);assert.equal(state.history.length,0);assert.equal(JSON.stringify(state.items),live);
   const legacy=JSON.parse(JSON.stringify(state));delete legacy.history;assert.deepEqual(inv.normalize(legacy).history,[]);
 });
-test('SYSTEM completion returns finished objects and their history to STOCK and history survives recombination',()=>{
+test('STOCK history mirrors the original column for completions, and keeps snapshots after SYSTEM recombination',()=>{
   let seed=fixture();seed=inv.updateItem(seed,'notebook-a',{kind:'retained',remaining:'low',image:'https://example.test/book-original.jpg'});
   seed=inv.updateItem(seed,'tape',{remaining:'low'});seed=inv.saveGroup(seed,{name:'Daily notebook',primaryId:'notebook-a',memberIds:['tape','charm'],image:'https://example.test/group-original.jpg'},null,'daily');
+  seed=inv.saveStockGroup(seed,{name:'笔记本栏目',image:'https://example.test/current-column.jpg',memberIds:['notebook-a','tape','charm']},null,'paper-stock');
   const v=workView(seed),html=()=>v.node('ivSystemList').innerHTML,stock=()=>v.node('ivStockList').innerHTML;
+  const upper=()=>stock().split('class="iv-history-section"')[0],history=()=>stock().split('class="iv-history-section"')[1];
   v.click('toggle-system',{id:'daily'},'viewSystem');assert.doesNotMatch(html(),/data-action="log-completion"/);
   v.click('cycle-progress',{id:'notebook-a'},'viewSystem');v.click('cycle-progress',{id:'tape'},'viewSystem');
   assert.doesNotMatch(html(),/data-action="cycle-progress" data-id="(?:notebook-a|tape)"|USED UP|iv-history-section/);
@@ -675,27 +698,42 @@ test('SYSTEM completion returns finished objects and their history to STOCK and 
   assert.deepEqual(inv.members(stored,'daily').map(item=>item.id),['charm']);
   assert.match(entry.date,/^\d{4}-\d{2}-\d{2}$/);
   v.setMode('stock');
+  v.click('toggle-stock-group',{id:'paper-stock'},'viewInventory');
+  assert.match(upper(),/狐狸挂件/);
+  assert.doesNotMatch(upper(),/Rollbahn 换芯本|mt 纸胶带|is-finished|is-consumed|data-action="cycle-progress"/);
+  openStockHistory(v,'notebook-a');
+  assert.equal((history().match(/data-action="toggle-history-group"/g)||[]).length,1);
+  assert.match(history(),/HISTORY[^<]*<span class="se-count">2/);
+  assert.match(history(),/笔记本栏目/);assert.match(history(),/Rollbahn 换芯本/);assert.match(history(),/mt 纸胶带/);
+  assert.match(upper(),/current-column\.jpg/);assert.match(history(),/current-column\.jpg/);
+  assert.doesNotMatch(history(),/group-original\.jpg|Daily notebook|狐狸挂件/);
+  assert.equal(v.read().stockGroups.length,seed.stockGroups.length);
+  v.click('toggle-history-entry',{id:entry.id},'viewInventory');
   v.click('edit-item',{id:'notebook-a'},'viewInventory');
   assert.doesNotMatch(v.node('ivDialogRoot').innerHTML,/ivItemRemainingField|ivDraftProgress/);
   v.submit('ivItemForm');assert.equal(inv.itemById(v.read(),'notebook-a').remaining,'finished');
-  assert.match(v.node('ivStockList').innerHTML,/is-finished/);
-  assert.doesNotMatch(v.node('ivStockList').innerHTML,/data-action="cycle-progress"/);
-  const page=inv.firstPage(v.read(),'stock');
-  v.click('toggle-history',{id:page},'viewInventory');v.click('toggle-history-entry',{id:entry.id},'viewInventory');
-  let historyHTML=stock().split('class="iv-history-section"')[1];assert.match(historyHTML,/HISTORY/);assert.match(historyHTML,/狐狸挂件/);assert.match(historyHTML,/group-original\.jpg/);
-  assert.doesNotMatch(historyHTML,/data-action="(?:cycle-progress|edit-item|toggle-use)"/);
+  assert.match(history(),/is-finished/);assert.match(history(),/狐狸挂件/);
+  assert.doesNotMatch(history(),/data-action="(?:cycle-progress|toggle-use)"/);
+  const changed=inv.saveStockGroup(v.read(),{name:'更新后的栏目',image:'https://example.test/changed-column.jpg'},'paper-stock');
+  v.storage.data.set(inv.KEY,JSON.stringify(changed));v.storageEvent(inv.KEY);
+  for(const section of [upper(),history()]){
+    assert.match(section,/更新后的栏目/);assert.match(section,/changed-column\.jpg/);
+    assert.doesNotMatch(section,/current-column\.jpg/);
+  }
   assert.equal(v.window.TechoInventoryPage.back(),true);
-  assert.doesNotMatch(stock().split('class="iv-history-section"')[1],/狐狸挂件/);
+  assert.doesNotMatch(history(),/狐狸挂件/);
   assert.equal(v.window.TechoInventoryPage.back(),true);
-  assert.doesNotMatch(stock(),/data-action="toggle-history-entry"/);
+  assert.doesNotMatch(history(),/data-action="toggle-history-entry"/);
+  assert.equal(v.window.TechoInventoryPage.back(),true);
+  assert.doesNotMatch(history(),/data-action="toggle-history-group"/);
   v.setMode('system');
   v.click('add-group',{place:'system'},'viewSystem');v.node('ivGroupName').value='Next notebook';v.submit('ivGroupForm');
   const nextGroup=v.read().groups.find(group=>group.name==='Next notebook');
   v.click('edit-item',{id:'charm'},'viewSystem');v.node('ivItemGroup').value=nextGroup.id;v.change('ivItemGroup');v.submit('ivItemForm');
   assert.equal(inv.itemById(v.read(),'charm').groupId,nextGroup.id);assert.ok(inv.historyById(v.read(),entry.id).items.some(item=>item.id==='charm'));
   const refreshed=workView(inv.removeGroup(v.read(),'daily'),'stock',v.window.sessionStorage);
-  assert.match(refreshed.node('ivStockList').innerHTML,/HISTORY/);refreshed.click('toggle-history',{id:page},'viewInventory');refreshed.click('toggle-history-entry',{id:entry.id},'viewInventory');
-  historyHTML=refreshed.node('ivStockList').innerHTML.split('class="iv-history-section"')[1];assert.match(historyHTML,/Daily notebook/);assert.match(historyHTML,/狐狸挂件/);assert.match(historyHTML,/iv-progress-static/);
+  openStockHistory(refreshed,'notebook-a');refreshed.click('toggle-history-entry',{id:entry.id},'viewInventory');
+  const historyHTML=refreshed.node('ivStockList').innerHTML.split('class="iv-history-section"')[1];assert.match(historyHTML,/更新后的栏目/);assert.match(historyHTML,/狐狸挂件/);assert.match(historyHTML,/iv-progress-static/);
   const before=JSON.stringify(refreshed.read().items);refreshed.click('delete-history',{id:entry.id},'viewInventory');assert.equal(refreshed.read().history.length,1);assert.equal(JSON.stringify(refreshed.read().items),before);
 });
 test('editing and reclassifying a system member from STOCK preserves its current combination, usage and identity',()=>{
@@ -776,7 +814,7 @@ test('Doll, Fandom and Etc use the same complete physical holdings view, preserv
     assert.equal(state.items.length,5,'a record stays unique across views');
     assert.equal(M.isPresent(M.itemById(state,'spent')),false);
     const page=readModulePage(module);
-    const version=module==='techo'?'20261205-stock-history1':'20261205-choice-cleanup1';
+    const version=module==='techo'?'20261205-history-columns1':'20261205-choice-cleanup1';
     assert.ok(page.includes('techo-inventory-model.js?v='+version));
     assert.ok(page.includes('techo-inventory.js?v='+version));
     assert.ok(page.includes('techo-inventory.css?v='+(module==='techo'?'20261205-stock-picker1':'20261205-use-progress1')));
@@ -913,7 +951,8 @@ test('changing stock collections, system assignments or use status preserves onl
   assert.equal(inv.itemById(state,'notebook-a').stockBundle,'限定色');
   state=inv.setRemaining(state,'notebook-b','finished');
   assert.equal(inv.itemById(state,'notebook-b').stockBundle,'限定色');
-  assert.deepEqual(inv.stockBlocks(state,'pens').find(block=>block.bundle).items.map(item=>item.id),['notebook-b','notebook-a']);
+  assert.deepEqual(inv.stockBlocks(state,'pens').find(block=>block.bundle).items.map(item=>item.id),['notebook-a']);
+  assert.deepEqual(inv.sortKeys(state,{scope:'stock-bundle',groupId:'pens',bundle:'限定色'}),['notebook-a']);
   state=inv.setRemaining(state,'notebook-b','half');
   assert.equal(inv.stockBlocks(state,'pens').find(block=>block.bundle).items.length,2);
   state=inv.updateItem(state,'notebook-a',{stockGroupId:'other'});
@@ -1261,7 +1300,7 @@ test('legacy completed members return to STOCK deterministically without inventi
   assert.deepEqual(inv.historyById(migrated,'manual-record'),oldEntry,'undo never removes a manually recorded history');
 });
 
-test('a completed grid item stays in its original STOCK column without a progress ring and can be restored',()=>{
+test('a completed grid item leaves the active STOCK column and can be restored from its history',()=>{
   let seed=mirrorPens(true);
   seed=inv.setRemaining(seed,'yellow','low');seed=inv.setUsing(seed,'yellow',true);
   const groupId=inv.itemById(seed,'yellow').groupId;
@@ -1273,7 +1312,10 @@ test('a completed grid item stays in its original STOCK column without a progres
   assert.doesNotMatch(v.node('ivSystemList').innerHTML,/data-action="cycle-progress" data-id="yellow"|USED UP/);
   assert.equal(inv.systemsInPage(v.read(),'pen-system').length,0);
   v.setMode('stock');
-  assert.match(v.node('ivStockList').innerHTML,/iv-photo-card is-consumed/);
+  v.click('toggle-stock-group',{id:'zig'},'viewInventory');
+  assert.doesNotMatch(v.node('ivStockList').innerHTML,/黄色双头笔|toggle-stock-bundle/);
+  openStockHistory(v,'yellow');
+  assert.match(v.node('ivStockList').innerHTML,/iv-item-row is-consumed/);
   assert.match(v.node('ivStockList').innerHTML,/data-action="restore-completion" data-id="yellow"/);
   assert.doesNotMatch(v.node('ivStockList').innerHTML,/iv-progress-dot|data-action="cycle-progress"/);
   assert.equal(inv.itemById(v.read(),'yellow').stockGroupId,'zig');
@@ -1353,9 +1395,10 @@ test('SYSTEM summaries average the five progress levels, including completed mem
   const v=workView(seed,'system');
   const summary=()=>v.node('ivSystemList').innerHTML.match(/class="se-event-spend iv-system-progress"[^>]*>(\d+)%<\/span>/)?.[1];
   const stock=()=>v.node('ivStockList').innerHTML;
+  const upper=()=>stock().split('class="iv-history-section"')[0];
   assert.equal(summary(),'0');
   assert.doesNotMatch(v.node('ivSystemList').innerHTML,/>¥/);
-  assert.match(stock(),/>¥1,600\+<\/span>/);
+  assert.match(upper(),/>¥900\+<\/span>/);
   v.click('toggle-system',{id:'daily'},'viewSystem');
   for(const percent of [13,25,38,50]){
     v.click('cycle-progress',{id:'pen'},'viewSystem');
@@ -1366,7 +1409,7 @@ test('SYSTEM summaries average the five progress levels, including completed mem
   assert.equal(inv.itemById(data,'pen').completedGroupId,'daily');
   assert.equal(inv.groupUsagePercent(inv.normalize(JSON.parse(JSON.stringify(data))),'daily'),50);
   assert.doesNotMatch(v.node('ivSystemList').innerHTML,/data-action="cycle-progress" data-id="pen"/);
-  assert.match(stock(),/is-consumed/);
+  assert.match(upper(),/>¥600\+<\/span>/);
   for(const percent of [63,75,88,100]){
     v.click('cycle-progress',{id:'book'},'viewSystem');
     assert.equal(summary(),String(percent));
@@ -1376,12 +1419,14 @@ test('SYSTEM summaries average the five progress levels, including completed mem
   assert.equal(inv.itemById(data,'book').groupId,null);
   assert.equal(inv.groupUsagePercent(data,'other-group'),100);
   assert.doesNotMatch(v.node('ivSystemList').innerHTML,/data-action="cycle-progress" data-id="book"/);
-  v.setMode('stock');v.click('restore-completion',{id:'pen'},'viewInventory');
+  v.setMode('stock');openStockHistory(v,'pen');
+  assert.match(stock().split('class="iv-history-section"')[1],/>¥1,600<\/span>/);
+  v.click('restore-completion',{id:'pen'},'viewInventory');
   v.setMode('system');assert.equal(summary(),'50');
   assert.equal(inv.itemById(v.read(),'pen').remaining,'new');
   assert.equal(inv.itemById(v.read(),'pen').groupId,'daily');
   assert.equal(v.read().items.length,seed.items.length);
-  assert.match(stock(),/>¥1,600\+<\/span>/);
+  assert.match(upper(),/>¥300\+<\/span>/);
 });
 
 test('SYSTEM includes priced holdings and reserves 0%/100% for exact endpoints',()=>{
@@ -1506,10 +1551,10 @@ test('Techo category headers show columns and unique physical items on the selec
   assert.equal(system(),'2 栏 · 2 件');
   v.click('toggle-system',{id:bookGroup},'viewSystem');
   for(let i=0;i<4;i++)v.click('cycle-progress',{id:'book'},'viewSystem');
-  assert.equal(stock(),'2 栏 · 4 件','a completed retained notebook still physically exists');
+  assert.equal(stock(),'2 栏 · 3 件','a completed retained notebook is displayed in history');
   assert.equal(system(),'1 栏 · 1 件');
-  v.setMode('stock');v.click('restore-completion',{id:'yellow'},'viewInventory');
-  assert.equal(stock(),'2 栏 · 5 件');assert.equal(system(),'1 栏 · 2 件');
+  v.setMode('stock');openStockHistory(v,'yellow');v.click('restore-completion',{id:'yellow'},'viewInventory');
+  assert.equal(stock(),'2 栏 · 4 件');assert.equal(system(),'1 栏 · 2 件');
   v.click('page-tab',{place:'stock',id:inv.firstPage(seed,'stock')},'viewInventory');
   assert.equal(stock(),'1 栏 · 1 件','another category has its own count');
   const refreshed=workView(v.read(),'stock',v.window.sessionStorage);

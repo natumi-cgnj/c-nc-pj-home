@@ -62,7 +62,8 @@ test('retroactive event records can link an existing physical item without makin
   const inventory=T.createItem(T.empty(),{name:'已经录入的本子',kind:'durable',category:'本子',inUse:true},'existing');
   const result=M.addPurchase(base(),inventory,'a',{price:'1200円'},{id:'p',existingItemId:'existing'});
   assert.equal(result.created,false);
-  assert.equal(result.inventory,inventory);
+  assert.deepEqual(T.itemById(result.inventory,'existing'),{...T.itemById(inventory,'existing'),price:'1200円'});
+  assert.equal(result.inventory.items.length,1);
   assert.equal(result.record.name,'已经录入的本子');
   assert.equal(result.record.inventoryId,'existing');
   assert.throws(()=>M.addPurchase(result.state,inventory,'b',{name:'same'},{existingItemId:'existing'}),/duplicate-inventory-link/);
@@ -444,6 +445,7 @@ test('Events hides nested sections and bundles until opened, shows prices and re
   element('seItemPrice').value='無料';submit('seItemForm');
   assert.equal(M.purchaseById(read(),'a','sticker').source,'bought','legacy source is preserved but no longer controls the UI or total');
   assert.equal(M.purchaseById(read(),'a','sticker').inventoryId,'inventory-sticker');
+  assert.equal(T.itemById(readInventory(),'inventory-sticker').price,'無料');
   assert.equal(readInventory().items.length,4);assert.match(html(),/se-event-spend[^>]*>¥1,200</);
   click('add-purchase',{event:'a'});
   assert.equal(element('sePurchaseFields').hidden,false);
@@ -458,6 +460,44 @@ test('Events hides nested sections and bundles until opened, shows prices and re
   assert.equal(M.eventById(read(),'a').note,'新的记录\n\n新的记忆');assert.deepEqual(M.eventById(read(),'a').memory,[]);
   assert.match(html(),/新的记忆/);
   assert.equal(M.eventById(read(),'a').location,'大阪');assert.equal(M.cartRows(read()).length,1);
+});
+
+test('linked EVENT rows and editors show current STOCK and SYSTEM details, with bidirectional saves and rollback',()=>{
+  const created=M.addPurchase(base(),T.empty(),'a',{name:'旧的笔',kind:'consumable',price:'800円',image:'https://example.test/old.jpg',note:'旧备注',bundle:'笔组'},{id:'purchase',inventoryId:'pen'});
+  let live=T.setUsing(created.inventory,'pen',true);
+  live=T.updateItem(live,'pen',{name:'在用的笔',note:'SYSTEM 备注',image:'https://example.test/live.jpg',remaining:'half',price:'100'});
+  const view=eventView(created.state,live),{element,click,submit,storage,read,readInventory}=view;
+  click('open-event',{id:'a'});click('toggle-section',{event:'a',section:'bought'});click('toggle-bundle',{event:'a',bundle:'笔组'});
+  const html=()=>element('seLogList').innerHTML;
+  assert.match(html(),/在用的笔/);assert.match(html(),/live\.jpg/);assert.match(html(),/SYSTEM 备注/);assert.match(html(),/800円/);
+  assert.doesNotMatch(html(),/旧的笔|old\.jpg|旧备注/);
+  click('edit-purchase',{event:'a',id:'purchase'});
+  assert.equal(element('seItemName').value,'在用的笔');assert.equal(element('seItemPrice').value,'800円');
+  const before=storage.getItem(T.KEY),beforeEvent=storage.getItem(M.KEY);
+  element('seItemName').value='EVENT 改名';element('seItemPrice').value='500円';element('seItemNote').value='';
+  click('remove-image',{form:'Item'});
+  storage.fail=M.KEY;submit('seItemForm');
+  assert.equal(storage.getItem(T.KEY),before);assert.equal(storage.getItem(M.KEY),beforeEvent);
+  assert.equal(element('seItemDialog').open,true);
+  storage.fail=null;submit('seItemForm');
+  const item=T.itemById(readInventory(),'pen');
+  assert.deepEqual(item,{...T.itemById(live,'pen'),name:'EVENT 改名',note:'',image:'',price:'500円'});
+  assert.equal(M.purchaseById(read(),'a','purchase').bundle,'笔组');assert.match(html(),/EVENT 改名/);
+
+  click('edit-purchase',{event:'a',id:'purchase'});
+  const updated=T.updateItem(readInventory(),'pen',{name:'从库存改名',note:'库存备注',price:'650円'});
+  M.saveInventoryEdit(storage,updated,'pen','500円');
+  view.emit('storage',{key:T.KEY});
+  element('seItemName').value='较早的草稿';submit('seItemForm');
+  assert.match(element('seItemMessage').textContent,/另一处更新/);
+  assert.equal(M.purchaseById(read(),'a','purchase').name,'从库存改名');
+  assert.equal(M.purchaseById(read(),'a','purchase').price,'650円');assert.match(html(),/库存备注/);
+  click('close-item');
+
+  const removed=T.removeItem(readInventory(),'pen');storage.setItem(T.KEY,JSON.stringify(removed));view.emit('storage',{key:T.KEY});
+  assert.match(html(),/从库存改名/);
+  click('edit-purchase',{event:'a',id:'purchase'});element('seItemNote').value='保留的入手记录';submit('seItemForm');
+  assert.equal(M.purchaseById(read(),'a','purchase').note,'保留的入手记录');assert.deepEqual(readInventory().items,[]);
 });
 
 test('legacy undecided acquisitions map to holdings in both the event history and the inventory',()=>{
@@ -595,7 +635,7 @@ test('reordering EVENT keeps the selection and a removed category falls back to 
   assert.equal(view.element('seLogHeading').textContent,'Later');
 });
 
-test('CART offers two distinct outcomes while the original event wish can be added back',()=>{
+test('WISH LIST toggles CART next to the price, and CART keeps the two outcomes',()=>{
   const seed=M.addWish(base(),'a',{name:'喜欢的绿本',reason:'sold-out',price:'3000円'},'wish');
   const {element,click,read}=eventView(seed);
   click('open-event',{id:'a'});
@@ -603,9 +643,15 @@ test('CART offers two distinct outcomes while the original event wish can be add
   const list=()=>element('seLogList').innerHTML;
   assert.match(list(),/>WISH LIST</);
   assert.match(list(),/喜欢的绿本/);
-  assert.doesNotMatch(list(),/data-action="toggle-cart"|移出暂存/);
-  assert.match(list(),/data-action="show-cart-item"[^>]*>已在 CART<\/button>/);
-  click('show-cart-item',{event:'a',id:'wish'});
+  assert.doesNotMatch(list(),/show-cart-item|已在 CART|移出暂存|se-wish-links/);
+  assert.match(list(),/class="iv-row-actions iv-stock-row-actions"><button[^>]*data-action="toggle-cart"[^>]*data-add="false"[^>]*>拔草<\/button><span class="se-row-price[^>]*>3000円/);
+  click('toggle-cart',{event:'a',id:'wish',add:'false'});
+  assert.equal(M.isInCart(read(),'a','wish'),false);
+  assert.equal(element('seLogView').classList.contains('active'),true);
+  assert.match(list(),/data-add="true"[^>]*>种草<\/button>/);
+  click('toggle-cart',{event:'a',id:'wish',add:'true'});
+  assert.equal(M.isInCart(read(),'a','wish'),true);
+  click('cart');
   const cart=()=>element('seCartList').innerHTML;
   assert.match(cart(),/data-outcome="declined">不要了<\/button>/);
   assert.match(cart(),/data-outcome="bought">买到了<\/button>/);
@@ -621,8 +667,7 @@ test('CART offers two distinct outcomes while the original event wish can be add
   click('toggle-cart',{event:'a',id:'wish',add:'true'});
   assert.equal(M.isInCart(read(),'a','wish'),true);
   assert.equal(M.wishById(read(),'a','wish').cartOutcome,undefined);
-  assert.doesNotMatch(list(),/data-action="toggle-cart"/);
-  assert.match(list(),/已在 CART/);
+  assert.match(list(),/data-action="toggle-cart"[^>]*data-add="false"[^>]*>拔草<\/button>/);
   click('cart');click('resolve-cart',{event:'a',id:'wish',outcome:'bought'});
   assert.equal(M.wishById(read(),'a','wish').cartOutcome,'bought');
   assert.equal(M.isInCart(read(),'a','wish'),false);
@@ -636,8 +681,8 @@ test('saving a new WISH LIST entry automatically adds it to CART even without a 
   assert.equal(wish.name,'新建的印章');
   assert.deepEqual(v.read().cart,[{eventId:'a',wishId:wish.id}]);
   assert.equal(v.element('seToast').textContent,'已加入暂存');
-  assert.match(v.element('seLogList').innerHTML,/data-action="show-cart-item"[^>]*>已在 CART<\/button>/);
-  v.click('show-cart-item',{event:'a',id:wish.id});
+  assert.match(v.element('seLogList').innerHTML,/data-action="toggle-cart"[^>]*data-add="false"[^>]*>拔草<\/button>/);
+  v.click('cart');
   assert.equal(v.element('seCartView').classList.contains('active'),true);
   assert.match(v.element('seCartList').innerHTML,/新建的印章/);
   v.click('resolve-cart',{event:'a',id:wish.id,outcome:'bought'});

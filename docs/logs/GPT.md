@@ -1732,3 +1732,11 @@ Keep each head and torso about the SAME SIZE as its reference counterpart. Prese
 - 用完 HISTORY 随物品显示在对应的 STOCK 分类底部。旧履历通过原组合或同名分类找到归属，缺少关联时显示在第一个 STOCK 分类。
 - 沿用同一份履历快照和存档。折叠、展开、返回、查看原组合与删除履历都通过 STOCK 的 HISTORY 入口操作。
 - 125 项相关测试通过，全量 14 项基线失败与改动前相同。393px 独立浏览器预览验证旧履历及通过 SYSTEM 刚用完的物品都能在 STOCK 的 GEL PEN 页展开查看。
+
+## 2026-12-05｜Techo 原栏目履历、种草切换与物品同步
+
+- Codex 基于 `b96910f` 在 `fix/techo-stock-history-columns` 更新 `techo-inventory.js`、`techo-inventory-model.js`、`stationery-events.js`、`stationery-events-model.js`、Techo 资源版本和相关测试。提交见本条所在提交。
+- STOCK 底部的 HISTORY 按原栏目集中展示完成物品，标题和封面随原栏目更新。上方库存、子分组、件数和合计均使用当前库存。已用完状态可从历史撤销，原组合快照仍可展开。
+- WISH LIST 把「种草／拔草」放到价格左侧，切换时留在当前页。首次创建仍自动种草，CART 中保留「不要了／买到了」。
+- EVENT、STOCK 和 SYSTEM 通过现有 `inventoryId` 关联共享物品资料。旧入手记录优先显示当前物品资料，价格沿用 EVENT 的购入金额。三页编辑时同步保存名称、照片、备注、持有方式和价格。活动分组、库存归属、使用进度及用完快照各自沿用原记录。存档沿用现有同步键与格式。
+- 126 项相关检查通过，全量 14 项基线失败与改动前相同。393px 预览确认完成物品归拢、两边封面同步、种草与拔草同排切换，以及从三页分别保存的名称、备注和金额互通。

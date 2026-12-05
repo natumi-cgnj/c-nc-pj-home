@@ -512,17 +512,43 @@
     const entry=normalizeHistory({id,groupId,pageId:group.pageId,name:group.name,image:group.image,date:fields.date,primaryId:group.primaryId,completedId,items:items.map(item=>({...item,price:itemPrice(item,purchasePrices)}))});
     next.history.unshift(entry);return next;
   }
+  function historyStockGroup(state,entry){
+    const item=itemById(state,entry.completedId),system=groupById(state,entry.groupId);
+    return stockGroupById(state,item?.stockGroupId)||stockGroupById(state,system?.sourceStockGroupId);
+  }
   function historyPageId(state,entry,place='system'){
     if(!TECHO||place!=='stock')return entry.pageId;
-    const item=itemById(state,entry.completedId),system=groupById(state,entry.groupId);
-    const stockGroup=stockGroupById(state,item?.stockGroupId)||stockGroupById(state,system?.sourceStockGroupId);
-    if(stockGroup)return stockGroup.pageId;
+    const group=historyStockGroup(state,entry);
+    if(group)return group.pageId;
     // Old snapshots can outlive the physical item and its source group.
     const systemPage=pageById(state,'system',entry.pageId);
     const name=matchingName(systemPage?.name);
     return state.stockPages.find(page=>matchingName(page.name)===name)?.id||firstPage(state,'stock');
   }
   const historyInPage=(state,pageId,place='system')=>(state.history||[]).filter(entry=>historyPageId(state,entry,place)===pageId).sort((a,b)=>b.date.localeCompare(a.date));
+  function stockHistoryGroups(state,pageId){
+    if(!TECHO)return [];
+    const blocks=new Map();
+    function add(group,entry,item){
+      const key=group?'stock:'+group.id:'history:'+entry.groupId;
+      if(!blocks.has(key))blocks.set(key,{key,group,name:group?.name||entry.name,rows:[]});
+      blocks.get(key).rows.push({entry,item});
+    }
+    const stockGroups=state.stockGroups.filter(group=>group.pageId===pageId);
+    const recorded=new Set();
+    for(const entry of historyInPage(state,pageId,'stock')){
+      const source=historyStockGroup(state,entry)||stockGroups.find(group=>matchingName(group.name)===matchingName(entry.name));
+      add(source,entry,entry.items.find(item=>item.id===entry.completedId));
+      recorded.add(entry.completedId);
+    }
+    // Older or standalone completions still belong in the history view.
+    const byId=new Map(stockGroups.map(group=>[group.id,group]));
+    for(const item of state.items){
+      const group=byId.get(item.stockGroupId);
+      if(group&&isFinished(item)&&!recorded.has(item.id))add(group,null,item);
+    }
+    return [...stockGroups.map(group=>blocks.get('stock:'+group.id)).filter(Boolean),...[...blocks.values()].filter(block=>!block.group)];
+  }
   function removeHistory(state,id){const next=copy(state);if(!historyById(next,id))throw new Error('missing-history');next.history=next.history.filter(entry=>entry.id!==id);return next;}
   function addPage(state,place,name,id=makeId(place+'_page')){
     const next=copy(state),label=checkPageName(next,place,name);if(!text(id)||pageById(next,place,id))throw new Error('duplicate-id');
@@ -567,20 +593,20 @@
   // placement is the preferred working page, not necessarily exclusive visibility.
   // All physical archive modules show every still-owned object in STOCK,
   // even while in use, in a combination, or sorted into a collection.
-  // Techo's STOCK is also the record of completed objects; spent consumables
-  // stay grey and retained objects stay bright. SYSTEM has current use only.
+  // Techo retains completed objects for STOCK history and restoration.
   // Other archive modules keep their established placement rules.
   const placement=item=>LIFE||MIRROR_STOCK_SYSTEM&&isFinished(item)?'stock':(item.groupId||isUsing(item)||isFinished(item)?'system':'stock');
   const stockItems=state=>LIFE||MIRROR_STOCK_SYSTEM?state.items.slice():state.items.filter(isPresent);
   const activeItems=(state,pageId=null)=>state.items.filter(item=>!item.groupId&&isUsing(item)&&(!pageId||item.systemPageId===pageId));
   const completedItems=(state,pageId=null)=>MIRROR_STOCK_SYSTEM?[]:state.items.filter(item=>!item.groupId&&isFinished(item)&&(!pageId||item.systemPageId===pageId));
   const stockGroupItems=(state,id)=>stockItems(state).filter(item=>item.stockGroupId===id);
+  const currentStockGroupItems=(state,id)=>stockGroupItems(state,id).filter(item=>!TECHO||!isFinished(item));
   const stockBundleMembers=(state,id,name)=>state.items.filter(item=>item.stockGroupId===id&&item.stockBundle===name);
   const stockBundleNames=(state,id)=>[...new Set(state.items.filter(item=>item.stockGroupId===id).map(item=>item.stockBundle).filter(Boolean))];
   // Like EVENT shopping bundles, each item remains one physical record.
   function stockBlocks(state,id){
     const blocks=[],byName=new Map();
-    for(const item of stockGroupItems(state,id)){
+    for(const item of currentStockGroupItems(state,id)){
       const bundle=STOCK_BUNDLES?item.stockBundle||'':'';
       if(!bundle){blocks.push({key:'item:'+item.id,bundle:'',items:[item]});continue;}
       if(!byName.has(bundle)){const block={key:'bundle:'+bundle,bundle,items:[]};byName.set(bundle,block);blocks.push(block);}
@@ -601,7 +627,7 @@
   function sortEntries(state,spec){
     const records=items=>items.map(item=>({key:item.id,items:[item]}));
     if(spec.scope==='stock-groups')return stockGroupsInPage(state,spec.pageId).map(group=>({key:group.id,group}));
-    if(spec.scope==='stock-items')return records(stockGroupItems(state,spec.groupId));
+    if(spec.scope==='stock-items')return records(currentStockGroupItems(state,spec.groupId));
     if(spec.scope==='stock-blocks')return stockBlocks(state,spec.groupId);
     if(spec.scope==='stock-bundle'){
       const block=stockBlocks(state,spec.groupId).find(entry=>entry.bundle&&entry.bundle===spec.bundle);
@@ -671,5 +697,5 @@
     const term = text(query).toLocaleLowerCase();
     return state.groups.filter(group => !term || searchable([group.name, ...members(state, group.id).flatMap(item => [item.name, item.category, item.note])]).includes(term));
   }
-  return Object.freeze({KEY,ARCHIVE,TITLE,COLLECTION,LIFE,LIFE_AREAS,STOCK_IS_HOLDINGS,STOCK_BUNDLES,MIRROR_STOCK_SYSTEM,GROUP_LAYOUTS,DEFAULT_GROUP_LAYOUT,DEFAULT_KIND,KINDS,LEVELS,empty,normalize,normalizeKind,read,writeLifeArea,makeId,itemById,groupById,stockGroupById,historyById,pages,pageById,firstPage,progressKind,hasProgress,isFinished,isConsumed,isPresent,isUsing,isMirroredStockMember,light,levelBars,progressLevel,nextLevel,workingDate,holdingDays,usageProgress,groupUsagePercent,priceText,parseYen,spending,itemPrice,collectionSpending,createItem,updateItem,setRemaining,cycleRemaining,restoreCompletion,setUsing,removeItem,saveGroup,removeGroup,logCompletion,historyPageId,historyInPage,removeHistory,addPage,renamePage,setPageHeading,reorderPages,removePage,saveStockGroup,removeStockGroup,members,categories,placement,stockItems,activeItems,completedItems,stockGroupItems,stockBlocks,stockBundleMembers,stockBundleNames,renameStockBundle,stockGroupsInPage,systemsInPage,sortKeys,reorder,stats,filterItems,filterGroups});
+  return Object.freeze({KEY,ARCHIVE,TITLE,COLLECTION,LIFE,LIFE_AREAS,STOCK_IS_HOLDINGS,STOCK_BUNDLES,MIRROR_STOCK_SYSTEM,GROUP_LAYOUTS,DEFAULT_GROUP_LAYOUT,DEFAULT_KIND,KINDS,LEVELS,empty,normalize,normalizeKind,read,writeLifeArea,makeId,itemById,groupById,stockGroupById,historyById,pages,pageById,firstPage,progressKind,hasProgress,isFinished,isConsumed,isPresent,isUsing,isMirroredStockMember,light,levelBars,progressLevel,nextLevel,workingDate,holdingDays,usageProgress,groupUsagePercent,priceText,parseYen,spending,itemPrice,collectionSpending,createItem,updateItem,setRemaining,cycleRemaining,restoreCompletion,setUsing,removeItem,saveGroup,removeGroup,logCompletion,historyPageId,historyInPage,stockHistoryGroups,removeHistory,addPage,renamePage,setPageHeading,reorderPages,removePage,saveStockGroup,removeStockGroup,members,categories,placement,stockItems,activeItems,completedItems,stockGroupItems,currentStockGroupItems,stockBlocks,stockBundleMembers,stockBundleNames,renameStockBundle,stockGroupsInPage,systemsInPage,sortKeys,reorder,stats,filterItems,filterGroups});
 });
