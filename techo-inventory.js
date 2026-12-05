@@ -154,13 +154,26 @@
   const dataValue=value=>esc(value??'');
   let lifeArea=M.LIFE&&M.LIFE_AREAS.includes(global.LifeInventoryArea)?global.LifeInventoryArea:'home';
   const PLACES=M.LIFE?['stock']:['stock','system'],prefix=place=>place==='stock'?'ivStock':'ivSystem',pageKey=place=>M.ARCHIVE+'_'+place+(M.LIFE&&place==='stock'?'_'+lifeArea:'')+'_page_v1';
-  function rememberedPage(place){try{return global.sessionStorage?.getItem(pageKey(place))||'';}catch{return '';}}
+  const pageStores=()=>SIMPLE_ITEMS?[global.sessionStorage,global.localStorage]:[global.sessionStorage];
+  function rememberedPage(place){
+    for(const storage of pageStores()){
+      try{const id=storage?.getItem(pageKey(place));if(id)return id;}catch{}
+    }
+    return '';
+  }
   const selectedPages={stock:rememberedPage('stock'),system:rememberedPage('system')};
-  let root,stockRoot,systemRoot,state=M.empty(lifeArea),unreadable=false,linkedFromEvents=false,pendingDefaultPlace='';
+  let root,stockRoot,systemRoot,state=M.empty(lifeArea),unreadable=false,linkedFromEvents=false;
   let purchasePrices=new Map();
-  const activePage=place=>M.pageById(state,place,selectedPages[place])||M.pages(state,place)[0];
-  const rightmostPage=place=>M.pages(state,place).at(-1);
-  function setPage(place,id){selectedPages[place]=id;try{global.sessionStorage?.setItem(pageKey(place),id);}catch{}}
+  const defaultPage=place=>M.pages(state,place).at(SIMPLE_ITEMS?-1:0);
+  const activePage=place=>M.pageById(state,place,selectedPages[place])||defaultPage(place);
+  const placeVisible=place=>$(place==='stock'?'viewInventory':'viewSystem')?.classList.contains('active');
+  function setPage(place,id){
+    selectedPages[place]=id;
+    const key=pageKey(place);
+    for(const storage of pageStores()){
+      try{if(storage&&storage.getItem(key)!==id)storage.setItem(key,id);}catch{}
+    }
+  }
   let itemDraft=null,groupDraft=null,pageDraft=null,historyDraft=null,bundleDraft=null,uploadSequence=0;
   const expandedStock=new Set(),expandedStockBundles=new Set(),expandedSystems=new Set(),systemFolds=new Map();
   const expandedHistory=new Set(),openHistoryPages=new Set();
@@ -419,21 +432,19 @@
     for(const key of expandedStockBundles){const [id,bundle]=JSON.parse(key);if(!M.stockBundleMembers(state,id,bundle).some(item=>SIMPLE_ITEMS||M.isPresent(item)))expandedStockBundles.delete(key);}
     for(const id of expandedHistory)if(!M.historyById(state,id))expandedHistory.delete(id);
     for(const id of openHistoryPages)if(!M.historyInPage(state,id).length)openHistoryPages.delete(id);
-    for(const place of PLACES){if(linkReady&&!unreadable&&!M.pageById(state,place,selectedPages[place]))setPage(place,activePage(place).id);renderPlace(place);}
+    for(const place of PLACES){
+      const visible=placeVisible(place),previous=selectedPages[place];
+      if(linkReady&&!unreadable&&(SIMPLE_ITEMS?visible:!M.pageById(state,place,previous)))setPage(place,activePage(place).id);
+      renderPlace(place);
+      if(SIMPLE_ITEMS&&visible&&previous!==selectedPages[place])global.revealTechoSubpage?.($(prefix(place)+'Tabs'));
+    }
     global.CollectionCatalogPage?.restoreScroll();
   }
-  function refresh({rightmost=false}={}){
-    if(SIMPLE_ITEMS&&rightmost)pendingDefaultPlace=mode();
-    if(!root)return false;
+  function refresh(){
+    if(!root)return;
     try{state=M.read(global.localStorage,lifeArea);unreadable=false;}catch(error){unreadable=true;console.warn('Techo inventory could not be read:',error);}
-    const place=pendingDefaultPlace,page=place&&!unreadable?rightmostPage(place):null;
-    const changed=Boolean(page&&selectedPages[place]!==page.id);
-    if(changed)setPage(place,page.id);
-    if(linkReady)pendingDefaultPlace='';
     refreshPurchasePrices();
     render();
-    if(page){const nav=$(prefix(place)+'Tabs');nav.scrollLeft=nav.scrollWidth||0;}
-    return changed;
   }
   function refreshPurchasePrices(){
     const E=global.StationeryEventsModel;
@@ -442,7 +453,7 @@
   function back(){
     if(sortPress?.held){finishSortPress(sortPress.kind,sortPress.id,true);return true;}
     if(pagePress?.held){finishPagePress({pointerId:pagePress.pointerId},true);return true;}
-    if(linkedFromEvents&&typeof global.switchTechoTab==='function'){linkedFromEvents=false;global.switchTechoTab('events',{rightmost:false});return true;}
+    if(linkedFromEvents&&typeof global.switchTechoTab==='function'){linkedFromEvents=false;global.switchTechoTab('events');return true;}
     const place=mode(),page=activePage(place);
     if(arrangingPlace===place){arrangingPlace='';renderPageTabs(place);return true;}
     if(place==='system'&&openHistoryPages.has(page.id)){
@@ -457,8 +468,7 @@
       if(bundles.length)expandedStockBundles.delete(bundles.at(-1));else set.delete(id);
       render();return true;
     }
-    const defaultId=SIMPLE_ITEMS?rightmostPage(place).id:M.firstPage(state,place);
-    if(page.id!==defaultId){navigatePage(place,defaultId);return true;}
+    if(!SIMPLE_ITEMS&&page.id!==defaultPage(place).id){navigatePage(place,defaultPage(place).id);return true;}
     return false;
   }
   function commit(change){
@@ -643,9 +653,7 @@
     }
   }
   function revealMirroredSystem(item,previous){
-    if(mirroredStockMember(item)&&item.groupId!==previous?.groupId){
-      setPage('system',item.systemPageId);expandedSystems.add(item.groupId);
-    }
+    if(mirroredStockMember(item)&&item.groupId!==previous?.groupId)expandedSystems.add(item.groupId);
   }
   function revealItem(item,selectPage=false){
     // An item edited from the full STOCK view must remain revealed there even
@@ -653,10 +661,12 @@
     const stayInStock=M.STOCK_IS_HOLDINGS&&mode()==='stock'&&(SIMPLE_ITEMS||M.isPresent(item));
     if(stayInStock||M.placement(item)==='stock'){
       const group=M.stockGroupById(state,item.stockGroupId);if(!group)return;
-      if(selectPage)setPage('stock',group.pageId);expandedStock.add(group.id);
+      if(selectPage&&(!SIMPLE_ITEMS||placeVisible('stock')))setPage('stock',group.pageId);
+      expandedStock.add(group.id);
       if(M.STOCK_BUNDLES&&item.stockBundle)expandedStockBundles.add(stockBundleKey(group.id,item.stockBundle));
     }else{
-      if(selectPage)setPage('system',item.systemPageId);if(item.groupId)expandedSystems.add(item.groupId);else setSectionOpen(item.systemPageId,M.isFinished(item)?'finished':'using');
+      if(selectPage&&(!SIMPLE_ITEMS||placeVisible('system')))setPage('system',item.systemPageId);
+      if(item.groupId)expandedSystems.add(item.groupId);else setSectionOpen(item.systemPageId,M.isFinished(item)?'finished':'using');
     }
   }
   function deleteItem(){
@@ -802,7 +812,7 @@
     try{
       commit(current=>{if(signature(M.itemById(current,id))!==signature(shown))throw new Error('stale');return M.restoreCompletion(current,id);});
       const saved=M.itemById(state,id);
-      setPage('system',saved.systemPageId);if(saved.groupId)expandedSystems.add(saved.groupId);
+      if(saved.groupId)expandedSystems.add(saved.groupId);
       revealItem(saved,true);render();
     }catch(error){showError(error);}
   }
@@ -821,8 +831,8 @@
   }
   function navigatePage(place,id){
     if(!M.pageById(state,place,id))return;
-    if(pendingDefaultPlace===place)pendingDefaultPlace='';
     arrangingPlace='';setPage(place,id);render();global.scrollTo(0,0);
+    if(SIMPLE_ITEMS)global.revealTechoSubpage?.($(prefix(place)+'Tabs'));
   }
   function pageEditorLabels(draft){
     const heading=draft.mode==='heading';
@@ -1133,7 +1143,7 @@
     const item=M.itemById(state,id);if(unreadable||!item)return false;
     const fromEvents=$('viewEvents')?.classList.contains('active');
     const destination=M.placement(item);
-    if(typeof global.switchTechoTab==='function')global.switchTechoTab(destination,{rightmost:false});
+    if(typeof global.switchTechoTab==='function')global.switchTechoTab(destination);
     revealItem(item,true);
     linkedFromEvents=!!fromEvents;render();openItem(id);return true;
   }
@@ -1173,6 +1183,7 @@
     global.addEventListener('liminal-cloud-ready',releaseLink);
     if(!linkReady)Promise.resolve().then(()=>global.CloudSync.whenReady()).then(releaseLink,releaseLink);
     global.addEventListener('omniverse:languagechange',languageChange);refreshLinkedInventory();
+    const place=mode();if(SIMPLE_ITEMS&&placeVisible(place))global.revealTechoSubpage?.($(prefix(place)+'Tabs'));
   }
   global.TechoInventoryPage={mount,refresh,openStoredItem,back,setLifeArea};
 })(window);

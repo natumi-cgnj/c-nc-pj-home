@@ -284,7 +284,8 @@ function eventView(seed,inventory=T.empty(),options={}){
       addEventListener(k,fn){handlers.set(k,fn);},focus(){},showModal(){this.open=true;},close(){this.open=false;handlers.get('close')?.();}};
     nodes.set(id,node);return node;
   }
-  const storage=new MemoryStorage({[M.KEY]:JSON.stringify(seed),[T.KEY]:JSON.stringify(inventory)});
+  element('viewEvents').classList.toggle('active',true);
+  const storage=options.storage||new MemoryStorage({[M.KEY]:JSON.stringify(seed),[T.KEY]:JSON.stringify(inventory)});
   const sessionStorage=options.sessionStorage||new MemoryStorage();
   const w={StationeryEventsModel:M,TechoInventoryModel:T,localStorage:storage,sessionStorage,CloudSync:options.cloudSync,AppLanguage:{uiLanguage:'zh'},
     TechoTags:{render(id,choices,value){element(id).value=String(value??'');element(id+'Tags').choices=choices;}},
@@ -543,54 +544,55 @@ function exhibitionCategories(){
   state=M.setCategoryHeading(state,'in-person','In Person');
   return M.updateEvent(state,'a',{categoryId:'in-person'});
 }
-test('manual EVENT selection survives data refresh and the rightmost page wins on re-entry',()=>{
-  const state=exhibitionCategories(),sessionStorage=new MemoryStorage();
-  const options={sessionStorage};
-  const first=eventView(state,T.empty(),options);
+test('EVENT resumes the manually selected category during use and in a new browser tab',()=>{
+  const state=exhibitionCategories(),first=eventView(state);
   assert.equal(first.element('seLogHeading').textContent,'In Person');
   first.click('category-tab',{id:M.DEFAULT_CATEGORY_ID});
+  first.element('viewEvents').classList.toggle('active',false);
+  first.w.StationeryEventsPage.refresh();
+  first.element('viewEvents').classList.toggle('active',true);
   first.w.StationeryEventsPage.refresh();
   assert.equal(first.element('seLogHeading').textContent,'From Afar');
-  const refreshed=eventView(first.read(),T.empty(),options);
-  assert.equal(refreshed.element('seLogHeading').textContent,'In Person');
-  assert.match(refreshed.element('seLogList').innerHTML,/纸博 A/);
-  assert.doesNotMatch(refreshed.element('seLogList').innerHTML,/市集 B/);
-  assert.equal(refreshed.storage.writes.length,0,'remembering navigation never writes event data');
+  const refreshed=eventView(first.read(),T.empty(),{storage:first.storage});
+  assert.equal(refreshed.element('seLogHeading').textContent,'From Afar');
+  assert.match(refreshed.element('seLogList').innerHTML,/市集 B/);
+  assert.doesNotMatch(refreshed.element('seLogList').innerHTML,/纸博 A/);
+  assert.ok(refreshed.storage.writes.every(key=>key==='stationery_event_view_v2'),'remembering navigation never writes event data');
   refreshed.click('cart');
-  assert.equal(refreshed.element('seCartTab').classList.contains('active'),true);
-  assert.equal(refreshed.w.StationeryEventsPage.refresh({rightmost:true}),true);
-  assert.equal(refreshed.element('seLogHeading').textContent,'In Person');
-  const deleted=eventView(M.removeCategory(refreshed.read(),'in-person'),T.empty(),options);
-  assert.equal(deleted.element('seLogHeading').textContent,'From Afar');
-  assert.deepEqual(JSON.parse(sessionStorage.getItem('stationery_event_view_v2')),{view:'log',categoryId:M.DEFAULT_CATEGORY_ID});
+  const reopened=eventView(refreshed.read(),T.empty(),{storage:refreshed.storage});
+  assert.equal(reopened.element('seCartTab').classList.contains('active'),true);
+  assert.equal(reopened.element('seLogHeading').textContent,'From Afar');
 });
 
-test('cloud startup applies the rightmost EVENT page after the saved order has loaded',()=>{
+test('EVENT waits for the remembered category before falling back to the rightmost page',()=>{
   const state=exhibitionCategories();
-  const sessionStorage=new MemoryStorage({'stationery_event_view_v2':JSON.stringify({view:'cart',categoryId:M.DEFAULT_CATEGORY_ID})});
+  const sessionStorage=new MemoryStorage({'stationery_event_view_v2':JSON.stringify({view:'log',categoryId:'in-person'})});
+  const reordered=M.reorderCategories(state,['in-person',M.DEFAULT_CATEGORY_ID]);
   const startup=eventView(M.empty(),T.empty(),{sessionStorage,cloudSync:{whenReady:()=>new Promise(()=>{})}});
-  assert.equal(JSON.parse(sessionStorage.getItem('stationery_event_view_v2')).view,'cart');
-  startup.storage.setItem(M.KEY,JSON.stringify(state));
+  assert.equal(JSON.parse(sessionStorage.getItem('stationery_event_view_v2')).categoryId,'in-person');
+  startup.storage.setItem(M.KEY,JSON.stringify(reordered));
   startup.emit('liminal-cloud-ready');
   assert.equal(startup.element('seLogHeading').textContent,'In Person');
   assert.match(startup.element('seLogList').innerHTML,/纸博 A/);
 });
 
-test('EVENT uses the current tab order even with an old saved CART selection',()=>{
+test('reordering EVENT keeps the selection and a removed category falls back to the current rightmost',()=>{
   const state=M.addWish(exhibitionCategories(),'a',{name:'购物车里的本子',reason:'sold-out'},'wish');
-  const sessionStorage=new MemoryStorage({'stationery_event_view_v2':JSON.stringify({view:'cart',categoryId:'in-person'})});
+  const sessionStorage=new MemoryStorage({'stationery_event_view_v2':JSON.stringify({view:'log',categoryId:'in-person'})});
   const view=eventView(state,T.empty(),{sessionStorage});
   assert.equal(view.element('seLogView').classList.contains('active'),true);
   assert.equal(view.element('seLogHeading').textContent,'In Person');
   assert.match(view.element('seCartList').innerHTML,/购物车里的本子/);
-  view.storage.setItem(M.KEY,JSON.stringify(M.reorderCategories(state,['in-person',M.DEFAULT_CATEGORY_ID])));
+  const reordered=M.reorderCategories(M.addCategory(state,'Later','later'),['in-person',M.DEFAULT_CATEGORY_ID,'later']);
+  view.storage.setItem(M.KEY,JSON.stringify(reordered));
   const writes=view.storage.writes.length;
   view.w.StationeryEventsPage.refresh();
   assert.equal(view.element('seLogHeading').textContent,'In Person');
-  assert.equal(view.w.StationeryEventsPage.refresh({rightmost:true}),true);
-  assert.equal(view.element('seLogHeading').textContent,'From Afar');
   assert.deepEqual(M.cartRows(view.read()),M.cartRows(state));
   assert.equal(view.storage.writes.length,writes,'changing tabs never writes event or inventory data');
+  view.storage.setItem(M.KEY,JSON.stringify(M.removeCategory(reordered,'in-person')));
+  view.w.StationeryEventsPage.refresh();
+  assert.equal(view.element('seLogHeading').textContent,'Later');
 });
 
 test('CART offers two distinct outcomes while the original event wish can be added back',()=>{

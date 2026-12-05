@@ -268,6 +268,7 @@ assert.deepEqual(JSON.parse(JSON.stringify(state.lists.find(list => list.id === 
 console.log('techo simplified list flow: ok');
 
 windowState.location={href:'https://example.test/techo.html',pathname:'/techo.html',search:'',hash:''};
+storage.delete('techo_last_tab_v1');
 api.initializeTecho();
 assert.equal(document.getElementById('viewSystem').classList.contains('active'),true,'a fresh entrance defaults to SYSTEM');
 api.switchTechoTab('stock');
@@ -296,19 +297,18 @@ windowState.location={href:'https://example.test/techo.html?tab=catalog',pathnam
 api.initializeTecho();
 assert.equal(document.getElementById('viewRef').classList.contains('active'),true,'explicit old catalog links still work');
 
-const defaultPageRequests=[];
-windowState.StationeryEventsPage={refresh({rightmost}){defaultPageRequests.push(['events',rightmost]);return rightmost;}};
-windowState.TechoInventoryPage={mount(){},refresh({rightmost}){
-  const place=document.getElementById('viewInventory').classList.contains('active')?'stock':'system';
-  defaultPageRequests.push([place,rightmost]);return rightmost;
-}};
-api.switchTechoTab('events');api.switchTechoTab('events');
+api.switchTechoTab('events');
 windowState.scrollY=350;
 api.switchTechoTab('stock');
+windowState.scrollY=220;
 api.switchTechoTab('system');
 api.switchTechoTab('events');
-assert.equal(windowState.scrollY,0,'a different subpage starts at the top');
-api.switchTechoTab('stock');api.switchTechoTab('events',{rightmost:false});
-assert.deepEqual(defaultPageRequests,[['events',true],['events',false],['stock',true],['system',true],['events',true],['stock',true],['events',false]],'each re-entry asks for the current rightmost tab, while existing navigation can preserve its origin');
+assert.equal(windowState.scrollY,350,'switching back restores the EVENT scroll');
+api.switchTechoTab('stock');
+assert.equal(windowState.scrollY,220,'STOCK has its own scroll');
+windowState.location={href:'https://example.test/techo.html',pathname:'/techo.html',search:'',hash:''};
 api.initializeTecho();
-assert.deepEqual(defaultPageRequests.at(-1),['events',true],'a fresh load uses the same default');
+assert.equal(document.getElementById('viewInventory').classList.contains('active'),true,'a plain URL reopens the last main tab');
+windowState.location={href:'https://example.test/techo.html?tab=events',pathname:'/techo.html',search:'?tab=events',hash:''};
+api.initializeTecho();
+assert.equal(document.getElementById('viewEvents').classList.contains('active'),true,'an explicit link takes precedence');

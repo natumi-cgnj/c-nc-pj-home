@@ -239,7 +239,7 @@ test('the stock collections, sets and individual items support isolated persiste
   assert.throws(()=>inv.reorder(state,systemSpec,systems,systems),/stale/);
 });
 
-function workView(seed,initial='system',priorSession=null,model=inv,catalog=null){
+function workView(seed,initial='system',priorSession=null,model=inv,catalog=null,priorStorage=null){
   const vm=require('node:vm'),nodes=new Map(),handlers=new Map(),listeners=new Map(),timers=new Map(),switches=[];
   let seq=0,capture=null;
   function node(id){
@@ -253,7 +253,7 @@ function workView(seed,initial='system',priorSession=null,model=inv,catalog=null
       focus(){},showModal(){this.open=true;},close(){this.open=false;handlers.get(id+':close')?.();}};
     nodes.set(id,el);return el;
   }
-  const storage={data:new Map([[model.KEY,JSON.stringify(seed)]]),writes:0,getItem(key){return this.data.get(key)??null;},setItem(key,value){this.data.set(key,value);this.writes++;}};
+  const storage=priorStorage||{data:new Map([[model.KEY,JSON.stringify(seed)]]),writes:0,getItem(key){return this.data.get(key)??null;},setItem(key,value){this.data.set(key,value);if(key===model.KEY)this.writes++;}};
   const sessionStorage=priorSession||{data:new Map(),getItem(key){return this.data.get(key)??null;},setItem(key,value){this.data.set(key,value);}};
   function setMode(key){node('viewSystem').classList.toggle('active',key==='system');node('viewInventory').classList.toggle('active',key==='stock');node('viewEvents').classList.toggle('active',key==='events');}
   setMode(initial);
@@ -697,6 +697,7 @@ test('editing and reclassifying a system member from STOCK preserves its current
   seed=inv.saveGroup(seed,{name:'Daily system',primaryId:'notebook-a',memberIds:['tape'],pageId:'daily-page'},null,'daily-system');
   const v=workView(seed,'stock'),old=inv.itemById(v.read(),'tape');
   const stockGroup=old.stockGroupId;
+  v.click('page-tab',{place:'stock',id:inv.stockGroupById(seed,stockGroup).pageId},'viewInventory');
   v.click('toggle-stock-group',{id:stockGroup},'viewInventory');
   assert.match(v.node('ivStockList').innerHTML,/mt 纸胶带/);
   v.click('edit-item',{id:'tape'},'viewInventory');
@@ -766,7 +767,7 @@ test('Doll, Fandom and Etc use the same complete physical holdings view, preserv
     assert.equal(M.isPresent(M.itemById(state,'spent')),false);
     const page=readModulePage(module);
     assert.ok(page.includes('techo-inventory-model.js?v=20261205-choice-cleanup1'));
-    assert.ok(page.includes('techo-inventory.js?v='+(module==='techo'?'20261205-rightmost1':'20261205-choice-cleanup1')));
+    assert.ok(page.includes('techo-inventory.js?v='+(module==='techo'?'20261205-resume1':'20261205-choice-cleanup1')));
     assert.ok(page.includes('techo-inventory.css?v='+(module==='techo'?'20261205-stock-picker1':'20261205-use-progress1')));
   }
   function readModulePage(module){return fs.readFileSync(path.join(__dirname,'..',module==='doll'?'bjd.html':module+'.html'),'utf8');}
@@ -1086,16 +1087,23 @@ test('old standalone use is projected into a real SYSTEM column without writes, 
 });
 
 test('STOCK grid and edit dialog can activate into the matching SYSTEM and stop use without losing the item',()=>{
-  const seed=mirrorPens(true),v=workView(seed,'stock');
+  const seed=inv.addPage(mirrorPens(true),'system','Desk','desk'),v=workView(seed,'system');
   const stock=()=>v.node('ivStockList').innerHTML,system=()=>v.node('ivSystemList').innerHTML;
+  v.window.TechoInventoryPage.refresh();
+  assert.equal(v.node('ivSystemHeading').textContent,'Desk');
+  v.setMode('stock');
   v.click('page-tab',{place:'stock',id:'pen-stock'},'viewInventory');
   v.click('toggle-stock-group',{id:'zig'},'viewInventory');
   v.click('toggle-stock-bundle',{stockGroup:'zig',stockBundle:'双头系列'},'viewInventory');
   v.click('toggle-use',{id:'yellow'},'viewInventory');
   const first=v.read(),groupId=inv.itemById(first,'yellow').groupId;
-  assert.ok(groupId);assert.equal(v.node('ivStockHeading').textContent,'Color Pens');assert.equal(v.node('ivSystemHeading').textContent,'In-use pens');
+  assert.ok(groupId);assert.equal(v.node('ivStockHeading').textContent,'Color Pens');
+  v.setMode('system');v.window.TechoInventoryPage.refresh();
+  assert.equal(v.node('ivSystemHeading').textContent,'Desk','activation from STOCK leaves the last SYSTEM page selected');
+  v.click('page-tab',{place:'system',id:'pen-system'},'viewSystem');
   assert.match(system(),/黄色双头笔/);assert.doesNotMatch(system(),/银色双头笔|备用笔/);
   assert.match(stock(),/data-action="toggle-use" data-id="yellow" aria-pressed="true"/);
+  v.setMode('stock');
   v.click('toggle-use',{id:'yellow'},'viewInventory');
   assert.equal(inv.itemById(v.read(),'yellow').groupId,null);
   assert.equal(inv.itemById(v.read(),'yellow').inUse,false);
@@ -1266,24 +1274,27 @@ test('a completed grid item stays in its original STOCK column without a progres
   v.setMode('system');assert.match(v.node('ivSystemList').innerHTML,/iv-progress-dot s0/);
 });
 
-test('STOCK and SYSTEM use the latest rightmost page on entry and leave manual selection alone on data refresh',()=>{
+test('STOCK and SYSTEM remember their selected page across switches, reordering and a new browser tab',()=>{
   let seed=inv.addPage(fixture(),'stock','Right Stock','right-stock');
   seed=inv.addPage(seed,'system','Right System','right-system');
   for(const place of ['stock','system']){
     const v=workView(seed,place),first=inv.firstPage(seed,place),last='right-'+place;
     const surface=place==='stock'?'viewInventory':'viewSystem',heading=()=>v.node(place==='stock'?'ivStockHeading':'ivSystemHeading').textContent;
     const pageHeading=id=>inv.pageById(seed,place,id).heading;
-    assert.equal(v.window.TechoInventoryPage.refresh({rightmost:true}),true);
     assert.equal(heading(),pageHeading(last));
     v.click('page-tab',{place,id:first},surface);v.window.TechoInventoryPage.refresh();
+    assert.equal(heading(),pageHeading(first));
+    v.setMode('events');v.window.TechoInventoryPage.refresh();
+    v.setMode(place);v.window.TechoInventoryPage.refresh();
     assert.equal(heading(),pageHeading(first));
     v.click('page-tab',{place,id:last},surface);
     const drag=v.dragPage(place,last);drag.move(-50);drag.finish();
     assert.equal(inv.pages(v.read(),place).at(-1).id,first);
     assert.equal(heading(),pageHeading(last));
     const writes=v.storage.writes;
-    assert.equal(v.window.TechoInventoryPage.refresh({rightmost:true}),true);
-    assert.equal(heading(),pageHeading(first));
+    v.window.TechoInventoryPage.refresh();
+    const reopened=workView(v.read(),place,null,inv,null,v.storage);
+    assert.equal(reopened.node(place==='stock'?'ivStockHeading':'ivSystemHeading').textContent,pageHeading(last));
     assert.equal(v.storage.writes,writes);
   }
 });

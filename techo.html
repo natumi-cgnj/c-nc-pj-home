@@ -377,9 +377,9 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
 <script src="cloud-sync.js?v=20261130-photo-lanes1"></script>
 <script src="techo-inventory-model.js?v=20261205-choice-cleanup1"></script>
 <script src="techo-tags.js?v=20261129-refinement1"></script>
-<script src="techo-inventory.js?v=20261205-rightmost1"></script>
+<script src="techo-inventory.js?v=20261205-resume1"></script>
 <script src="stationery-events-model.js?v=20261205-bundle-rename1"></script>
-<script src="stationery-events.js?v=20261205-rightmost1"></script>
+<script src="stationery-events.js?v=20261205-resume1"></script>
 <script src="app-back.js?v=20261130-photo-lanes1"></script>
 <script>
 'use strict';
@@ -399,6 +399,7 @@ let itemGridScroll=0;
 let refItemArrangeMode=false,refItemArrangeScope='list',refItemPressState=null,refItemDragState=null,refItemClickSuppressedUntil=0;
 let categoryDrafts=[],categoryManagerOriginals=[];
 const techoTabState={events:{view:'viewEvents',scroll:0},stock:{view:'viewInventory',scroll:0},system:{view:'viewSystem',scroll:0},items:{view:'viewItems',scroll:0},list:{view:'viewRef',scroll:0}};
+const mainTechoTabs=['events','stock','system'],lastTechoTabKey='techo_last_tab_v1';
 
 function legacyListItemWasChecked(projectId,item,catalogs){
   if(typeof item.checked==='boolean')return item.checked;
@@ -584,17 +585,26 @@ function rememberTechoTabState(){
   if(key==='list'){state.refId=curRefId;if(view==='viewRefDetail')rememberRefDetailScroll();}
   else if(view==='viewItems')itemGridScroll=state.scroll;
 }
+function revealTechoSubpage(nav){
+  const tab=nav?.querySelector('[aria-current="page"]');
+  if(!tab||!nav.clientWidth)return;
+  const visible=nav.getBoundingClientRect(),selected=tab.getBoundingClientRect();
+  if(selected.left<visible.left)nav.scrollLeft+=selected.left-visible.left;
+  else if(selected.right>visible.right)nav.scrollLeft+=selected.right-visible.right;
+}
 function showView(id,options){
   const target=document.getElementById(id),preserve=!!(options&&options.preserveScroll);
-  const rightmost=!!options?.rightmost;
-  if(!preserve||!target.classList.contains('active')){document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));target.classList.add('active');}
+  const switching=!target.classList.contains('active');
+  if(!preserve||switching){document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));target.classList.add('active');}
   syncTechoTabs(id);
-  let pageChanged=false;
-  if(id==='viewEvents')pageChanged=window.StationeryEventsPage?.refresh({rightmost});
-  else if(id==='viewInventory'||id==='viewSystem')pageChanged=window.TechoInventoryPage?.refresh({rightmost});
+  if(id==='viewEvents')window.StationeryEventsPage?.refresh();
+  else if(id==='viewInventory'||id==='viewSystem')window.TechoInventoryPage?.refresh();
   const key=tabKeyForView(id),state=techoTabState[key];state.view=id;if(key==='list'&&(id==='viewRefDetail'||id==='viewRefItemDetail'))state.refId=curRefId;if(id==='viewRefItemDetail')state.itemId=curRefItemId;
+  if(mainTechoTabs.includes(key)){
+    try{if(localStorage.getItem(lastTechoTabKey)!==key)localStorage.setItem(lastTechoTabKey,key);}catch{}
+    if(switching||!preserve)revealTechoSubpage(target.querySelector('.se-tabs'));
+  }
   if(!preserve)window.scrollTo(0,0);
-  return pageChanged;
 }
 function tabKeyForView(id){return id==='viewEvents'?'events':id==='viewInventory'?'stock':id==='viewSystem'?'system':id==='viewRefItemDetail'?curGridItemScope:(id==='viewRef'||id==='viewRefDetail'?'list':'items');}
 function syncTechoTabs(viewId){
@@ -604,26 +614,25 @@ function syncTechoTabs(viewId){
 function rememberTechoPage(key){
   try{const url=new URL(window.location.href);url.searchParams.delete('inventoryItem');url.searchParams.set('tab',key);window.history.replaceState(window.history.state,'',url.pathname+url.search+url.hash);}catch{}
 }
-function switchTechoTab(key,{rightmost=true}={}){
+function switchTechoTab(key){
   if(key==='catalog')key='list';
   if(key==='inventory')key='stock';
   if(key==='event')key='events';
   if(!techoTabState[key])key='system';
-  const previousView=activeTechoViewId();
   rememberTechoTabState();const state=techoTabState[key];
   rememberTechoPage(key);
   if(state.view==='viewRefItemDetail'&&state.itemId&&(key==='items'||state.refId)){if(key==='list')curRefId=state.refId;openGridItemDetail(key,state.itemId,{restoreScroll:state.scroll});return;}
   if(key==='list'&&state.view==='viewRefDetail'&&state.refId){openRefDetail(state.refId,{restoreScroll:state.scroll});return;}
   const destination=key==='events'?'viewEvents':key==='stock'?'viewInventory':key==='system'?'viewSystem':key==='list'?'viewRef':'viewItems';
-  navTo(destination,{restoreScroll:state.scroll,rightmost:rightmost&&previousView!==destination});
+  navTo(destination,{restoreScroll:state.scroll});
 }
 function navTo(id,options){
   if(id!=='viewRef'&&refProjectArrangeMode)setRefProjectArrangeMode(false);
   const arrangeView=refItemArrangeScope==='items'?'viewItems':'viewRefDetail';if(id!==arrangeView&&refItemArrangeMode)setRefItemArrangeMode(false);
   const restoring=!!(options&&options.restoreScroll!==undefined),target=restoring?Math.max(0,Number(options.restoreScroll)||0):0;
-  const pageChanged=showView(id,{preserveScroll:restoring,rightmost:options?.rightmost});
+  showView(id,restoring?{preserveScroll:true}:undefined);
   if(id==='viewItems')renderItems();else if(id==='viewRef')renderRefList();
-  if(restoring)restoreDetailScroll(pageChanged?0:target);
+  if(restoring)restoreDetailScroll(target);
 }
 
 /* ═══ ITEMS VIEW ═══ */
@@ -1326,9 +1335,11 @@ function exportData(){
 function initializeTecho(){
   load();
   const params=new URLSearchParams(window.location.search);
-  const tab=params.has('inventoryItem')?'stock':params.get('tab');
+  let previous=null;
+  try{previous=localStorage.getItem(lastTechoTabKey);}catch{}
+  const tab=params.has('inventoryItem')?'stock':params.get('tab')||(mainTechoTabs.includes(previous)?previous:null);
   const first=tab==='stock'||tab==='inventory'?'viewInventory':tab==='events'||tab==='event'?'viewEvents':tab==='items'?'viewItems':(tab==='list'||tab==='catalog')?'viewRef':'viewSystem';
-  showView(first,{rightmost:!params.has('inventoryItem')});
+  showView(first);
   window.TechoInventoryPage?.mount();
   if(first==='viewItems')renderItems();
   else if(first==='viewRef')renderRefList();

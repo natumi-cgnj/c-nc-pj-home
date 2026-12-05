@@ -1718,3 +1718,10 @@ Keep each head and torso about the SAME SIZE as its reference counterpart. Prese
 - 进入或切回 EVENT、STOCK、SYSTEM 时，按当前排序打开最右分页，窄屏同步滚到其标签。当前页手动选择及从物品回到来源的导航沿用各自入口。
 - 验证 WISH LIST 首次保存沿用同一次存档加入 CART。已暂存心愿显示「已在 CART」，点它展开并定位对应物品。编辑处理过的心愿时保留其移出结果。
 - 125 项相关检查通过，全量 14 项基线失败与改动前相同。393px 浏览器预览验证了首次保存、定位心愿和三个入口在两套分页顺序下的默认页面。
+
+## 2026-12-05｜Techo 返回上次看的分页
+
+- Codex 基于 `243af20` 在 `fix/techo-resume-page` 更新 `techo.html`、`stationery-events.js`、`techo-inventory.js` 和相关测试。提交见本条所在提交。
+- EVENT、STOCK、SYSTEM 各自记住选中的分页，CART 也可恢复。来回切换恢复各自的页面和滚动位置。首次进入某个 Tab 时使用当前最右分页。
+- 从首页重新打开 Techo 时，同一浏览器恢复上次的主 Tab 和分页。指定 Tab 或物品的链接仍可直接打开目标。STOCK 的使用操作保留 SYSTEM 最近打开的分页。
+- 125 项相关测试通过，全量 14 项基线失败与改动前一致。393px 独立浏览器预览验证首次定位、三个 Tab 之间切换、列表滚动原位恢复，以及新浏览器标签页恢复 CART 和各分页。

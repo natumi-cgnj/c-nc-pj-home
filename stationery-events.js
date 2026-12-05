@@ -110,23 +110,25 @@
   let syncPending=typeof global.CloudSync?.whenReady==='function';
   const mutations=new Set(['new-category','delete-tab','new-event','edit-event','edit-summary','add-purchase','add-wish','edit-purchase','edit-wish','toggle-cart','add-cart-item','edit-cart-item','resolve-cart']);
   const VIEW_KEY=T.ARCHIVE==='techo'?'stationery_event_view_v2':T.ARCHIVE+'_event_view_v1';
-  function readViewSelection(){
+  const viewStores=()=>SIMPLE_ITEMS?[global.sessionStorage,global.localStorage]:[global.sessionStorage];
+  const eventVisible=()=>$('viewEvents')?.classList.contains('active');
+  function readViewSelection(storage){
     try{
-      const saved=JSON.parse(global.sessionStorage?.getItem(VIEW_KEY)||'null');
+      const saved=JSON.parse(storage?.getItem(VIEW_KEY)||'null');
       if(saved&&['log','cart'].includes(saved.view)&&typeof saved.categoryId==='string')return saved;
     }catch{}
     return null;
   }
-  const savedView=readViewSelection();
+  const savedView=viewStores().map(readViewSelection).find(Boolean);
   let restoringView=true;
-  let view=SIMPLE_ITEMS?'log':savedView?.view||'log',activeCategoryId=SIMPLE_ITEMS?null:savedView?.categoryId||null,cartOrigin=null;
+  let view=savedView?.view||'log',activeCategoryId=savedView?.categoryId||null,cartOrigin=null;
   function rememberView(){
-    if(restoringView||logError||!M.categoryById(state,activeCategoryId))return;
-    try{
-      const collapsed=SIMPLE_ITEMS&&closedCartGroups.size?{closedCartGroups:[...closedCartGroups]}:{};
-      const value=JSON.stringify({view,categoryId:activeCategoryId,...collapsed}),storage=global.sessionStorage;
-      if(storage&&storage.getItem(VIEW_KEY)!==value)storage.setItem(VIEW_KEY,value);
-    }catch{}
+    if(restoringView||syncPending||logError||!M.categoryById(state,activeCategoryId)||SIMPLE_ITEMS&&!eventVisible())return;
+    const collapsed=SIMPLE_ITEMS&&closedCartGroups.size?{closedCartGroups:[...closedCartGroups]}:{};
+    const value=JSON.stringify({view,categoryId:activeCategoryId,...collapsed});
+    for(const storage of viewStores()){
+      try{if(storage&&storage.getItem(VIEW_KEY)!==value)storage.setItem(VIEW_KEY,value);}catch{}
+    }
   }
   const storedFolds=SIMPLE_ITEMS&&Array.isArray(savedView?.closedCartGroups)?savedView.closedCartGroups.filter(name=>typeof name==='string'):[];
   const expandedIds=new Set(),foldStates=new Map(),closedCartGroups=new Set(storedFolds);
@@ -372,6 +374,7 @@
   function navigate(next,categoryId=activeCategoryId){
     restoringView=false;view=next;activeCategoryId=categoryId||defaultCategory();cartOrigin=null;arranging=false;render();
     if(next==='cart')$('seTabs').scrollLeft=0;
+    else if(SIMPLE_ITEMS)global.revealTechoSubpage?.($('seTabs'));
     global.scrollTo(0,0);
   }
   function openCart(){
@@ -404,24 +407,17 @@
     const record=M.eventById(state,id);cartOrigin={id,wasOpen:expandedIds.has(id),wasWishOpen:folds(id).sections.has('missed'),previousCategoryId:activeCategoryId};
     restoringView=false;activeCategoryId=record.categoryId;expandedIds.add(id);folds(id).sections.add('missed');view='log';render();revealRow(id);
   }
-  function refresh({rightmost=false}={}){
+  function refresh(){
     try{state=M.read(global.localStorage);logError=false;}catch(error){logError=true;console.warn('Stationery event log read failed',error);}
     try{inventory=T.read(global.localStorage);inventoryError=false;}catch(error){inventoryError=true;console.warn('Techo read failed',error);}
-    if(SIMPLE_ITEMS&&rightmost&&syncPending)restoringView=true;
-    const selectDefault=!logError&&SIMPLE_ITEMS&&(restoringView||rightmost);
-    let changed=false;
-    if(selectDefault){
-      const id=defaultCategory();
-      changed=view!=='log'||activeCategoryId!==id;
-      view='log';activeCategoryId=id;cartOrigin=null;arranging=false;
-    }else if(!logError&&restoringView){
+    const restore=!logError&&restoringView,previousCategory=activeCategoryId;
+    if(restore){
       activeCategoryId=M.categoryById(state,savedView?.categoryId)?savedView.categoryId:defaultCategory();
       view=savedView?.view||'log';
+      if(!syncPending&&(!SIMPLE_ITEMS||eventVisible()))restoringView=false;
     }
-    if(!logError&&!syncPending)restoringView=false;
     render();
-    if(selectDefault){const nav=$('seTabs');nav.scrollLeft=nav.scrollWidth||0;}
-    return changed;
+    if(SIMPLE_ITEMS&&eventVisible()&&(restore||previousCategory!==activeCategoryId))global.revealTechoSubpage?.($('seTabs'));
   }
   function commit(change,afterSave){
     const current=M.read(global.localStorage),next=change(current);
@@ -520,7 +516,7 @@
         if(signature(current.categories.map(c=>c.id))!==signature(order))throw new Error('stale');
         return M.removeCategory(current,id);
       });
-      if(wasActive)navigate('log',firstCategory());
+      if(wasActive)navigate('log',defaultCategory());
       toast('deleted');
     }catch(error){report(error);}
   }
@@ -669,7 +665,7 @@
     const show=itemDraft.type==='purchase'&&!itemDraft.id&&!$('seExisting').value;
     $('seStockPlacementField').hidden=!show;
     if(!show)return;
-    let storedPage='';try{storedPage=global.sessionStorage?.getItem('techo_stock_page_v1')||'';}catch{}
+    let storedPage='';try{storedPage=global.sessionStorage?.getItem('techo_stock_page_v1')||global.localStorage.getItem('techo_stock_page_v1')||'';}catch{}
     const page=T.pageById(inventory,'stock',$('seItemStockPage').value)||T.pageById(inventory,'stock',storedPage)||T.pages(inventory,'stock')[0];
     renderTags('seItemStockPage',T.pages(inventory,'stock').map(entry=>tag(entry.id,entry.name)),page.id);
     const groups=T.stockGroupsInPage(inventory,page.id),selected=$('seItemStockGroup').value,fallback=groups.find(group=>group.name==='Uncategorized');
@@ -1046,7 +1042,7 @@
     if(cartOrigin){if(!cartOrigin.wasOpen)expandedIds.delete(cartOrigin.id);if(!cartOrigin.wasWishOpen)folds(cartOrigin.id).sections.delete('missed');navigate('cart',cartOrigin.previousCategoryId);return true;}
     const visible=[...expandedIds].filter(id=>M.eventById(state,id)?.categoryId===activeCategoryId);
     if(visible.length){const id=visible.at(-1);expandedIds.delete(id);render();revealRow(id);return true;}
-    if(activeCategoryId!==defaultCategory()){navigate('log',defaultCategory());return true;}
+    if(!SIMPLE_ITEMS&&activeCategoryId!==defaultCategory()){navigate('log',defaultCategory());return true;}
     return false;
   }
   global.StationeryEventsPage=Object.freeze({refresh,back,openCart});
