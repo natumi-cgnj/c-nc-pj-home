@@ -24,7 +24,6 @@
     spend:['物品花销','物品購入額','Item spending'],
     bundle:['合并分组（选填）','まとめるグループ（任意）','Group (optional)'],
     editBundle:['编辑子分组','グループ名を編集','Rename group'],bundleName:['分组名','グループ名','Group name'],
-    editBundleGesture:['双击改名','ダブルクリックで名前を変更','Double-click to rename'],
     invalidBundle:['请填写分组名','グループ名を入力してください','Enter a group name'],
     duplicateBundle:['这个分组名已存在','同じグループ名があります','This group name already exists'],
     cartGroup:['CART 分组（选填）','CART グループ（任意）','CART group (optional)'],
@@ -310,7 +309,7 @@
     return M.purchaseGroups(event).map(block=>{
       if(!block.group)return purchasedRow(block.rows[0],event);
       const group=block.group,items=block.rows,open=folds(event.id).bundles.has(group),id=foldId('bundle',event.id,group);
-      const editAttrs=SIMPLE_ITEMS?` title="${h('editBundleGesture')}" aria-keyshortcuts="F2"`:'';
+      const editAttrs=SIMPLE_ITEMS?' aria-keyshortcuts="F2"':'';
       return `<div class="se-purchase-bundle"${sortKeyAttr(block.key)}><button type="button" class="se-bundle-toggle" data-sort-handle data-action="toggle-bundle" data-event="${e(event.id)}" data-bundle="${e(group)}" aria-expanded="${open}" aria-controls="${e(id)}"${editAttrs}><span>${e(group)}</span><span class="se-row-price">${e(totalAmount(M.spending(items)))}</span></button><div class="se-bundle-items" id="${e(id)}"${sortAttrs('purchase-group',event.id,group)}${open?'':' hidden'}>${open?items.map(item=>purchasedRow(item,event)).join(''):''}</div></div>`;
     }).join('');
   }

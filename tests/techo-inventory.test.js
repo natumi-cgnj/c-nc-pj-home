@@ -816,7 +816,7 @@ test('Doll, Fandom and Etc use the same complete physical holdings view, preserv
     const page=readModulePage(module);
     const version=module==='techo'?'20261205-history-columns1':'20261205-choice-cleanup1';
     assert.ok(page.includes('techo-inventory-model.js?v='+version));
-    assert.ok(page.includes('techo-inventory.js?v='+(module==='techo'?'20261205-remember-folds1':version)));
+    assert.ok(page.includes('techo-inventory.js?v='+(module==='techo'?'20261206-rename-hover1':version)));
     assert.ok(page.includes('techo-inventory.css?v='+(module==='techo'?'20261205-stock-picker1':'20261205-use-progress1')));
   }
   function readModulePage(module){return fs.readFileSync(path.join(__dirname,'..',module==='doll'?'bjd.html':module+'.html'),'utf8');}
@@ -1693,7 +1693,8 @@ test('Techo column taps fold immediately, double taps edit from either fold stat
     const tap=(stamp,detail=1)=>{v.emitGlobal('pointerdown',{target:{closest:()=>({dataset:{action,id}})},button:0});v.click(action,{id},surface,{timeStamp:stamp,detail});};
     const native=(type,extra={})=>v.gesture(type,action,{id},surface,extra);
     assert.equal(open(),false);
-    assert.match(markup(),/title="双击编辑栏目" aria-keyshortcuts="F2"/);
+    const header=markup().match(new RegExp('<button[^>]*data-action="'+action+'" data-id="'+id+'"[^>]*>'))?.[0]||'';
+    assert.match(header,/aria-keyshortcuts="F2"/);assert.doesNotMatch(header,/\btitle=/);
     tap(1000);assert.equal(open(),true);assert.equal(v.node('ivGroupDialog').open,false);
     assert.doesNotMatch(markup(),/data-action="edit-group"|class="se-expanded-tools/);
     assert.match(markup(),/class="iv-detail-heading iv-detail-heading-untitled"><button[^>]*data-action="add-item"/);

@@ -377,9 +377,9 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
 <script src="cloud-sync.js?v=20261130-photo-lanes1"></script>
 <script src="techo-inventory-model.js?v=20261205-history-columns1"></script>
 <script src="techo-tags.js?v=20261129-refinement1"></script>
-<script src="techo-inventory.js?v=20261205-remember-folds1"></script>
+<script src="techo-inventory.js?v=20261206-rename-hover1"></script>
 <script src="stationery-events-model.js?v=20261205-shared-items1"></script>
-<script src="stationery-events.js?v=20261205-remember-folds1"></script>
+<script src="stationery-events.js?v=20261206-rename-hover1"></script>
 <script src="app-back.js?v=20261130-photo-lanes1"></script>
 <script>
 'use strict';
@@ -810,7 +810,7 @@ function renderGridProject(scope,gridId){
     project.sections.forEach((sec,sectionIdx)=>{
       const count=Math.max(0,parseInt(sec.count)||0);
       const collapseKey=gridSectionCollapseKey(scope,project,sec,sectionIdx),collapsed=!!db.sectionCollapsed[collapseKey];
-      html+=`<div class="section-fold${collapsed?' collapsed':''}"><button type="button" class="section-divider" data-section-key="${esc(collapseKey)}" aria-expanded="${collapsed?'false':'true'}" onclick="toggleGridSectionFold(this)"><span class="section-divider-line" aria-hidden="true"></span><span class="section-divider-center"><span class="section-divider-label" title="Double-click to edit section" ondblclick="event.stopPropagation();openGridSectionQuick('${scope}',${sectionIdx})">${esc(sec.name||('Section '+(sectionIdx+1)))}</span><span class="section-divider-arrow" aria-hidden="true">▼</span></span><span class="section-divider-line" aria-hidden="true"></span></button>`;
+      html+=`<div class="section-fold${collapsed?' collapsed':''}"><button type="button" class="section-divider" data-section-key="${esc(collapseKey)}" aria-expanded="${collapsed?'false':'true'}" onclick="toggleGridSectionFold(this)"><span class="section-divider-line" aria-hidden="true"></span><span class="section-divider-center"><span class="section-divider-label" ondblclick="event.stopPropagation();openGridSectionQuick('${scope}',${sectionIdx})">${esc(sec.name||('Section '+(sectionIdx+1)))}</span><span class="section-divider-arrow" aria-hidden="true">▼</span></span><span class="section-divider-line" aria-hidden="true"></span></button>`;
       html+=renderGridSectionRows(scope,project,sec,offset)+'</div>';
       offset+=count;
     });

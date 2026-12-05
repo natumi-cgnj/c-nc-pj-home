@@ -259,6 +259,8 @@ const mixedSection = state.lists.find(list => list.id === 'mixed-list').sections
 assert.deepEqual(JSON.parse(JSON.stringify(mixedSection.rows)), [{cols: 5, count: 5}, {cols: 6, count: 6}, {cols: 4, count: 4}], 'each newly added row stores its independently selected column count');
 assert.equal(mixedSection.count, 15, 'adding rows creates exactly the selected number of item slots');
 const mixedGrid = document.getElementById('refDetailGrid').innerHTML;
+assert.match(mixedGrid, /class="section-divider-label" ondblclick="event\.stopPropagation\(\);openGridSectionQuick/);
+assert.doesNotMatch(mixedGrid, /title="Double-click to edit section"/);
 assert.match(mixedGrid, /repeat\(5,1fr\)[\s\S]*repeat\(6,1fr\)[\s\S]*repeat\(4,1fr\)/, 'one section renders its 5-, 6-, and 4-column rows independently');
 assert.equal((mixedGrid.match(/data-section-row=/g) || []).length, 3, 'a third row appears only after it is explicitly added');
 api.openEditRef();

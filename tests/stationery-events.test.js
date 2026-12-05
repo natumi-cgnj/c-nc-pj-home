@@ -790,6 +790,8 @@ test('double-clicking a SHOPPING subgroup renames all its members and keeps its 
   const html=()=>v.element('seLogList').innerHTML;
   v.click('category-tab',{id:M.DEFAULT_CATEGORY_ID});
   v.click('open-event',{id:'a'});v.click('toggle-section',{event:'a',section:'bought'});
+  const toggle=html().match(/<button[^>]*data-action="toggle-bundle"[^>]*data-bundle="零碎"[^>]*>/)?.[0]||'';
+  assert.match(toggle,/aria-keyshortcuts="F2"/);assert.doesNotMatch(toggle,/\btitle=/);
   v.click('toggle-bundle',group,1);v.runTimers(400);
   assert.match(html(),/data-bundle="零碎" aria-expanded="true"/);
   v.click('toggle-bundle',group,1);v.click('toggle-bundle',group,2);v.runTimers(400);

@@ -375,7 +375,7 @@
     const detail=open?tools+detailBody(physicalRows(block.items,group.layout,'stock'),sortAttrs('stock-bundle',group.pageId,group.id,block.bundle),group.layout):'';
     return '<div class="se-purchase-bundle iv-stock-bundle"'+sortKeyAttr(block.key)+'><button type="button" class="se-bundle-toggle" data-iv-sort-handle data-action="toggle-stock-bundle" '+attrs+' aria-expanded="'+open+'" aria-controls="'+dataValue(panel)+'"><span>'+esc(block.bundle)+'</span>'+collectionSpend(block.items,'se-row-price')+'</button><div id="'+dataValue(panel)+'"'+(open?'':' hidden')+'>'+(open?detail:'')+'</div></div>';
   }
-  const columnEditAttrs=()=>' title="'+h('editGroupGesture')+'" aria-keyshortcuts="F2"';
+  const columnEditAttrs=()=>(SIMPLE_ITEMS?'':' title="'+h('editGroupGesture')+'"')+' aria-keyshortcuts="F2"';
   function stockColumnCard(name,cover,attrs,spend){
     return '<button type="button" class="se-event-card iv-system-card" '+attrs+'><span class="iv-system-cover">'+media(cover)+'</span><span class="se-event-info"><strong class="se-event-name">'+esc(name)+'</strong></span>'+spend+'</button>';
   }
