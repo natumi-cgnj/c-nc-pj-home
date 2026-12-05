@@ -44,7 +44,7 @@ test('STOCK and SYSTEM use compact square collection covers without changing EVE
   assert.match(css,/@media\(min-width:900px\)\{\.iv-system-cover\{width:84px;flex-basis:84px\}/);
   assert.match(css,/@media\(max-width:599px\)\{\s*\.iv-system-cover\{width:66px;flex-basis:66px\}/);
   assert.match(event,/\.se-poster\{[^}]*aspect-ratio:3\/4/);
-  assert.match(html,/techo-inventory\.css\?v=20261205-use-progress1/);
+  assert.match(html,/techo-inventory\.css\?v=20261205-stock-picker1/);
 });
 test('expanded collection details use the light shopping bundle treatment rather than full-width sections',()=>{
   const css=read('techo-inventory.css'),event=read('stationery-events.css'),js=read('techo-inventory.js'),html=read('techo.html');
@@ -54,7 +54,7 @@ test('expanded collection details use the light shopping bundle treatment rather
   assert.match(css,/\.iv-detail-heading\.iv-detail-heading-untitled\{justify-content:flex-end\}/);
   assert.match(css,/\.iv-detail-group \.se-bundle-items>\.se-item-row\{padding-block:8px\}/);
   assert.match(event,/\.se-bundle-items\{padding-left:13px;border-left:1px solid var\(--se-section-rule\)\}/);
-  assert.match(html,/techo-inventory\.js\?v=20261205-choice-cleanup1/);
+  assert.match(html,/techo-inventory\.js\?v=20261205-stock-picker1/);
 });
 test('shared tag selections preserve exact custom text and dispatch the original field change',()=>{
   const subscribers=new Map(),events=[];

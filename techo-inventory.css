@@ -44,6 +44,8 @@
 .iv-row-actions .iv-state-tag{font-size:10px;min-height:28px;padding:4px 8px;border-radius:4px;background:#fff;border-color:#ece9e5;color:#a39d94;white-space:nowrap}
 .iv-row-actions .iv-state-tag[aria-pressed=true],.iv-row-actions .iv-static-state{color:#a58349;border-color:#e6cb9e;background:#fffaf0}
 .iv-row-actions .iv-static-state{cursor:default}
+.iv-stock-row-actions{flex-wrap:nowrap;column-gap:9px}
+.iv-stock-row-actions .iv-stock-item-price{flex:0 1 auto;min-width:3.3em;max-width:none}
 /* Same small gold circle as the nutrition check-in, extended to five fill levels. */
 .iv-progress{appearance:none;-webkit-appearance:none;display:grid;place-items:center;width:34px;height:34px;flex:0 0 34px;padding:0;background:transparent;border:0;cursor:pointer;touch-action:manipulation}
 .iv-progress-dot{display:block;width:18px;height:18px;padding:0;border-radius:50%;border:1px solid #d8d4ca;background:transparent}
@@ -96,7 +98,7 @@
 .iv-group-details summary{padding:7px 0;list-style-position:inside;cursor:pointer;font-size:12px;color:var(--se-muted)}
 .iv-group-summary{display:inline-flex;justify-content:space-between;gap:8px;width:calc(100% - 18px);vertical-align:middle}
 .iv-group-summary>span:first-child{flex:none}
-#ivItemGroupSummary{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--iv-ink)}
+.iv-group-summary>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--iv-ink)}
 .iv-image-field{display:flex;align-items:center;flex-wrap:wrap;gap:12px;min-height:44px;padding:8px 0;border-bottom:1px solid #efede9}
 .iv-image-field img{width:56px;height:56px;object-fit:contain;background:#f5f5f5;border-radius:4px}
 .iv-image-field img.uploading{opacity:.5}
@@ -141,6 +143,8 @@
 .iv-photo-card.is-consumed .iv-photo-main{filter:grayscale(1);opacity:.65}
 .iv-photo-main:hover,.iv-photo-main:focus-visible{outline:1px solid #b79b6e;outline-offset:-1px}
 .iv-photo-actions{position:absolute;right:4px;bottom:4px;display:flex;align-items:center;gap:3px;z-index:2}
+.iv-stock-photo-actions{max-width:calc(100% - 8px)}
+.iv-stock-photo-actions .iv-stock-item-price{flex:0 1 auto;min-width:0;max-width:none;padding:2px 4px;border-radius:4px;background:rgba(255,255,255,.94);font-size:10px;line-height:1.25}
 .iv-photo-actions .iv-progress{width:24px;height:24px;flex:0 0 24px;border-radius:50%;background:rgba(255,255,255,.92);border:1px solid #eeeae3}
 .iv-photo-actions .iv-progress-dot{width:14px;height:14px}
 .iv-photo-use{display:grid;place-items:center;width:20px;height:20px;flex:0 0 20px;border:1px solid #ded9d1;border-radius:5px;background:rgba(255,255,255,.92);padding:0;color:#c7c3bc;cursor:pointer}

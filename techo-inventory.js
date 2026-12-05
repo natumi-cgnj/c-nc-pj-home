@@ -41,6 +41,7 @@
     usedDays: ['在用天数', '使用日数', 'Days in use'],
     recordUse: ['记一次使用', '使用を1回記録', 'Record one use'],
     invalidUseUnits: ['请填写有效的整数次数或天数', '回数・日数を整数で入力してください', 'Enter a valid whole number of uses or days'],
+    chooseStockGroup: ['请选择所属栏目', '所属コレクションを選択してください', 'Choose a stock collection'],
     usage: ['使用状态', '使用状態', 'Usage'],
     layout: ['排版', 'レイアウト', 'Layout'],
     layoutList: ['LIST', 'LIST', 'LIST'],
@@ -175,6 +176,9 @@
     for(const node of scope.querySelectorAll('[data-iv-aria]'))node.setAttribute('aria-label',t(node.dataset.ivAria));
   }
   function fieldTags(id,scroll=false){return '<input type="hidden" id="'+id+'"><div class="techo-tags'+(scroll?' techo-tags-scroll':'')+'" id="'+id+'Tags" role="group"></div>';}
+  function foldedTags(field,label){
+    return `<details class="iv-group-details" id="${field}Details"><summary><span class="iv-group-summary">${mark(label)}<span id="${field}Summary"></span></span></summary>${fieldTags(field)}</details>`;
+  }
   function markup(){return `
     <dialog class="iv-dialog" id="ivItemDialog" data-app-back-layer aria-labelledby="ivItemTitle">
       <form id="ivItemForm" class="iv-form" autocomplete="off">
@@ -194,8 +198,11 @@
           <div class="iv-use-units" id="ivHeldDaysField" hidden><label for="ivItemHeldDays">${mark('usedDays')}</label><input type="number" id="ivItemHeldDays" min="0" step="1"></div>
         </div>`:`<div id="ivItemRemainingField"><div class="iv-label">${mark('remaining')}</div><input type="hidden" id="ivItemRemaining"><div id="ivDraftProgress" class="iv-draft-progress"></div></div>`}
         <div id="ivItemUseField"><div class="iv-label">${mark('usage')}</div>${fieldTags('ivItemUse')}</div>
-        <div id="ivItemGroupField" hidden>${SIMPLE_ITEMS?`<details class="iv-group-details" id="ivItemGroupDetails"><summary><span class="iv-group-summary">${mark('group')}<span id="ivItemGroupSummary"></span></span></summary>${fieldTags('ivItemGroup')}</details>`:`<div class="iv-label">${mark('group')}</div>${fieldTags('ivItemGroup',true)}`}</div>
-        <div id="ivItemStockPlacement"><div class="iv-label">${mark('stockPage')}</div>${fieldTags('ivItemStockPage',true)}<div class="iv-label">${mark('stockCollection')}</div>${fieldTags('ivItemStockGroup',true)}${M.STOCK_BUNDLES?`<div id="ivItemStockBundleField"><label class="iv-label" for="ivItemStockBundle">${mark('stockBundle')}</label><input type="text" id="ivItemStockBundle" maxlength="80"><div class="techo-tags" id="ivItemStockBundleTags" role="group"></div></div>`:''}</div>
+        <div id="ivItemGroupField" hidden>${SIMPLE_ITEMS?foldedTags('ivItemGroup','group'):`<div class="iv-label">${mark('group')}</div>${fieldTags('ivItemGroup',true)}`}</div>
+        <div id="ivItemStockPlacement"><div class="iv-label">${mark('stockPage')}</div>${fieldTags('ivItemStockPage',true)}
+          ${SIMPLE_ITEMS?foldedTags('ivItemStockGroup','stockCollection'):`<div class="iv-label">${mark('stockCollection')}</div>${fieldTags('ivItemStockGroup',true)}`}
+          ${M.STOCK_BUNDLES?`<div id="ivItemStockBundleField"><label class="iv-label" for="ivItemStockBundle">${mark('stockBundle')}</label><input type="text" id="ivItemStockBundle" maxlength="80"><div class="techo-tags" id="ivItemStockBundleTags" role="group"></div></div>`:''}
+        </div>
         <div id="ivItemSystemPageField"><div class="iv-label">${mark('systemPage')}</div>${fieldTags('ivItemSystemPage',true)}</div>
         <label class="iv-label" for="ivItemNote">${mark('note')}</label>
         <textarea id="ivItemNote" rows="2" maxlength="1200"></textarea>
@@ -289,23 +296,29 @@
     if(counted)return '<button type="button" class="iv-progress" data-action="record-use" data-id="'+dataValue(item.id)+'" aria-label="'+esc(item.name+' · '+t('recordUse')+' · '+label)+'" title="'+esc(label)+'">'+circle+'</button>';
     return '<span class="iv-progress-static" role="img" aria-label="'+esc(label)+'" title="'+esc(label)+'">'+circle+'</span>';
   }
+  function stockItemPrice(item,place){
+    if(!SIMPLE_ITEMS||place!=='stock')return '';
+    const amount=formatYen(M.parseYen(M.itemPrice(item,purchasePrices)));
+    return '<span class="se-row-price iv-stock-item-price" aria-label="'+esc(t('price')+' '+amount)+'">'+esc(amount)+'</span>';
+  }
   function itemRow(item,compact=false,sortable=true,place='system',sortKey=item.id){
     const mirrored=place==='stock'&&mirroredStockMember(item),used=M.isUsing(item)||mirrored,finished=M.isFinished(item);
     const groupedInStock=M.STOCK_IS_HOLDINGS&&place==='stock'&&!!item.groupId&&!finished;
     const usage=SIMPLE_ITEMS&&place==='stock'&&finished?completionStatus(item):M.LIFE?'':!finished&&(!item.groupId||mirrored)?stateTag('toggle-use',t(used?'using':'idle'),item.id,used):groupedInStock?'<span class="techo-tag iv-state-tag iv-static-state">'+h('using')+'</span>':'';
     const meta=(compact?[item.note]:[SIMPLE_ITEMS?'':item.category,t(item.kind),item.note]).filter(Boolean).map(esc).join(' · ');
     const handle=sortable?' data-iv-sort-handle':'';
-    return '<div class="se-item-row iv-item-row is-'+M.light(item)+'"'+(sortable?sortKeyAttr(sortKey):'')+'><button type="button" class="se-row-main" data-action="edit-item" data-id="'+dataValue(item.id)+'"'+handle+'>'+media(item,true)+'<span class="se-row-text"><strong class="se-row-name">'+esc(item.name)+'</strong>'+(meta?'<span class="se-row-meta">'+meta+'</span>':'')+'</span></button><div class="iv-row-actions">'+
+    const amount=stockItemPrice(item,place);
+    return '<div class="se-item-row iv-item-row is-'+M.light(item)+'"'+(sortable?sortKeyAttr(sortKey):'')+'><button type="button" class="se-row-main" data-action="edit-item" data-id="'+dataValue(item.id)+'"'+handle+'>'+media(item,true)+'<span class="se-row-text"><strong class="se-row-name">'+esc(item.name)+'</strong>'+(meta?'<span class="se-row-meta">'+meta+'</span>':'')+'</span></button><div class="iv-row-actions'+(amount?' iv-stock-row-actions':'')+'">'+
       itemProgress(item,place)+
-      usage+'</div></div>';
+      usage+amount+'</div></div>';
   }
   function photoItem(item,sortable=true,place='system',sortKey=item.id){
     const mirrored=place==='stock'&&mirroredStockMember(item),finished=M.isFinished(item),used=M.isUsing(item)||mirrored,grouped=!!item.groupId&&!finished;
     const image=imageURL(item.image),name=esc(item.name),handle=sortable?' data-iv-sort-handle':'';
     const usageLabel=h(used||grouped?'using':'idle');
     const status=SIMPLE_ITEMS&&place==='stock'&&finished?completionStatus(item):M.LIFE?'':!finished&&(!item.groupId||mirrored)?'<button type="button" class="iv-photo-use" data-action="toggle-use" data-id="'+dataValue(item.id)+'" aria-pressed="'+used+'" aria-label="'+usageLabel+'" title="'+usageLabel+'"></button>':place==='stock'&&grouped?'<span class="iv-photo-use is-active" aria-label="'+usageLabel+'" title="'+usageLabel+'"></span>':'';
-    const progress=itemProgress(item,place);
-    return '<div class="iv-photo-card is-'+M.light(item)+(grouped?' is-grouped':'')+'"'+(sortable?sortKeyAttr(sortKey):'')+'><button type="button" class="iv-photo-main" data-action="edit-item" data-id="'+dataValue(item.id)+'"'+handle+' aria-label="'+name+'" title="'+name+'">'+(image?'<img class="iv-photo-img" loading="lazy" draggable="false" alt="" src="'+esc(image)+'">':'<span class="iv-photo-fallback">'+name+'</span>')+'</button>'+((progress||status)?'<div class="iv-photo-actions">'+progress+status+'</div>':'')+'</div>';
+    const amount=stockItemPrice(item,place),actions=itemProgress(item,place)+status+amount;
+    return '<div class="iv-photo-card is-'+M.light(item)+(grouped?' is-grouped':'')+'"'+(sortable?sortKeyAttr(sortKey):'')+'><button type="button" class="iv-photo-main" data-action="edit-item" data-id="'+dataValue(item.id)+'"'+handle+' aria-label="'+name+'" title="'+name+'">'+(image?'<img class="iv-photo-img" loading="lazy" draggable="false" alt="" src="'+esc(image)+'">':'<span class="iv-photo-fallback">'+name+'</span>')+'</button>'+(actions?'<div class="iv-photo-actions'+(amount?' iv-stock-photo-actions':'')+'">'+actions+'</div>':'')+'</div>';
   }
   function physicalRows(items,layout,place='system',sortable=true,emptyKey='noItems'){
     return items.length?items.map(item=>layout==='grid'?photoItem(item,sortable,place):itemRow(item,false,sortable,place)).join(''):emptyView(emptyKey);
@@ -456,10 +469,24 @@
   const groupItems=(data,place,id)=>place==='stock'?M.stockGroupItems(data,id):M.members(data,id);
   const groupSignature=(data,place,id)=>signature([groupRecord(data,place,id)||null,groupItems(data,place,id).map(item=>item.id).sort()]);
   function pageOptions(place,field,value){renderTags(field,M.pages(state,place).map(page=>tag(page.id,page.name)),M.pageById(state,place,value)?value:activePage(place).id);}
+  const unclassifiedStockGroup=group=>group?.name==='Uncategorized'&&!group.manual;
   function stockGroupOptions(){
-    const page=$('ivItemStockPage').value,group=$('ivItemStockGroup').value,choices=state.stockGroups.filter(entry=>entry.pageId===page&&(!SIMPLE_ITEMS||entry.id===group||entry.manual||M.stockGroupItems(state,entry.id).length));
-    const fallback=SIMPLE_ITEMS?choices.find(entry=>entry.name==='Uncategorized'):null;
-    renderTags('ivItemStockGroup',[...(fallback?[]:[tag('',SIMPLE_ITEMS?'Uncategorized':t('autoCollection'))]),...choices.map(entry=>tag(entry.id,entry.name))],choices.some(entry=>entry.id===group)?group:fallback?.id||'');
+    const page=$('ivItemStockPage').value,group=$('ivItemStockGroup').value;
+    const groups=state.stockGroups.filter(entry=>entry.pageId===page);
+    const choices=SIMPLE_ITEMS?[]:[tag('',t('autoCollection'))];
+    for(const entry of groups){
+      if(SIMPLE_ITEMS&&(unclassifiedStockGroup(entry)||!(entry.id===group||entry.manual||M.stockGroupItems(state,entry.id).length)))continue;
+      choices.push(tag(entry.id,entry.name));
+    }
+    // The current legacy assignment can survive an edit without being offered as a choice.
+    renderTags('ivItemStockGroup',choices,groups.some(entry=>entry.id===group)?group:'');
+    updateStockGroupSelection();
+  }
+  function updateStockGroupSelection(){
+    if(SIMPLE_ITEMS){
+      const group=M.stockGroupById(state,$('ivItemStockGroup').value);
+      $('ivItemStockGroupSummary').textContent=unclassifiedStockGroup(group)?'':group?.name||'';
+    }
     stockBundleOptions();
   }
   function stockBundleOptions(){
@@ -550,6 +577,7 @@
       $('ivItemUseCount').value=String(item?.useCount||0);
       $('ivItemHeldDays').value=String(itemDraft.heldDays);
       $('ivItemGroupDetails').open=false;
+      $('ivItemStockGroupDetails').open=false;
     }
     $('ivItemStockPage').value=stockPage.id;$('ivItemStockGroup').value=stockGroup?.id||'';$('ivItemSystemPage').value=systemGroup?.pageId||item?.systemPageId||activePage('system').id;
     if(M.STOCK_BUNDLES)$('ivItemStockBundle').value=item?.stockBundle||options.stockBundle||'';
@@ -585,6 +613,10 @@
       commit(current=>{
         const actual=M.itemById(current,id);
         if(draft.id&&signature(actual)!==draft.original)throw new Error('stale');
+        if(SIMPLE_ITEMS&&!$('ivItemStockPlacement').hidden){
+          const destination=M.stockGroupById(current,fields.stockGroupId);
+          if(!destination||destination.pageId!==fields.stockPageId||(unclassifiedStockGroup(destination)&&destination.id!==actual?.stockGroupId))throw new Error('choose-stock-group');
+        }
         return draft.id?M.updateItem(current,id,fields):M.createItem(current,fields,id);
       });
       const saved=M.itemById(state,id);
@@ -593,7 +625,13 @@
       revealItem(saved,true);
       render();
       toast('saved');
-    }catch(error){showError(error,'ivItemMessage');}
+    }catch(error){
+      if(error?.message==='choose-stock-group'){
+        const details=$('ivItemStockGroupDetails');details.open=true;details.querySelector('summary')?.focus();
+        return message('ivItemMessage','chooseStockGroup');
+      }
+      showError(error,'ivItemMessage');
+    }
   }
   function revealMirroredSystem(item,previous){
     if(mirroredStockMember(item)&&item.groupId!==previous?.groupId){
@@ -1062,7 +1100,7 @@
       updateUsageFields();
     }
     else if(event.target.id==='ivItemStockPage')stockGroupOptions();
-    else if(event.target.id==='ivItemStockGroup')stockBundleOptions();
+    else if(event.target.id==='ivItemStockGroup')updateStockGroupSelection();
     else if(event.target.id==='ivItemPhoto')uploadPhoto();
     else if(event.target.id==='ivGroupPhoto')uploadPhoto('group');
   }

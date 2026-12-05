@@ -164,7 +164,8 @@ test('STOCK uses custom collection pages and keeps management kinds in the item 
   assert.doesNotMatch(node('ivStockCustomTabs').innerHTML,/>消耗<\/button>|>留存<\/button>|>持有<\/button>|>未定<\/button>/);
   const click=(action,extra={})=>handlers.get('viewInventory:click')({target:{closest:()=>({dataset:{action,...extra}})}});
   const change=id=>handlers.get('viewInventory:change')({target:{id}});
-  click('add-item');
+  const stockGroup=inv.itemById(inv.read(store),'tape').stockGroupId;
+  click('add-item',{stockGroup});
   node('ivItemKind').value='counted';change('ivItemKind');
   assert.deepEqual(Array.from(node('ivItemKindTags').choices,tag=>tag.label),['消耗','使用','持有']);
   assert.doesNotMatch(node('ivDialogRoot').innerHTML,/id="(?:ivItemCategory|ivItemRemainingField|ivDraftProgress)"/);
@@ -175,7 +176,7 @@ test('STOCK uses custom collection pages and keeps management kinds in the item 
   node('ivItemName').value='待决定物品';
   handlers.get('ivItemForm:submit')({preventDefault(){}});
   const stored=inv.read(store).items.find(item=>item.name==='待决定物品');
-  assert.equal(stored.kind,'counted');assert.equal(stored.category,'');
+  assert.equal(stored.kind,'counted');assert.equal(stored.category,'');assert.equal(stored.stockGroupId,stockGroup);
   assert.match(node('ivStockList').innerHTML,/待决定物品/);
   assert.doesNotMatch(node('ivStockList').innerHTML,/data-action="cycle-progress"/);
   click('edit-item',{id:stored.id});node('ivItemKind').value='consumable';change('ivItemKind');
@@ -593,14 +594,17 @@ test('STOCK spending still uses linked EVENT prices, manual prices, free and unk
   assert.match(system(),/<span class="se-event-spend iv-system-progress"[^>]*>0%<\/span>/);
   assert.doesNotMatch(stock(),/8,360|99,999/);assert.doesNotMatch(system(),/99,999/);
   const groupId=inv.itemById(seed,'tape').stockGroupId,items=inv.stockGroupItems(seed,groupId);
+  v.click('toggle-stock-group',{id:groupId},'viewInventory');
+  const rowPrice=(id,price)=>assert.match(stock(),new RegExp(`data-action="toggle-use" data-id="${id}"[^>]*>[^<]*</button><span class="se-row-price iv-stock-item-price"[^>]*>${price}</span>`));
+  rowPrice('tape','¥500');rowPrice('other','¥250');rowPrice('free','¥0');rowPrice('unknown','—');
   assert.deepEqual(inv.collectionSpending([...items,items[0]],E.purchasePrices(events)),{amount:750,known:3,unknown:1});
   assert.deepEqual(inv.collectionSpending([{id:'only',price:''}],new Map()),{amount:0,known:0,unknown:1});
   assert.deepEqual(inv.collectionSpending([{id:'only',price:'900円'}],new Map([['only','']])),{amount:0,known:0,unknown:1},'clearing an EVENT price does not reuse an outdated purchase snapshot');
   v.click('edit-item',{id:'tape'},'viewInventory');assert.equal(v.node('ivItemPrice').value,'500円');assert.equal(v.node('ivItemPrice').readOnly,true);
   assert.equal(v.node('ivItemPriceSource').hidden,false);v.node('ivItemPrice').value='1';v.submit('ivItemForm');assert.equal(inv.itemById(v.read(),'tape').price,'');assert.match(stock(),/>¥750\+<\/span>/);
   v.click('edit-item',{id:'unknown'},'viewInventory');assert.equal(v.node('ivItemPrice').readOnly,false);v.node('ivItemPrice').value='无料';v.submit('ivItemForm');assert.match(stock(),/>¥750<\/span>/);
-  events=E.updatePurchase(events,'event','bought-tape',{price:'800円'});v.storage.data.set(E.KEY,JSON.stringify(events));v.storageEvent(E.KEY);assert.match(stock(),/>¥1,050<\/span>/);
-  events=E.updatePurchase(events,'event','bought-tape',{price:''});v.storage.data.set(E.KEY,JSON.stringify(events));v.storageEvent(E.KEY);assert.match(stock(),/>¥250\+<\/span>/);
+  events=E.updatePurchase(events,'event','bought-tape',{price:'800円'});v.storage.data.set(E.KEY,JSON.stringify(events));v.storageEvent(E.KEY);assert.match(stock(),/>¥1,050<\/span>/);rowPrice('tape','¥800');
+  events=E.updatePurchase(events,'event','bought-tape',{price:''});v.storage.data.set(E.KEY,JSON.stringify(events));v.storageEvent(E.KEY);assert.match(stock(),/>¥250\+<\/span>/);rowPrice('tape','—');
   v.click('edit-item',{id:'tape'},'viewInventory');assert.equal(v.node('ivItemPrice').value,'');assert.equal(v.node('ivItemPrice').readOnly,true);v.click('close-item');
   v.setMode('system');v.click('edit-item',{id:'refill'},'viewSystem');v.node('ivItemPrice').value='440円';v.submit('ivItemForm');assert.match(system(),/>0%<\/span>/);assert.doesNotMatch(system(),/¥8,140|¥8,360/);
   assert.equal(inv.itemById(v.read(),'refill').price,'440円');
@@ -761,9 +765,9 @@ test('Doll, Fandom and Etc use the same complete physical holdings view, preserv
     assert.equal(state.items.length,5,'a record stays unique across views');
     assert.equal(M.isPresent(M.itemById(state,'spent')),false);
     const page=readModulePage(module);
-    for(const script of ['techo-inventory-model.js','techo-inventory.js','techo-inventory.css']){
-      assert.ok(page.includes(script+'?v='+(script.endsWith('.css')?'20261205-use-progress1':'20261205-choice-cleanup1')));
-    }
+    assert.ok(page.includes('techo-inventory-model.js?v=20261205-choice-cleanup1'));
+    assert.ok(page.includes('techo-inventory.js?v='+(module==='techo'?'20261205-stock-picker1':'20261205-choice-cleanup1')));
+    assert.ok(page.includes('techo-inventory.css?v='+(module==='techo'?'20261205-stock-picker1':'20261205-use-progress1')));
   }
   function readModulePage(module){return fs.readFileSync(path.join(__dirname,'..',module==='doll'?'bjd.html':module+'.html'),'utf8');}
 });
@@ -955,6 +959,7 @@ test('subgroup sorting and GRID rendering are independent of ungrouped stock and
   v.click('toggle-stock-bundle',{stockGroup:'pens',stockBundle:'限定色'},'viewInventory');
   assert.match(html(),/data-iv-sort-layout="grid" data-iv-sort-scope="stock-bundle"[^>]*data-iv-sort-bundle="限定色"/);
   assert.match(html(),/iv-photo-main[^>]*data-id="notebook-a"/);
+  assert.match(html(),/iv-photo-use[^>]*data-id="notebook-a"[^>]*><\/button><span class="se-row-price iv-stock-item-price"[^>]*>¥500<\/span>/);
   const itemsBefore=new Map(v.read().items.map(item=>[item.id,item]));
   const order=inv.sortKeys(v.read(),top);let drag=v.drag(top,order[0],'viewInventory');drag.move(500);drag.finish();
   assert.deepEqual(inv.sortKeys(v.read(),top),order.slice().reverse());
@@ -1165,18 +1170,31 @@ test('removing an active member through SYSTEM edit or dissolving a column leave
   assert.deepEqual(inv.normalize(state),state);
 });
 
-test('editing a Techo record preserves its hidden category and usage ring even when moving to an unclassified column',()=>{
+test('the folded STOCK column picker offers real columns and a move preserves the usage ring and legacy metadata',()=>{
   let seed=mirrorPens(true);
   seed=inv.updateItem(seed,'yellow',{remaining:'half',category:'legacy-meta'});
   seed=inv.addPage(seed,'stock','Other','other-stock');
+  seed=inv.saveStockGroup(seed,{name:'Desk supplies',pageId:'other-stock'},null,'desk-supplies');
+  seed=inv.createItem(seed,{name:'Legacy pen',stockPageId:'other-stock',stockGroupId:null,stockBundle:'Spare pens'},'legacy-pen');
+  const legacyGroup=inv.itemById(seed,'legacy-pen').stockGroupId;
   const v=workView(seed,'stock');
   v.click('edit-item',{id:'yellow'},'viewInventory');
   assert.doesNotMatch(v.node('ivDialogRoot').innerHTML,/ivItemRemainingField|ivDraftProgress|id="ivItemCategory/);
+  assert.match(v.node('ivDialogRoot').innerHTML,/<details[^>]*id="ivItemStockGroupDetails"[^>]*>.*<div class="techo-tags" id="ivItemStockGroupTags"/s);
+  assert.equal(v.node('ivItemStockGroupDetails').open,false);
+  assert.equal(v.node('ivItemStockGroupSummary').textContent,'ZIG CLEAN COLOR DOT');
   v.node('ivItemStockPage').value='other-stock';v.change('ivItemStockPage');
-  v.node('ivItemStockGroup').value='';v.node('ivItemNote').value='updated';v.submit('ivItemForm');
+  assert.deepEqual(Array.from(v.node('ivItemStockGroupTags').choices,choice=>choice.value),['desk-supplies']);
+  v.node('ivItemNote').value='updated';v.submit('ivItemForm');
+  assert.equal(v.storage.writes,0);
+  assert.equal(v.node('ivItemStockGroupDetails').open,true);
+  assert.equal(v.node('ivItemMessage').dataset.message,'chooseStockGroup');
+  v.node('ivItemStockGroup').value='desk-supplies';v.change('ivItemStockGroup');
+  assert.equal(v.node('ivItemStockGroupSummary').textContent,'Desk supplies');
+  v.submit('ivItemForm');
   let item=inv.itemById(v.read(),'yellow'),group=inv.stockGroupById(v.read(),item.stockGroupId);
   assert.equal(item.category,'legacy-meta');assert.equal(item.remaining,'half');
-  assert.equal(group.pageId,'other-stock');assert.equal(group.name,'Uncategorized');
+  assert.equal(group.pageId,'other-stock');assert.equal(group.name,'Desk supplies');
   assert.doesNotMatch(v.node('ivStockList').innerHTML,/iv-progress-dot|legacy-meta/);
   v.click('cycle-progress',{id:'yellow'},'viewInventory');
   item=inv.itemById(v.read(),'yellow');assert.equal(item.remaining,'half');
@@ -1186,6 +1204,13 @@ test('editing a Techo record preserves its hidden category and usage ring even w
   assert.equal(inv.itemById(v.read(),'yellow').remaining,'low');
   v.setMode('stock');v.click('edit-item',{id:'yellow'},'viewInventory');v.submit('ivItemForm');
   assert.equal(inv.itemById(v.read(),'yellow').remaining,'low');
+  v.click('edit-item',{id:'legacy-pen'},'viewInventory');
+  assert.equal(v.node('ivItemStockGroupDetails').open,false);
+  assert.equal(v.node('ivItemStockGroupSummary').textContent,'');
+  assert.deepEqual(Array.from(v.node('ivItemStockGroupTags').choices,choice=>choice.value),['desk-supplies']);
+  v.node('ivItemNote').value='Edited legacy record';v.submit('ivItemForm');
+  assert.equal(inv.itemById(v.read(),'legacy-pen').stockGroupId,legacyGroup);
+  assert.equal(inv.itemById(v.read(),'legacy-pen').stockBundle,'Spare pens');
 });
 
 
