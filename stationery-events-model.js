@@ -5,9 +5,11 @@
   else root.StationeryEventsModel = api;
 })(globalThis, function (Techo,Catalog) {
   'use strict';
-  const KEY = Techo.ARCHIVE === 'techo' ? 'stationery_event_log_v1' : Techo.ARCHIVE + '_event_log_v1';
+  const DIRECT_CART = Techo.ARCHIVE === 'techo';
+  const KEY = DIRECT_CART ? 'stationery_event_log_v1' : Techo.ARCHIVE + '_event_log_v1';
   const REASONS = Object.freeze(['sold-out','expensive','unusable','hesitated']);
   const SOURCES = Object.freeze(['bought','bonus']);
+  const CART_OUTCOMES = Object.freeze(['declined','bought']);
   const DEFAULT_CATEGORY_ID = 'category_log';
   const defaultCategory = (id=DEFAULT_CATEGORY_ID) => ({id,name:'LOG',heading:Techo.COLLECTION?'Events':'Attended Events'});
   const empty = () => ({version:1,categoryLayout:1,categories:[defaultCategory()],events:[],cart:[]});
@@ -22,6 +24,8 @@
   const categoryById = (state,id) => (state.categories||[]).find(category=>category.id===id);
   const purchaseById = (state,eventId,id) => eventById(state,eventId)?.purchases.find(item=>item.id===id);
   const wishById = (state,eventId,id) => eventById(state,eventId)?.missed.find(item=>item.id===id);
+  const directCartItem = (state,id) => state.directCartItems?.find(item=>item.id===id);
+  const cartItemById = (state,eventId,id) => eventId?wishById(state,eventId,id):directCartItem(state,id);
   function dateValue(input) {
     const date = text(input);
     const parsed = new Date(date+'T00:00:00Z');
@@ -46,7 +50,10 @@
   function wishRecord(input,id) {
     if (!id) throw new Error('invalid-wish');
     const record={id,...itemFields(input),reason:REASONS.includes(input.reason)?input.reason:'other',cartGroup:text(input.cartGroup)};
-    if(Techo.ARCHIVE==='techo'&&input.cartGroupExplicit===true)record.cartGroupExplicit=true;
+    if(DIRECT_CART){
+      if(input.cartGroupExplicit===true)record.cartGroupExplicit=true;
+      if(CART_OUTCOMES.includes(input.cartOutcome))record.cartOutcome=input.cartOutcome;
+    }
     return record;
   }
   function eventRecord(input,id) {
@@ -84,7 +91,11 @@
     const events=value.events.map(e=>eventRecord(e,text(e.id)));
     for(const event of events)if(!categoryIds.has(event.categoryId))event.categoryId=categories[0].id;
     if(new Set(events.map(e=>e.id)).size!==events.length)throw new Error('duplicate-id');
-    const inventoryIds = new Set(), wishKeys = new Set();
+    const directCartItems=DIRECT_CART&&Array.isArray(value.directCartItems)?value.directCartItems.map(item=>wishRecord(item,text(item?.id))):[];
+    if(DIRECT_CART&&value.directCartItems!==undefined&&!Array.isArray(value.directCartItems))throw new Error('invalid-event-log');
+    if(new Set(directCartItems.map(item=>item.id)).size!==directCartItems.length)throw new Error('duplicate-id');
+    const inventoryIds = new Set();
+    const wishKeys = new Set(directCartItems.filter(item=>!item.cartOutcome).map(item=>cartKey('',item.id)));
     for(const e of events) {
       const recordIds = [...e.purchases,...e.missed].map(item=>item.id);
       if(new Set(recordIds).size!==recordIds.length)throw new Error('duplicate-id');
@@ -92,14 +103,14 @@
         if(inventoryIds.has(p.inventoryId))throw new Error('duplicate-inventory-link');
         inventoryIds.add(p.inventoryId);
       }
-      for(const w of e.missed)wishKeys.add(cartKey(e.id,w.id));
+      for(const w of e.missed)if(!w.cartOutcome)wishKeys.add(cartKey(e.id,w.id));
     }
     const seen=new Set(),cart=[];
     for(const ref of value.cart) {
       const eventId=text(ref?.eventId),wishId=text(ref?.wishId),key=cartKey(eventId,wishId);
       if(wishKeys.has(key)&&!seen.has(key)){seen.add(key);cart.push({eventId,wishId});}
     }
-    return {version:1,categoryLayout:1,categories,events,cart,...(Techo.COLLECTION&&value.activityImported===true?{activityImported:true}:{})};
+    return {version:1,categoryLayout:1,categories,events,cart,...(directCartItems.length?{directCartItems}:{}),...(Techo.COLLECTION&&value.activityImported===true?{activityImported:true}:{})};
   }
   function read(storage) {
     const raw=storage.getItem(KEY);
@@ -217,48 +228,85 @@
     return next;
   }
   function insertCartRef(state,eventId,wishId){
-    const group=cartGroupName(wishById(state,eventId,wishId));
-    const index=group?state.cart.findIndex(ref=>cartGroupName(wishById(state,ref.eventId,ref.wishId))===group):-1;
+    const group=cartGroupName(cartItemById(state,eventId,wishId));
+    const index=group?state.cart.findIndex(ref=>cartGroupName(cartItemById(state,ref.eventId,ref.wishId))===group):-1;
     state.cart.splice(index<0?0:index,0,{eventId,wishId});
+  }
+  function removeCartRef(state,eventId,id){state.cart=state.cart.filter(ref=>ref.eventId!==eventId||ref.wishId!==id);}
+  function regroupCartRef(state,eventId,id,previousGroup){
+    if(!DIRECT_CART||!isInCart(state,eventId,id)||cartGroupName(cartItemById(state,eventId,id))===previousGroup)return;
+    removeCartRef(state,eventId,id);
+    insertCartRef(state,eventId,id);
   }
   function addWish(state,eventId,fields,id=makeId('wish')) {
     const next=copy(state),event=requireEvent(next,eventId);
     assertFreeRecordId(event,id);
-    event.missed.push(wishRecord(fields,id));
+    event.missed.push(wishRecord({...fields,cartOutcome:undefined},id));
     insertCartRef(next,eventId,id);
     return next;
   }
   function updateWish(state,eventId,id,fields) {
     const next=copy(state),event=requireEvent(next,eventId),index=event.missed.findIndex(item=>item.id===id);
     if(index<0)throw new Error('missing-wish');
-    event.missed[index]=wishRecord({...event.missed[index],...fields},id);
+    const old=event.missed[index];
+    event.missed[index]=wishRecord({...old,...fields,cartOutcome:old.cartOutcome},id);
+    regroupCartRef(next,eventId,id,cartGroupName(old));
     return next;
   }
   function removeWish(state,eventId,id) {
     const next=copy(state),event=requireEvent(next,eventId);
     if(!event.missed.some(w=>w.id===id))throw new Error('missing-wish');
     event.missed=event.missed.filter(w=>w.id!==id);
-    next.cart=next.cart.filter(ref=>ref.eventId!==eventId||ref.wishId!==id);
+    removeCartRef(next,eventId,id);
     return next;
   }
   const isInCart=(state,eventId,wishId)=>state.cart.some(ref=>ref.eventId===eventId&&ref.wishId===wishId);
+  function addCartItem(state,fields,id=makeId('cart_item')){
+    if(!DIRECT_CART)throw new Error('invalid-cart-item');
+    const next=copy(state);
+    if(directCartItem(next,id))throw new Error('duplicate-id');
+    const item=wishRecord({...fields,cartGroupExplicit:true,cartOutcome:undefined},id);
+    (next.directCartItems??=[]).push(item);
+    insertCartRef(next,'',id);
+    return next;
+  }
+  function updateCartItem(state,id,fields){
+    const next=copy(state),item=directCartItem(next,id);
+    if(!item||!isInCart(next,'',id))throw new Error('stale');
+    const previousGroup=cartGroupName(item);
+    Object.assign(item,wishRecord({...item,...fields,cartGroupExplicit:true,cartOutcome:undefined},id));
+    regroupCartRef(next,'',id,previousGroup);
+    return next;
+  }
+  function resolveCartItem(state,eventId,id,outcome){
+    if(!DIRECT_CART||!CART_OUTCOMES.includes(outcome))throw new Error('invalid-cart-outcome');
+    const next=copy(state),item=cartItemById(next,eventId,id);
+    if(!item)throw new Error('stale');
+    if(!isInCart(next,eventId,id)){
+      if(item.cartOutcome===outcome)return next;
+      throw new Error('stale');
+    }
+    item.cartOutcome=outcome;
+    removeCartRef(next,eventId,id);
+    return next;
+  }
   function setCartActive(state,eventId,wishId,active) {
     if(!wishById(state,eventId,wishId))throw new Error('missing-wish');
     const next=copy(state),exists=isInCart(next,eventId,wishId);
-    if(active&&!exists)insertCartRef(next,eventId,wishId);
-    else if(!active&&exists)next.cart=next.cart.filter(ref=>ref.eventId!==eventId||ref.wishId!==wishId);
+    if(active&&!exists){delete wishById(next,eventId,wishId).cartOutcome;insertCartRef(next,eventId,wishId);}
+    else if(!active&&exists)removeCartRef(next,eventId,wishId);
     return next;
   }
   function cartRows(state) {
     return state.cart.flatMap(ref=>{
-      const event=eventById(state,ref.eventId),wish=event?.missed.find(w=>w.id===ref.wishId);
-      return event&&wish?[{event,wish}]:[];
+      const event=ref.eventId?eventById(state,ref.eventId):null,wish=cartItemById(state,ref.eventId,ref.wishId);
+      return wish?[{event,wish}]:[];
     });
   }
   // Grouping is presentation only; the original event and physical inventory links stay intact.
   const itemSortKey=id=>'item:'+id;
   const cartSortKey=(eventId,wishId)=>itemSortKey(cartKey(eventId,wishId));
-  const cartGroupName=wish=>text(wish?.cartGroup)||(Techo.ARCHIVE==='techo'&&wish?.cartGroupExplicit===true?'':text(wish?.category));
+  const cartGroupName=wish=>text(wish?.cartGroup)||(DIRECT_CART&&wish?.cartGroupExplicit===true?'':text(wish?.category));
   function groupRecords(records,groupOf,keyOf){
     const groups=new Map(),blocks=[];
     for(const record of records){
@@ -273,7 +321,8 @@
     return blocks;
   }
   const purchaseGroups=event=>groupRecords(event.purchases,p=>p.bundle,p=>itemSortKey(p.id));
-  const cartGroups=state=>groupRecords(cartRows(state),row=>cartGroupName(row.wish),row=>cartSortKey(row.event.id,row.wish.id));
+  const cartRowKey=row=>cartSortKey(row.event?.id||'',row.wish.id);
+  const cartGroups=state=>groupRecords(cartRows(state),row=>cartGroupName(row.wish),cartRowKey);
   function sortEntries(state,spec){
     const individual=(rows,keyOf)=>rows.map(row=>({key:keyOf(row),group:'',rows:[row]}));
     if(spec.scope==='wish')return individual(requireEvent(state,spec.eventId).missed,item=>itemSortKey(item.id));
@@ -284,7 +333,7 @@
       const blocks=purchase?purchaseGroups(requireEvent(state,spec.eventId)):cartGroups(state);
       const block=blocks.find(row=>row.group&&row.group===spec.group);
       if(!block)throw new Error('stale');
-      return individual(block.rows,purchase?item=>itemSortKey(item.id):row=>cartSortKey(row.event.id,row.wish.id));
+      return individual(block.rows,purchase?item=>itemSortKey(item.id):cartRowKey);
     }
     throw new Error('stale');
   }
@@ -305,7 +354,7 @@
       const event=requireEvent(next,spec.eventId);
       event.purchases=replaceSubset(event.purchases,sorted,item=>item.id);
     }else{
-      const orderedRefs=sorted.map(({event,wish})=>({eventId:event.id,wishId:wish.id}));
+      const orderedRefs=sorted.map(({event,wish})=>({eventId:event?.id||'',wishId:wish.id}));
       next.cart=spec.scope==='cart'?orderedRefs:replaceSubset(next.cart,orderedRefs,ref=>cartSortKey(ref.eventId,ref.wishId));
     }
     return next;
@@ -335,5 +384,5 @@
     return result;
   }
   const eventsInCategory=(state,id=null)=>sortedEvents(state).filter(event=>(event.categoryId||state.categories[0].id)===(id||state.categories[0].id));
-  return Object.freeze({KEY,REASONS,SOURCES,DEFAULT_CATEGORY_ID,empty,normalize,read,makeId,metadata,parseYen,spending,eventSpending,eventById,categoryById,addCategory,renameCategory,setCategoryHeading,reorderCategories,removeCategory,eventsInCategory,purchaseById,wishById,newEvent,updateEvent,removeEvent,linkedInventoryIds,purchasePrices,addPurchase,updatePurchase,removePurchase,addWish,updateWish,removeWish,isInCart,setCartActive,cartRows,cartGroupName,purchaseGroups,cartGroups,itemSortKey,cartSortKey,sortKeys,reorderItems,sortedEvents,saveNewPurchase});
+  return Object.freeze({KEY,REASONS,SOURCES,CART_OUTCOMES,DEFAULT_CATEGORY_ID,empty,normalize,read,makeId,metadata,parseYen,spending,eventSpending,eventById,categoryById,addCategory,renameCategory,setCategoryHeading,reorderCategories,removeCategory,eventsInCategory,purchaseById,wishById,newEvent,updateEvent,removeEvent,linkedInventoryIds,purchasePrices,addPurchase,updatePurchase,removePurchase,addWish,updateWish,removeWish,addCartItem,updateCartItem,resolveCartItem,cartItemById,isInCart,setCartActive,cartRows,cartGroupName,purchaseGroups,cartGroups,itemSortKey,cartSortKey,sortKeys,reorderItems,sortedEvents,saveNewPurchase});
 });

@@ -6,7 +6,7 @@
   const L={
     home:['← Home','← Home','← Home'],title:['手账活动','手帳・文具イベント','Stationery events'],
     log:['Attended Events','Attended Events','Attended Events'],cart:['暂存购物车','気になるものリスト','Saved for later'],
-    newEvent:['+ Event','+ Event','+ Event'],
+    newEvent:['+ Event','+ Event','+ Event'],addCartItem:['+ Item','+ Item','+ Item'],
     newCategory:['+ Category','+ Category','+ Category'],categoryName:['分类名','カテゴリ名','Category name'],
     newCategoryTitle:['添加分类','カテゴリを追加','Add category'],editCategoryTitle:['分类签名称','カテゴリ名を編集','Rename category'],
     headingName:['页面标题','ページの見出し','Page title'],editHeadingTitle:['编辑页面标题','見出しを編集','Edit page title'],
@@ -37,6 +37,7 @@
     note:['备注','メモ','Notes'],photo:['物品照片（选填）','商品写真（任意）','Item photo (optional)'],
     chooseImage:['选择图片','画像を選ぶ','Choose image'],removeImage:['移除图片','画像を削除','Remove image'],
     addCart:['加入暂存','リストに追加','Save for later'],removeCart:['移出暂存','リストから外す','Remove'],
+    cartDeclined:['不要了','見送り','No longer want'],cartBought:['买到了','購入済み','Bought'],
     noEvents:['暂无活动记录','イベント記録がありません','No attended events yet'],
     noCart:['暂存购物车是空的','気になるものはありません','Nothing saved for later'],
     noMatch:['没有符合条件的记录','該当する記録がありません','No matching records'],
@@ -49,6 +50,7 @@
     editPurchase:['编辑入手记录','入手記録を編集','Edit acquired item'],
     newWish:['记录心动物品','気になったものを記録','Record liked item'],
     editWish:['编辑心动记录','気になったものを編集','Edit liked item'],
+    newCartItem:['添加暂存物品','リストに追加','Add item'],editCartItem:['编辑暂存物品','リスト項目を編集','Edit saved item'],
     save:['保存','保存','Save'],cancel:['取消','キャンセル','Cancel'],delete:['删除记录','記録を削除','Delete record'],
     saved:['已保存','保存しました','Saved'],purchased:['已记录并加入 Techo','記録して Techo に追加しました','Recorded and added to Techo'],
     linked:['已关联 Techo 物品','Techo アイテムと関連付けました','Linked to Techo'],addedCart:['已加入暂存','リストに追加しました','Saved for later'],
@@ -101,7 +103,7 @@
   };
   let root,state=M.empty(),inventory=T.empty(),logError=false,inventoryError=false;
   let syncPending=typeof global.CloudSync?.whenReady==='function';
-  const mutations=new Set(['new-category','delete-tab','new-event','edit-event','edit-summary','add-purchase','add-wish','edit-purchase','edit-wish','toggle-cart']);
+  const mutations=new Set(['new-category','delete-tab','new-event','edit-event','edit-summary','add-purchase','add-wish','edit-purchase','edit-wish','toggle-cart','add-cart-item','edit-cart-item','resolve-cart']);
   // Techo now opens on CART; an old remembered log tab must not override the new default.
   const VIEW_KEY=T.ARCHIVE==='techo'?'stationery_event_view_v2':T.ARCHIVE+'_event_view_v1';
   const DEFAULT_VIEW=T.ARCHIVE==='techo'?'cart':'log';
@@ -118,11 +120,13 @@
   function rememberView(){
     if(restoringView||logError||!M.categoryById(state,activeCategoryId))return;
     try{
-      const value=JSON.stringify({view,categoryId:activeCategoryId}),storage=global.sessionStorage;
+      const collapsed=SIMPLE_ITEMS&&closedCartGroups.size?{closedCartGroups:[...closedCartGroups]}:{};
+      const value=JSON.stringify({view,categoryId:activeCategoryId,...collapsed}),storage=global.sessionStorage;
       if(storage&&storage.getItem(VIEW_KEY)!==value)storage.setItem(VIEW_KEY,value);
     }catch{}
   }
-  const expandedIds=new Set(),foldStates=new Map(),closedCartGroups=new Set();
+  const storedFolds=SIMPLE_ITEMS&&Array.isArray(savedView?.closedCartGroups)?savedView.closedCartGroups.filter(name=>typeof name==='string'):[];
+  const expandedIds=new Set(),foldStates=new Map(),closedCartGroups=new Set(storedFolds);
   const firstCategory=()=>state.categories[0]?.id;
   function folds(id){
     if(!foldStates.has(id))foldStates.set(id,{sections:new Set(),bundles:new Set()});
@@ -159,8 +163,9 @@
         <section class="se-view" id="seCartView">
           <div class="se-list-toolbar">
             <div class="se-heading"><h2 data-se-text="cart"></h2><span class="se-count" id="seCartCount"></span></div>
+            ${SIMPLE_ITEMS?'<div class="se-list-actions"><button class="se-btn primary" type="button" data-action="add-cart-item" data-se-text="addCartItem"></button></div>':''}
           </div>
-          <div class="se-item-list" id="seCartList" data-sort-scope="cart"></div>
+          <div class="se-item-list${SIMPLE_ITEMS?' se-cart-frames':''}" id="seCartList" data-sort-scope="cart"></div>
         </section>
       </main>
       <div class="se-toast" id="seToast" role="status" hidden></div>
@@ -256,12 +261,19 @@
     if(saved&&!inCart)return '';
     return `<button class="se-mini ${saved?'remove':'saved'}" type="button" data-action="toggle-cart" data-event="${e(event.id)}" data-id="${e(item.id)}" data-add="${!saved}" aria-pressed="${saved}">${h(saved?'removeCart':'addCart')}</button>`;
   }
+  const outcomeLabel=outcome=>outcome==='bought'?'cartBought':'cartDeclined';
+  function cartActions(eventId,item){
+    const attrs=`data-event="${e(eventId)}" data-id="${e(item.id)}"`;
+    return M.CART_OUTCOMES.map(outcome=>`<button class="se-mini ${outcome==='bought'?'saved':'remove'}" type="button" data-action="resolve-cart" ${attrs} data-outcome="${outcome}">${h(outcomeLabel(outcome))}</button>`).join('');
+  }
   function wishRow(item,event,inCart=false){
+    const eventId=event?.id||'';
     const meta=itemMeta(item),reason=M.REASONS.includes(item.reason)?'<span class="se-reason">'+h(item.reason)+'</span>':'';
     const contents=`${media(item)}<span class="se-row-text"><strong class="se-row-name">${e(item.name)}</strong><span class="se-row-meta">${[reason,meta].filter(Boolean).join(' · ')}</span></span>`;
-    const source=inCart?`<button class="se-cart-source" type="button" data-action="open-source" data-id="${e(event.id)}">${formatDate(event.date)} · ${e(event.name)}</button>`:'';
-    const links=source+cartButton(item,event,inCart);
-    return `<div class="se-item-row${inCart?' se-cart-row':''}"${sortKeyAttr(inCart?M.cartSortKey(event.id,item.id):M.itemSortKey(item.id))}><div class="se-wish-content"><button type="button" class="se-row-main" data-sort-handle data-action="edit-wish" data-event="${e(event.id)}" data-id="${e(item.id)}">${contents}</button>${links?'<div class="se-wish-links">'+links+'</div>':''}</div><span class="se-row-price" data-sort-handle>${e(ticketAmount(item.price))}</span></div>`;
+    const source=inCart&&event?`<button class="se-cart-source" type="button" data-action="open-source" data-id="${e(eventId)}">${formatDate(event.date)} · ${e(event.name)}</button>`:'';
+    const outcome=!inCart&&item.cartOutcome?'<span class="se-cart-outcome">'+h(outcomeLabel(item.cartOutcome))+'</span>':'';
+    const links=source+outcome+(SIMPLE_ITEMS&&inCart?cartActions(eventId,item):cartButton(item,event,inCart));
+    return `<div class="se-item-row${inCart?' se-cart-row':''}"${sortKeyAttr(inCart?M.cartSortKey(eventId,item.id):M.itemSortKey(item.id))}><div class="se-wish-content"><button type="button" class="se-row-main" data-sort-handle data-action="${event?'edit-wish':'edit-cart-item'}" data-event="${e(eventId)}" data-id="${e(item.id)}">${contents}</button>${links?'<div class="se-wish-links">'+links+'</div>':''}</div><span class="se-row-price" data-sort-handle>${e(ticketAmount(item.price))}</span></div>`;
   }
   const foldId=(...parts)=>'seFold-'+encodeURIComponent(JSON.stringify(parts));
   function acquisitionRows(event){
@@ -627,10 +639,11 @@
     renderTags('seExisting',[tag('',t('newInventory')),...draft.available.map(item=>tag(item.id,[item.name,SIMPLE_ITEMS?T.stockGroupById(inventory,item.stockGroupId)?.name:item.category].filter(Boolean).join(' · ')))],existing);
     $('seExistingField').hidden=draft.type!=='purchase'||!!draft.id||!draft.available.length;
     $('seKindField').hidden=draft.type!=='purchase';$('seReasonField').hidden=draft.type!=='wish';
-    $('sePurchaseFields').hidden=draft.type!=='purchase';$('seCartGroupField').hidden=draft.type!=='wish';
+    $('sePurchaseFields').hidden=draft.type!=='purchase';$('seCartGroupField').hidden=draft.type==='purchase';
     groupOptions();stockPlacementOptions();
-    if(draft.type==='wish'){
-      const groups=[...new Set(state.events.flatMap(event=>event.missed.map(M.cartGroupName)).filter(Boolean))];
+    if(draft.type!=='purchase'){
+      const items=[...state.events.flatMap(event=>event.missed),...(state.directCartItems||[])];
+      const groups=[...new Set(items.map(M.cartGroupName).filter(Boolean))];
       renderTags('seItemCartGroup',groups.map(value=>tag(value,value)),$('seItemCartGroup').value);
     }
     if(!SIMPLE_ITEMS){
@@ -638,20 +651,26 @@
       renderTags('seItemCategory',categories.map(value=>tag(value,value)),$('seItemCategory').value);
     }
   }
+  const itemTitles={purchase:['newPurchase','editPurchase'],wish:['newWish','editWish'],cart:['newCartItem','editCartItem']};
+  const itemTitle=draft=>t(itemTitles[draft.type][draft.id?1:0]);
   function openItemEditor(type,ownerId,id=null){
-    if(logError||!M.eventById(state,ownerId))return;
+    if(logError)return;
+    if(type==='cart'){
+      if(!SIMPLE_ITEMS)return;
+      if(id&&!M.isInCart(state,'',id))return toast('stale');
+    }else if(!M.eventById(state,ownerId))return;
     if(type==='purchase'&&!id&&inventoryError)return toast('inventoryError');
-    const item=id?(type==='purchase'?M.purchaseById(state,ownerId,id):M.wishById(state,ownerId,id)):null;
+    const item=id?(type==='purchase'?M.purchaseById(state,ownerId,id):M.cartItemById(state,ownerId,id)):null;
     if(id&&!item)return toast('stale');
     const linked=M.linkedInventoryIds(state);
     if(T.COLLECTION)for(const group of inventory.groups)for(const record of global.CollectionCatalogModel.links(group.catalogGroups))linked.add(record.inventoryId);
     itemDraft={type,eventId:ownerId,id,newId:M.makeId(type),inventoryId:M.makeId('event_item'),original:signature(item),category:item?.category||'',kind:item?.kind||T.DEFAULT_KIND,reason:item?.reason||'other',image:item?.image||'',uploading:false,token:++uploadSequence,available:type==='purchase'&&!id?inventory.items.filter(item=>!linked.has(item.id)).map(item=>({...item})):[]};
-    $('seItemTitle').textContent=t(type==='purchase'?(id?'editPurchase':'newPurchase'):(id?'editWish':'newWish'));
+    $('seItemTitle').textContent=itemTitle(itemDraft);
     $('seItemName').value=item?.name||'';if(!SIMPLE_ITEMS)$('seItemCategory').value=item?.category||'';$('seItemPrice').value=item?.price||'';$('seItemNote').value=item?.note||'';
     $('seItemKind').value=itemDraft.kind;$('seItemReason').value=itemDraft.reason;$('seExisting').value='';$('seItemBundle').value=item?.bundle||'';$('seItemCartGroup').value=(SIMPLE_ITEMS?M.cartGroupName(item):item?.cartGroup)||'';
     if(SIMPLE_ITEMS){$('seItemStockPage').value='';$('seItemStockGroup').value='';}
     itemOptions();
-    $('seItemFile').value='';$('seDeleteItem').hidden=!id;message('Item');photoControls('Item');$('seItemDialog').showModal();
+    $('seItemFile').value='';$('seDeleteItem').hidden=!id||type==='cart';message('Item');photoControls('Item');$('seItemDialog').showModal();
   }
   function selectExisting(){
     const draft=itemDraft;if(!draft||draft.id)return;
@@ -672,6 +691,14 @@
     }
     if(!fields.name.trim())return $('seItemName').focus();
     try{
+      if(draft.type==='cart'){
+        commit(current=>{
+          if(!draft.id)return M.addCartItem(current,fields,draft.newId);
+          if(signature(M.cartItemById(current,'',draft.id))!==draft.original)throw new Error('stale');
+          return M.updateCartItem(current,draft.id,fields);
+        });
+        closedCartGroups.delete(fields.cartGroup);render();closeItem();toast(draft.id?'saved':'addedCart');return;
+      }
       let resultKey='saved';
       if(draft.type==='purchase'&&!draft.id){
         if(inventoryError)return message('Item','inventoryError');
@@ -697,7 +724,7 @@
     }catch(error){report(error,'Item');}
   }
   function deleteItem(){
-    const draft=itemDraft;if(!draft?.id||!global.confirm(t(draft.type==='purchase'?'deletePurchase':'deleteWish')))return;
+    const draft=itemDraft;if(!draft?.id||draft.type==='cart'||!global.confirm(t(draft.type==='purchase'?'deletePurchase':'deleteWish')))return;
     try{
       commit(current=>{
         const existing=draft.type==='purchase'?M.purchaseById(current,draft.eventId,draft.id):M.wishById(current,draft.eventId,draft.id);
@@ -812,7 +839,7 @@
     settleTabArrangement(ev);
     const button=ev.target.closest('[data-action]');
     if(!button||button.disabled)return;
-    const {action,id,event,form,add,section,bundle}=button.dataset;
+    const {action,id,event,form,add,section,bundle,outcome}=button.dataset;
     if(action!=='category-tab'&&action!=='heading-tap')lastNameTap=null;
     if(syncPending&&mutations.has(action))return toast('syncing');
     if(action==='new-category')openCategoryEditor();
@@ -827,11 +854,18 @@
     else if(action==='cart')navigate('cart');
     else if(action==='toggle-section')toggleFold(event,action,section);
     else if(action==='toggle-bundle')toggleFold(event,action,bundle);
-    else if(action==='toggle-cart-group'){if(closedCartGroups.has(bundle))closedCartGroups.delete(bundle);else closedCartGroups.add(bundle);render();}
+    else if(action==='toggle-cart-group'){
+      if(closedCartGroups.has(bundle))closedCartGroups.delete(bundle);else closedCartGroups.add(bundle);
+      render();
+      const toggles=$('seCartList').querySelectorAll('[data-action="toggle-cart-group"]');
+      Array.from(toggles).find(node=>node.dataset.bundle===bundle)?.focus({preventScroll:true});
+    }
     else if(action==='edit-event')openEventEditor(event);
     else if(action==='edit-summary')openSummaryEditor(event);
     else if(action==='add-purchase')openItemEditor('purchase',event);
     else if(action==='add-wish')openItemEditor('wish',event);
+    else if(action==='add-cart-item')openItemEditor('cart','');
+    else if(action==='edit-cart-item')openItemEditor('cart','',id);
     else if(action==='edit-purchase')openItemEditor('purchase',event,id);
     else if(action==='edit-wish')openItemEditor('wish',event,id);
     else if(action==='close-event')closeEvent();
@@ -841,6 +875,9 @@
     else if(action==='delete-item')deleteItem();
     else if(action==='choose-image')$('se'+form+'File').click();
     else if(action==='remove-image')removePhoto(form);
+    else if(action==='resolve-cart'&&SIMPLE_ITEMS){
+      try{commit(current=>M.resolveCartItem(current,event||'',id,outcome));toast(outcomeLabel(outcome));}catch(error){report(error);}
+    }
     else if(action==='toggle-cart'){
       try{commit(current=>M.setCartActive(current,event,id,add==='true'));toast(add==='true'?'addedCart':'removedCart');}catch(error){report(error);}
     }
@@ -856,7 +893,7 @@
     if(eventDraft){$('seEventTitle').textContent=t(eventDraft.id?'editEventTitle':'newEventTitle');eventCategoryOptions($('seEventCategory').value);message('Event',$('seEventMessage').dataset.message,$('seEventMessage').dataset.detail);}
     if(categoryDraft){categoryEditorLabels(categoryDraft);message('Category',$('seCategoryMessage').dataset.message);}
     if(summaryDraft){$('seSummaryTitle').textContent=t('journal');message('Summary',$('seSummaryMessage').dataset.message);}
-    if(itemDraft){$('seItemTitle').textContent=t(itemDraft.type==='purchase'?(itemDraft.id?'editPurchase':'newPurchase'):(itemDraft.id?'editWish':'newWish'));itemOptions();message('Item',$('seItemMessage').dataset.message,$('seItemMessage').dataset.detail);}
+    if(itemDraft){$('seItemTitle').textContent=itemTitle(itemDraft);itemOptions();message('Item',$('seItemMessage').dataset.message,$('seItemMessage').dataset.detail);}
   }
   function initStickySubnav(){
     const bar=document.querySelector?.('.top-bar');if(!bar)return;

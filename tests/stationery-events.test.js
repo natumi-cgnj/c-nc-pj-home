@@ -592,7 +592,7 @@ test('Techo starts on CART even with an old saved activity tab and returns there
   assert.deepEqual(view.storage.writes,[],'changing tabs never writes event or inventory data');
 });
 
-test('saved wishes have no removal action in the event, while CART removal and adding back still work',()=>{
+test('CART offers two distinct outcomes while the original event wish can be added back',()=>{
   const seed=M.addWish(base(),'a',{name:'喜欢的绿本',reason:'sold-out',price:'3000円'},'wish');
   const {element,click,read}=eventView(seed);
   click('open-event',{id:'a'});
@@ -602,16 +602,25 @@ test('saved wishes have no removal action in the event, while CART removal and a
   assert.match(list(),/喜欢的绿本/);
   assert.doesNotMatch(list(),/data-action="toggle-cart"|移出暂存|class="se-wish-links"/);
   click('cart');
-  assert.match(element('seCartList').innerHTML,/data-action="toggle-cart"[^>]*data-add="false"/);
-  click('toggle-cart',{event:'a',id:'wish',add:'false'});
+  const cart=()=>element('seCartList').innerHTML;
+  assert.match(cart(),/data-outcome="declined">不要了<\/button>/);
+  assert.match(cart(),/data-outcome="bought">买到了<\/button>/);
+  assert.doesNotMatch(cart(),/移出暂存/);
+  click('resolve-cart',{event:'a',id:'wish',outcome:'declined'});
   assert.equal(M.isInCart(read(),'a','wish'),false);
   assert.equal(M.wishById(read(),'a','wish').name,'喜欢的绿本');
+  assert.equal(M.wishById(read(),'a','wish').cartOutcome,'declined');
   click('category-tab',{id:M.DEFAULT_CATEGORY_ID});
   assert.match(list(),/喜欢的绿本/);
+  assert.match(list(),/se-cart-outcome">不要了/);
   assert.match(list(),/data-action="toggle-cart"[^>]*data-add="true"/);
   click('toggle-cart',{event:'a',id:'wish',add:'true'});
   assert.equal(M.isInCart(read(),'a','wish'),true);
+  assert.equal(M.wishById(read(),'a','wish').cartOutcome,undefined);
   assert.doesNotMatch(list(),/data-action="toggle-cart"|class="se-wish-links"/);
+  click('cart');click('resolve-cart',{event:'a',id:'wish',outcome:'bought'});
+  assert.equal(M.wishById(read(),'a','wish').cartOutcome,'bought');
+  assert.equal(M.isInCart(read(),'a','wish'),false);
 });
 
 function cartFixture(){
@@ -655,6 +664,28 @@ test('CART combines categories across events and persists custom groups independ
   assert.equal(JSON.stringify(state),unchanged);
 });
 
+test('direct cart and event wishes share sortable frames with separate identities and persistent outcomes',()=>{
+  const seed=cartFixture();
+  let state=M.addCartItem(seed,{name:'Saved outside an event',cartGroup:'胶带',price:'600円',note:'same frame'},'tape');
+  assert.deepEqual(state.events,seed.events);
+  assert.equal(M.cartItemById(state,'b','tape').name,'纸胶带');
+  const group={scope:'cart-group',group:'胶带'},original=M.sortKeys(state,group);
+  assert.ok(original.includes(M.cartSortKey('','tape')));assert.ok(original.includes(M.cartSortKey('b','tape')));
+  state=M.reorderItems(state,group,original.slice().reverse(),original);
+  assert.deepEqual(M.sortKeys(M.normalize(state),group),original.slice().reverse());
+  state=M.updateCartItem(state,'tape',{cartGroup:'手账'});
+  assert.equal(M.cartItemById(state,'','tape').cartGroup,'手账');
+  assert.equal(M.cartItemById(state,'','tape').price,'600円');
+  state=M.resolveCartItem(state,'','tape','bought');
+  assert.deepEqual(M.resolveCartItem(state,'','tape','bought'),state);
+  assert.throws(()=>M.resolveCartItem(state,'','tape','declined'),/stale/);
+  const reloaded=M.normalize(JSON.parse(JSON.stringify(state)));
+  assert.equal(M.cartItemById(reloaded,'','tape').cartOutcome,'bought');
+  assert.equal(M.isInCart(reloaded,'','tape'),false);
+  assert.equal(M.isInCart(reloaded,'b','tape'),true);
+  assert.deepEqual(reloaded.events,seed.events);
+});
+
 test('purchase rows, whole bundles, bundle members and wishes can be reordered without changing their data',()=>{
   let state=cartFixture(),inventory=T.empty();
   for(const [id,bundle] of [['first',''],['part-a','零碎'],['second',''],['part-b','零碎']]){
@@ -696,6 +727,39 @@ test('CART displays collapsible categories and editable manual grouping with the
   assert.equal(M.wishById(read(),'a','sticker').cartGroup,'手账');
   assert.equal(M.wishById(read(),'a','sticker').reason,'unusable');
   assert.ok(M.cartGroups(read()).find(block=>block.group==='手账').rows.some(row=>row.wish.id==='sticker'));
+});
+
+test('CART adds directly in an empty log, remembers collapsed frames, and edits or resolves direct items',()=>{
+  let v=eventView(M.empty());
+  function add(name,group){
+    v.click('add-cart-item');
+    assert.equal(v.element('seItemTitle').textContent,'添加暂存物品');
+    assert.equal(v.element('seReasonField').hidden,true);
+    assert.equal(v.element('seCartGroupField').hidden,false);
+    v.element('seItemName').value=name;v.element('seItemCartGroup').value=group;v.submit('seItemForm');
+  }
+  add('网络限定印章','印章');add('店头贴纸','纸物');
+  assert.equal(v.read().events.length,0);
+  assert.equal(v.readInventory().items.length,0);
+  assert.equal(v.element('seCartBadge').textContent,'2');
+  const id=M.cartRows(v.read()).find(row=>row.wish.name==='网络限定印章').wish.id;
+  v.click('toggle-cart-group',{bundle:'印章'});
+  v=eventView(v.read(),T.empty(),{sessionStorage:v.sessionStorage});
+  const html=()=>v.element('seCartList').innerHTML;
+  assert.match(html(),/data-bundle="印章" aria-expanded="false"/);
+  assert.doesNotMatch(html(),/网络限定印章/);assert.match(html(),/店头贴纸/);
+  v.click('toggle-cart-group',{bundle:'印章'});assert.match(html(),/网络限定印章/);
+  v.click('edit-cart-item',{id});
+  assert.equal(v.element('seItemCartGroup').value,'印章');
+  assert.ok(v.element('seItemCartGroupTags').choices.some(option=>option.value==='纸物'));
+  v.element('seItemCartGroup').value='纸物';v.submit('seItemForm');
+  assert.equal(M.cartGroups(v.read()).length,1);
+  v.click('resolve-cart',{id,event:'',outcome:'bought'});
+  const other=M.cartRows(v.read())[0].wish.id;
+  v.click('resolve-cart',{id:other,event:'',outcome:'declined'});
+  assert.match(html(),/暂存购物车是空的/);
+  assert.deepEqual(v.read().directCartItems.map(item=>item.cartOutcome),['bought','declined']);
+  assert.equal(v.readInventory().items.length,0);
 });
 
 test('the shared long-press handler sorts goods and groups by pointer and touch without hijacking ordinary scrolling',()=>{
