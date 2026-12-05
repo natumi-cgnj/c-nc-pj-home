@@ -377,9 +377,9 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
 <script src="cloud-sync.js?v=20261130-photo-lanes1"></script>
 <script src="techo-inventory-model.js?v=20261205-choice-cleanup1"></script>
 <script src="techo-tags.js?v=20261129-refinement1"></script>
-<script src="techo-inventory.js?v=20261205-stock-picker1"></script>
+<script src="techo-inventory.js?v=20261205-rightmost1"></script>
 <script src="stationery-events-model.js?v=20261205-bundle-rename1"></script>
-<script src="stationery-events.js?v=20261205-bundle-rename1"></script>
+<script src="stationery-events.js?v=20261205-rightmost1"></script>
 <script src="app-back.js?v=20261130-photo-lanes1"></script>
 <script>
 'use strict';
@@ -586,12 +586,15 @@ function rememberTechoTabState(){
 }
 function showView(id,options){
   const target=document.getElementById(id),preserve=!!(options&&options.preserveScroll);
+  const rightmost=!!options?.rightmost;
   if(!preserve||!target.classList.contains('active')){document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));target.classList.add('active');}
   syncTechoTabs(id);
-  if(id==='viewEvents')window.StationeryEventsPage?.refresh();
-  else if(id==='viewInventory'||id==='viewSystem')window.TechoInventoryPage?.refresh();
+  let pageChanged=false;
+  if(id==='viewEvents')pageChanged=window.StationeryEventsPage?.refresh({rightmost});
+  else if(id==='viewInventory'||id==='viewSystem')pageChanged=window.TechoInventoryPage?.refresh({rightmost});
   const key=tabKeyForView(id),state=techoTabState[key];state.view=id;if(key==='list'&&(id==='viewRefDetail'||id==='viewRefItemDetail'))state.refId=curRefId;if(id==='viewRefItemDetail')state.itemId=curRefItemId;
   if(!preserve)window.scrollTo(0,0);
+  return pageChanged;
 }
 function tabKeyForView(id){return id==='viewEvents'?'events':id==='viewInventory'?'stock':id==='viewSystem'?'system':id==='viewRefItemDetail'?curGridItemScope:(id==='viewRef'||id==='viewRefDetail'?'list':'items');}
 function syncTechoTabs(viewId){
@@ -601,7 +604,7 @@ function syncTechoTabs(viewId){
 function rememberTechoPage(key){
   try{const url=new URL(window.location.href);url.searchParams.delete('inventoryItem');url.searchParams.set('tab',key);window.history.replaceState(window.history.state,'',url.pathname+url.search+url.hash);}catch{}
 }
-function switchTechoTab(key){
+function switchTechoTab(key,{rightmost=true}={}){
   if(key==='catalog')key='list';
   if(key==='inventory')key='stock';
   if(key==='event')key='events';
@@ -609,18 +612,18 @@ function switchTechoTab(key){
   const previousView=activeTechoViewId();
   rememberTechoTabState();const state=techoTabState[key];
   rememberTechoPage(key);
-  if(key==='events'&&previousView!=='viewEvents'&&window.StationeryEventsPage?.openCart?.())state.scroll=0;
   if(state.view==='viewRefItemDetail'&&state.itemId&&(key==='items'||state.refId)){if(key==='list')curRefId=state.refId;openGridItemDetail(key,state.itemId,{restoreScroll:state.scroll});return;}
   if(key==='list'&&state.view==='viewRefDetail'&&state.refId){openRefDetail(state.refId,{restoreScroll:state.scroll});return;}
-  navTo(key==='events'?'viewEvents':key==='stock'?'viewInventory':key==='system'?'viewSystem':key==='list'?'viewRef':'viewItems',{restoreScroll:state.scroll});
+  const destination=key==='events'?'viewEvents':key==='stock'?'viewInventory':key==='system'?'viewSystem':key==='list'?'viewRef':'viewItems';
+  navTo(destination,{restoreScroll:state.scroll,rightmost:rightmost&&previousView!==destination});
 }
 function navTo(id,options){
   if(id!=='viewRef'&&refProjectArrangeMode)setRefProjectArrangeMode(false);
   const arrangeView=refItemArrangeScope==='items'?'viewItems':'viewRefDetail';if(id!==arrangeView&&refItemArrangeMode)setRefItemArrangeMode(false);
   const restoring=!!(options&&options.restoreScroll!==undefined),target=restoring?Math.max(0,Number(options.restoreScroll)||0):0;
-  showView(id,restoring?{preserveScroll:true}:undefined);
+  const pageChanged=showView(id,{preserveScroll:restoring,rightmost:options?.rightmost});
   if(id==='viewItems')renderItems();else if(id==='viewRef')renderRefList();
-  if(restoring)restoreDetailScroll(target);
+  if(restoring)restoreDetailScroll(pageChanged?0:target);
 }
 
 /* ═══ ITEMS VIEW ═══ */
@@ -1325,7 +1328,7 @@ function initializeTecho(){
   const params=new URLSearchParams(window.location.search);
   const tab=params.has('inventoryItem')?'stock':params.get('tab');
   const first=tab==='stock'||tab==='inventory'?'viewInventory':tab==='events'||tab==='event'?'viewEvents':tab==='items'?'viewItems':(tab==='list'||tab==='catalog')?'viewRef':'viewSystem';
-  showView(first);
+  showView(first,{rightmost:!params.has('inventoryItem')});
   window.TechoInventoryPage?.mount();
   if(first==='viewItems')renderItems();
   else if(first==='viewRef')renderRefList();

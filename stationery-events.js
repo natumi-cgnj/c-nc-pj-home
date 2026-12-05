@@ -41,6 +41,7 @@
     note:['备注','メモ','Notes'],photo:['物品照片（选填）','商品写真（任意）','Item photo (optional)'],
     chooseImage:['选择图片','画像を選ぶ','Choose image'],removeImage:['移除图片','画像を削除','Remove image'],
     addCart:['加入暂存','リストに追加','Save for later'],removeCart:['移出暂存','リストから外す','Remove'],
+    inCart:['已在 CART','CART に追加済み','In CART'],
     cartDeclined:['不要了','見送り','No longer want'],cartBought:['买到了','購入済み','Bought'],
     noEvents:['暂无活动记录','イベント記録がありません','No attended events yet'],
     noCart:['暂存购物车是空的','気になるものはありません','Nothing saved for later'],
@@ -108,9 +109,7 @@
   let root,state=M.empty(),inventory=T.empty(),logError=false,inventoryError=false;
   let syncPending=typeof global.CloudSync?.whenReady==='function';
   const mutations=new Set(['new-category','delete-tab','new-event','edit-event','edit-summary','add-purchase','add-wish','edit-purchase','edit-wish','toggle-cart','add-cart-item','edit-cart-item','resolve-cart']);
-  // Techo now opens on CART; an old remembered log tab must not override the new default.
   const VIEW_KEY=T.ARCHIVE==='techo'?'stationery_event_view_v2':T.ARCHIVE+'_event_view_v1';
-  const DEFAULT_VIEW=T.ARCHIVE==='techo'?'cart':'log';
   function readViewSelection(){
     try{
       const saved=JSON.parse(global.sessionStorage?.getItem(VIEW_KEY)||'null');
@@ -120,7 +119,7 @@
   }
   const savedView=readViewSelection();
   let restoringView=true;
-  let view=savedView?.view||DEFAULT_VIEW,activeCategoryId=savedView?.categoryId||null,cartOrigin=null;
+  let view=SIMPLE_ITEMS?'log':savedView?.view||'log',activeCategoryId=SIMPLE_ITEMS?null:savedView?.categoryId||null,cartOrigin=null;
   function rememberView(){
     if(restoringView||logError||!M.categoryById(state,activeCategoryId))return;
     try{
@@ -132,6 +131,7 @@
   const storedFolds=SIMPLE_ITEMS&&Array.isArray(savedView?.closedCartGroups)?savedView.closedCartGroups.filter(name=>typeof name==='string'):[];
   const expandedIds=new Set(),foldStates=new Map(),closedCartGroups=new Set(storedFolds);
   const firstCategory=()=>state.categories[0]?.id;
+  const defaultCategory=()=>SIMPLE_ITEMS?state.categories.at(-1)?.id:firstCategory();
   function folds(id){
     if(!foldStates.has(id))foldStates.set(id,{sections:new Set(),bundles:new Set()});
     return foldStates.get(id);
@@ -271,7 +271,7 @@
   }
   function cartButton(item,event,inCart){
     const saved=M.isInCart(state,event.id,item.id);
-    if(saved&&!inCart)return '';
+    if(saved&&!inCart)return SIMPLE_ITEMS?`<button class="se-cart-source" type="button" data-action="show-cart-item" data-event="${e(event.id)}" data-id="${e(item.id)}">${h('inCart')}</button>`:'';
     return `<button class="se-mini ${saved?'remove':'saved'}" type="button" data-action="toggle-cart" data-event="${e(event.id)}" data-id="${e(item.id)}" data-add="${!saved}" aria-pressed="${saved}">${h(saved?'removeCart':'addCart')}</button>`;
   }
   const outcomeLabel=outcome=>outcome==='bought'?'cartBought':'cartDeclined';
@@ -351,7 +351,7 @@
   function render(){
     clearBundleTap();
     if(productPress)clearProductPress();
-    if(!M.categoryById(state,activeCategoryId))activeCategoryId=firstCategory();
+    if(!M.categoryById(state,activeCategoryId))activeCategoryId=defaultCategory();
     const activeCategory=M.categoryById(state,activeCategoryId);
     for(const id of expandedIds)if(!M.eventById(state,id))expandedIds.delete(id);
     for(const id of foldStates.keys())if(!M.eventById(state,id))foldStates.delete(id);
@@ -369,10 +369,23 @@
     }
     rememberView();global.CollectionCatalogPage?.restoreScroll();
   }
-  function navigate(next,categoryId=activeCategoryId){restoringView=false;view=next;activeCategoryId=categoryId||firstCategory();cartOrigin=null;arranging=false;render();global.scrollTo(0,0);}
+  function navigate(next,categoryId=activeCategoryId){
+    restoringView=false;view=next;activeCategoryId=categoryId||defaultCategory();cartOrigin=null;arranging=false;render();
+    if(next==='cart')$('seTabs').scrollLeft=0;
+    global.scrollTo(0,0);
+  }
   function openCart(){
     if(view==='cart')return false;
     navigate('cart');return true;
+  }
+  function showCartItem(eventId,id){
+    const item=M.wishById(state,eventId,id);
+    if(logError||!item||!M.isInCart(state,eventId,id))return toast('stale');
+    closedCartGroups.delete(M.cartGroupName(item));navigate('cart');
+    const key=M.cartSortKey(eventId,id);
+    const row=Array.from($('seCartList').querySelectorAll('.se-cart-row')).find(node=>node.dataset.sortKey===key);
+    row?.scrollIntoView({block:'center'});
+    row?.querySelector('.se-row-main')?.focus({preventScroll:true});
   }
   function revealRow(id){
     const button=$(rowId(id))?.querySelector('.se-event-card');
@@ -391,16 +404,24 @@
     const record=M.eventById(state,id);cartOrigin={id,wasOpen:expandedIds.has(id),wasWishOpen:folds(id).sections.has('missed'),previousCategoryId:activeCategoryId};
     restoringView=false;activeCategoryId=record.categoryId;expandedIds.add(id);folds(id).sections.add('missed');view='log';render();revealRow(id);
   }
-  function refresh(){
+  function refresh({rightmost=false}={}){
     try{state=M.read(global.localStorage);logError=false;}catch(error){logError=true;console.warn('Stationery event log read failed',error);}
     try{inventory=T.read(global.localStorage);inventoryError=false;}catch(error){inventoryError=true;console.warn('Techo read failed',error);}
-    // During startup the saved category may not exist until cloud data arrives.
-    if(!logError&&restoringView){
-      activeCategoryId=M.categoryById(state,savedView?.categoryId)?savedView.categoryId:firstCategory();
-      view=savedView?.view||DEFAULT_VIEW;
-      if(!syncPending)restoringView=false;
+    if(SIMPLE_ITEMS&&rightmost&&syncPending)restoringView=true;
+    const selectDefault=!logError&&SIMPLE_ITEMS&&(restoringView||rightmost);
+    let changed=false;
+    if(selectDefault){
+      const id=defaultCategory();
+      changed=view!=='log'||activeCategoryId!==id;
+      view='log';activeCategoryId=id;cartOrigin=null;arranging=false;
+    }else if(!logError&&restoringView){
+      activeCategoryId=M.categoryById(state,savedView?.categoryId)?savedView.categoryId:defaultCategory();
+      view=savedView?.view||'log';
     }
+    if(!logError&&!syncPending)restoringView=false;
     render();
+    if(selectDefault){const nav=$('seTabs');nav.scrollLeft=nav.scrollWidth||0;}
+    return changed;
   }
   function commit(change,afterSave){
     const current=M.read(global.localStorage),next=change(current);
@@ -921,8 +942,9 @@
     else if(action==='new-event')openEventEditor();
     else if(action==='open-event')toggleEvent(id);
     else if(action==='open-source')openSource(id);
+    else if(action==='show-cart-item')showCartItem(event,id);
     else if(action==='log')navigate('log',null);
-    else if(action==='cart')navigate('cart');
+    else if(action==='cart')openCart();
     else if(action==='toggle-section')toggleFold(event,action,section);
     else if(action==='toggle-bundle'){
       if(SIMPLE_ITEMS)tapBundle(event,bundle,ev.detail>0);else toggleFold(event,action,bundle);
@@ -1024,7 +1046,7 @@
     if(cartOrigin){if(!cartOrigin.wasOpen)expandedIds.delete(cartOrigin.id);if(!cartOrigin.wasWishOpen)folds(cartOrigin.id).sections.delete('missed');navigate('cart',cartOrigin.previousCategoryId);return true;}
     const visible=[...expandedIds].filter(id=>M.eventById(state,id)?.categoryId===activeCategoryId);
     if(visible.length){const id=visible.at(-1);expandedIds.delete(id);render();revealRow(id);return true;}
-    if(activeCategoryId!==firstCategory()){navigate('log',firstCategory());return true;}
+    if(activeCategoryId!==defaultCategory()){navigate('log',defaultCategory());return true;}
     return false;
   }
   global.StationeryEventsPage=Object.freeze({refresh,back,openCart});

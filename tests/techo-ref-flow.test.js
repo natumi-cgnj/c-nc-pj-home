@@ -296,12 +296,19 @@ windowState.location={href:'https://example.test/techo.html?tab=catalog',pathnam
 api.initializeTecho();
 assert.equal(document.getElementById('viewRef').classList.contains('active'),true,'explicit old catalog links still work');
 
-let cartOpenCount=0;
-windowState.StationeryEventsPage={refresh(){},openCart(){cartOpenCount++;return true;}};
-api.switchTechoTab('events');
-assert.equal(cartOpenCount,1,'entering EVENT from another page selects CART');
-api.switchTechoTab('events');
-assert.equal(cartOpenCount,1,'tapping the active EVENT page does not interrupt a manually selected category');
+const defaultPageRequests=[];
+windowState.StationeryEventsPage={refresh({rightmost}){defaultPageRequests.push(['events',rightmost]);return rightmost;}};
+windowState.TechoInventoryPage={mount(){},refresh({rightmost}){
+  const place=document.getElementById('viewInventory').classList.contains('active')?'stock':'system';
+  defaultPageRequests.push([place,rightmost]);return rightmost;
+}};
+api.switchTechoTab('events');api.switchTechoTab('events');
+windowState.scrollY=350;
 api.switchTechoTab('stock');
+api.switchTechoTab('system');
 api.switchTechoTab('events');
-assert.equal(cartOpenCount,2,'returning to EVENT from STOCK selects CART again');
+assert.equal(windowState.scrollY,0,'a different subpage starts at the top');
+api.switchTechoTab('stock');api.switchTechoTab('events',{rightmost:false});
+assert.deepEqual(defaultPageRequests,[['events',true],['events',false],['stock',true],['system',true],['events',true],['stock',true],['events',false]],'each re-entry asks for the current rightmost tab, while existing navigation can preserve its origin');
+api.initializeTecho();
+assert.deepEqual(defaultPageRequests.at(-1),['events',true],'a fresh load uses the same default');

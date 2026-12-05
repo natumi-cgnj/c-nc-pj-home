@@ -766,7 +766,7 @@ test('Doll, Fandom and Etc use the same complete physical holdings view, preserv
     assert.equal(M.isPresent(M.itemById(state,'spent')),false);
     const page=readModulePage(module);
     assert.ok(page.includes('techo-inventory-model.js?v=20261205-choice-cleanup1'));
-    assert.ok(page.includes('techo-inventory.js?v='+(module==='techo'?'20261205-stock-picker1':'20261205-choice-cleanup1')));
+    assert.ok(page.includes('techo-inventory.js?v='+(module==='techo'?'20261205-rightmost1':'20261205-choice-cleanup1')));
     assert.ok(page.includes('techo-inventory.css?v='+(module==='techo'?'20261205-stock-picker1':'20261205-use-progress1')));
   }
   function readModulePage(module){return fs.readFileSync(path.join(__dirname,'..',module==='doll'?'bjd.html':module+'.html'),'utf8');}
@@ -1264,6 +1264,28 @@ test('a completed grid item stays in its original STOCK column without a progres
   assert.equal(inv.itemById(v.read(),'yellow').groupId,groupId);
   assert.equal(v.read().items.length,seed.items.length);
   v.setMode('system');assert.match(v.node('ivSystemList').innerHTML,/iv-progress-dot s0/);
+});
+
+test('STOCK and SYSTEM use the latest rightmost page on entry and leave manual selection alone on data refresh',()=>{
+  let seed=inv.addPage(fixture(),'stock','Right Stock','right-stock');
+  seed=inv.addPage(seed,'system','Right System','right-system');
+  for(const place of ['stock','system']){
+    const v=workView(seed,place),first=inv.firstPage(seed,place),last='right-'+place;
+    const surface=place==='stock'?'viewInventory':'viewSystem',heading=()=>v.node(place==='stock'?'ivStockHeading':'ivSystemHeading').textContent;
+    const pageHeading=id=>inv.pageById(seed,place,id).heading;
+    assert.equal(v.window.TechoInventoryPage.refresh({rightmost:true}),true);
+    assert.equal(heading(),pageHeading(last));
+    v.click('page-tab',{place,id:first},surface);v.window.TechoInventoryPage.refresh();
+    assert.equal(heading(),pageHeading(first));
+    v.click('page-tab',{place,id:last},surface);
+    const drag=v.dragPage(place,last);drag.move(-50);drag.finish();
+    assert.equal(inv.pages(v.read(),place).at(-1).id,first);
+    assert.equal(heading(),pageHeading(last));
+    const writes=v.storage.writes;
+    assert.equal(v.window.TechoInventoryPage.refresh({rightmost:true}),true);
+    assert.equal(heading(),pageHeading(first));
+    assert.equal(v.storage.writes,writes);
+  }
 });
 
 test('a fresh blank-space tap closes STOCK and SYSTEM page arrangement without writing or switching pages',()=>{

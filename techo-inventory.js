@@ -156,9 +156,10 @@
   const PLACES=M.LIFE?['stock']:['stock','system'],prefix=place=>place==='stock'?'ivStock':'ivSystem',pageKey=place=>M.ARCHIVE+'_'+place+(M.LIFE&&place==='stock'?'_'+lifeArea:'')+'_page_v1';
   function rememberedPage(place){try{return global.sessionStorage?.getItem(pageKey(place))||'';}catch{return '';}}
   const selectedPages={stock:rememberedPage('stock'),system:rememberedPage('system')};
-  let root,stockRoot,systemRoot,state=M.empty(lifeArea),unreadable=false,linkedFromEvents=false;
+  let root,stockRoot,systemRoot,state=M.empty(lifeArea),unreadable=false,linkedFromEvents=false,pendingDefaultPlace='';
   let purchasePrices=new Map();
   const activePage=place=>M.pageById(state,place,selectedPages[place])||M.pages(state,place)[0];
+  const rightmostPage=place=>M.pages(state,place).at(-1);
   function setPage(place,id){selectedPages[place]=id;try{global.sessionStorage?.setItem(pageKey(place),id);}catch{}}
   let itemDraft=null,groupDraft=null,pageDraft=null,historyDraft=null,bundleDraft=null,uploadSequence=0;
   const expandedStock=new Set(),expandedStockBundles=new Set(),expandedSystems=new Set(),systemFolds=new Map();
@@ -421,11 +422,18 @@
     for(const place of PLACES){if(linkReady&&!unreadable&&!M.pageById(state,place,selectedPages[place]))setPage(place,activePage(place).id);renderPlace(place);}
     global.CollectionCatalogPage?.restoreScroll();
   }
-  function refresh(){
-    if(!root)return;
+  function refresh({rightmost=false}={}){
+    if(SIMPLE_ITEMS&&rightmost)pendingDefaultPlace=mode();
+    if(!root)return false;
     try{state=M.read(global.localStorage,lifeArea);unreadable=false;}catch(error){unreadable=true;console.warn('Techo inventory could not be read:',error);}
+    const place=pendingDefaultPlace,page=place&&!unreadable?rightmostPage(place):null;
+    const changed=Boolean(page&&selectedPages[place]!==page.id);
+    if(changed)setPage(place,page.id);
+    if(linkReady)pendingDefaultPlace='';
     refreshPurchasePrices();
     render();
+    if(page){const nav=$(prefix(place)+'Tabs');nav.scrollLeft=nav.scrollWidth||0;}
+    return changed;
   }
   function refreshPurchasePrices(){
     const E=global.StationeryEventsModel;
@@ -434,7 +442,7 @@
   function back(){
     if(sortPress?.held){finishSortPress(sortPress.kind,sortPress.id,true);return true;}
     if(pagePress?.held){finishPagePress({pointerId:pagePress.pointerId},true);return true;}
-    if(linkedFromEvents&&typeof global.switchTechoTab==='function'){linkedFromEvents=false;global.switchTechoTab('events');return true;}
+    if(linkedFromEvents&&typeof global.switchTechoTab==='function'){linkedFromEvents=false;global.switchTechoTab('events',{rightmost:false});return true;}
     const place=mode(),page=activePage(place);
     if(arrangingPlace===place){arrangingPlace='';renderPageTabs(place);return true;}
     if(place==='system'&&openHistoryPages.has(page.id)){
@@ -449,7 +457,8 @@
       if(bundles.length)expandedStockBundles.delete(bundles.at(-1));else set.delete(id);
       render();return true;
     }
-    if(page.id!==M.firstPage(state,place)){navigatePage(place,M.firstPage(state,place));return true;}
+    const defaultId=SIMPLE_ITEMS?rightmostPage(place).id:M.firstPage(state,place);
+    if(page.id!==defaultId){navigatePage(place,defaultId);return true;}
     return false;
   }
   function commit(change){
@@ -812,6 +821,7 @@
   }
   function navigatePage(place,id){
     if(!M.pageById(state,place,id))return;
+    if(pendingDefaultPlace===place)pendingDefaultPlace='';
     arrangingPlace='';setPage(place,id);render();global.scrollTo(0,0);
   }
   function pageEditorLabels(draft){
@@ -1123,7 +1133,7 @@
     const item=M.itemById(state,id);if(unreadable||!item)return false;
     const fromEvents=$('viewEvents')?.classList.contains('active');
     const destination=M.placement(item);
-    if(typeof global.switchTechoTab==='function')global.switchTechoTab(destination);
+    if(typeof global.switchTechoTab==='function')global.switchTechoTab(destination,{rightmost:false});
     revealItem(item,true);
     linkedFromEvents=!!fromEvents;render();openItem(id);return true;
   }

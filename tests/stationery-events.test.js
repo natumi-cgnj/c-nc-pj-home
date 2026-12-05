@@ -387,8 +387,8 @@ test('Events permits independent title and tab renaming, long-press reordering, 
   release({...press,clientX:15});
   assert.deepEqual(read().categories.map(c=>c.id),[cat,log]);
   const fresh=eventView(read());
-  assert.equal(fresh.element('seCartTab').classList.contains('active'),true,'a fresh Techo session starts on CART');
-  assert.equal(fresh.element('seLogHeading').textContent,'FRIENDS','the first ordered category is still the fallback');
+  assert.equal(fresh.element('seLogView').classList.contains('active'),true);
+  assert.equal(fresh.element('seLogHeading').textContent,M.categoryById(read(),log).heading,'the reordered rightmost category is the default');
   click('category-tab',{id:log});
   click('new-event');element('seEventName').value='LOG中的活动';element('seEventDate').value='2026-11-27';submit('seEventForm');
   click('delete-tab',{id:log});
@@ -526,15 +526,14 @@ test('event section headings and actions are English, and the journal has no ins
   assert.doesNotMatch(markup,/eachLine|每行一点/);
 });
 
-test('CART stays before the reorderable category tabs and opens by default in Techo',()=>{
+test('CART stays on the left and EVENT opens the rightmost category in Techo',()=>{
   const {element}=eventView(M.addCategory(base(),'REMOTE','remote'));
   const markup=element('seRoot').innerHTML;
   assert.match(markup,/id="seTabs"[\s\S]*?id="seCartTab" data-action="cart"[\s\S]*?id="seCustomTabs"/);
   assert.doesNotMatch(element('seCustomTabs').innerHTML,/seCartTab|data-action="cart"/);
-  assert.equal(element('seCartTab').classList.contains('active'),true);
-  assert.equal(element('seCartView').classList.contains('active'),true);
-  assert.equal(element('seLogView').classList.contains('active'),false);
-  assert.equal(element('seLogHeading').textContent,'Attended Events');
+  assert.equal(element('seCartTab').classList.contains('active'),false);
+  assert.equal(element('seLogView').classList.contains('active'),true);
+  assert.equal(element('seLogHeading').textContent,'REMOTE');
 });
 
 function exhibitionCategories(){
@@ -544,55 +543,54 @@ function exhibitionCategories(){
   state=M.setCategoryHeading(state,'in-person','In Person');
   return M.updateEvent(state,'a',{categoryId:'in-person'});
 }
-test('a refresh remembers the selected event category and CART within the browser session',()=>{
+test('manual EVENT selection survives data refresh and the rightmost page wins on re-entry',()=>{
   const state=exhibitionCategories(),sessionStorage=new MemoryStorage();
   const options={sessionStorage};
   const first=eventView(state,T.empty(),options);
-  assert.equal(first.element('seCartTab').classList.contains('active'),true);
-  assert.equal(first.element('seLogHeading').textContent,'From Afar');
-  first.click('category-tab',{id:'in-person'});
   assert.equal(first.element('seLogHeading').textContent,'In Person');
+  first.click('category-tab',{id:M.DEFAULT_CATEGORY_ID});
+  first.w.StationeryEventsPage.refresh();
+  assert.equal(first.element('seLogHeading').textContent,'From Afar');
   const refreshed=eventView(first.read(),T.empty(),options);
   assert.equal(refreshed.element('seLogHeading').textContent,'In Person');
   assert.match(refreshed.element('seLogList').innerHTML,/纸博 A/);
   assert.doesNotMatch(refreshed.element('seLogList').innerHTML,/市集 B/);
   assert.equal(refreshed.storage.writes.length,0,'remembering navigation never writes event data');
   refreshed.click('cart');
-  const cart=eventView(refreshed.read(),T.empty(),options);
-  assert.equal(cart.element('seCartTab').classList.contains('active'),true);
-  assert.equal(cart.w.StationeryEventsPage.back(),true);
-  assert.equal(cart.element('seLogHeading').textContent,'In Person');
-  const deleted=eventView(M.removeCategory(cart.read(),'in-person'),T.empty(),options);
+  assert.equal(refreshed.element('seCartTab').classList.contains('active'),true);
+  assert.equal(refreshed.w.StationeryEventsPage.refresh({rightmost:true}),true);
+  assert.equal(refreshed.element('seLogHeading').textContent,'In Person');
+  const deleted=eventView(M.removeCategory(refreshed.read(),'in-person'),T.empty(),options);
   assert.equal(deleted.element('seLogHeading').textContent,'From Afar');
   assert.deepEqual(JSON.parse(sessionStorage.getItem('stationery_event_view_v2')),{view:'log',categoryId:M.DEFAULT_CATEGORY_ID});
 });
 
-test('cloud startup does not erase a remembered category before it is loaded',()=>{
+test('cloud startup applies the rightmost EVENT page after the saved order has loaded',()=>{
   const state=exhibitionCategories();
-  const sessionStorage=new MemoryStorage({'stationery_event_view_v2':JSON.stringify({view:'log',categoryId:'in-person'})});
+  const sessionStorage=new MemoryStorage({'stationery_event_view_v2':JSON.stringify({view:'cart',categoryId:M.DEFAULT_CATEGORY_ID})});
   const startup=eventView(M.empty(),T.empty(),{sessionStorage,cloudSync:{whenReady:()=>new Promise(()=>{})}});
-  assert.equal(JSON.parse(sessionStorage.getItem('stationery_event_view_v2')).categoryId,'in-person');
+  assert.equal(JSON.parse(sessionStorage.getItem('stationery_event_view_v2')).view,'cart');
   startup.storage.setItem(M.KEY,JSON.stringify(state));
   startup.emit('liminal-cloud-ready');
   assert.equal(startup.element('seLogHeading').textContent,'In Person');
   assert.match(startup.element('seLogList').innerHTML,/纸博 A/);
 });
 
-test('Techo starts on CART even with an old saved activity tab and returns there when re-entering EVENT',()=>{
+test('EVENT uses the current tab order even with an old saved CART selection',()=>{
   const state=M.addWish(exhibitionCategories(),'a',{name:'购物车里的本子',reason:'sold-out'},'wish');
-  const sessionStorage=new MemoryStorage({'stationery_event_view_v1':JSON.stringify({view:'log',categoryId:'in-person'})});
+  const sessionStorage=new MemoryStorage({'stationery_event_view_v2':JSON.stringify({view:'cart',categoryId:'in-person'})});
   const view=eventView(state,T.empty(),{sessionStorage});
-  assert.equal(view.element('seCartView').classList.contains('active'),true);
-  assert.match(view.element('seCartList').innerHTML,/购物车里的本子/);
-  view.click('category-tab',{id:'in-person'});
   assert.equal(view.element('seLogView').classList.contains('active'),true);
+  assert.equal(view.element('seLogHeading').textContent,'In Person');
+  assert.match(view.element('seCartList').innerHTML,/购物车里的本子/);
+  view.storage.setItem(M.KEY,JSON.stringify(M.reorderCategories(state,['in-person',M.DEFAULT_CATEGORY_ID])));
+  const writes=view.storage.writes.length;
   view.w.StationeryEventsPage.refresh();
-  assert.equal(view.element('seLogView').classList.contains('active'),true,'data refresh does not interrupt manual navigation');
-  assert.equal(view.w.StationeryEventsPage.openCart(),true);
-  assert.equal(view.element('seCartView').classList.contains('active'),true);
-  assert.equal(view.w.StationeryEventsPage.openCart(),false);
+  assert.equal(view.element('seLogHeading').textContent,'In Person');
+  assert.equal(view.w.StationeryEventsPage.refresh({rightmost:true}),true);
+  assert.equal(view.element('seLogHeading').textContent,'From Afar');
   assert.deepEqual(M.cartRows(view.read()),M.cartRows(state));
-  assert.deepEqual(view.storage.writes,[],'changing tabs never writes event or inventory data');
+  assert.equal(view.storage.writes.length,writes,'changing tabs never writes event or inventory data');
 });
 
 test('CART offers two distinct outcomes while the original event wish can be added back',()=>{
@@ -603,8 +601,9 @@ test('CART offers two distinct outcomes while the original event wish can be add
   const list=()=>element('seLogList').innerHTML;
   assert.match(list(),/>WISH LIST</);
   assert.match(list(),/喜欢的绿本/);
-  assert.doesNotMatch(list(),/data-action="toggle-cart"|移出暂存|class="se-wish-links"/);
-  click('cart');
+  assert.doesNotMatch(list(),/data-action="toggle-cart"|移出暂存/);
+  assert.match(list(),/data-action="show-cart-item"[^>]*>已在 CART<\/button>/);
+  click('show-cart-item',{event:'a',id:'wish'});
   const cart=()=>element('seCartList').innerHTML;
   assert.match(cart(),/data-outcome="declined">不要了<\/button>/);
   assert.match(cart(),/data-outcome="bought">买到了<\/button>/);
@@ -620,10 +619,30 @@ test('CART offers two distinct outcomes while the original event wish can be add
   click('toggle-cart',{event:'a',id:'wish',add:'true'});
   assert.equal(M.isInCart(read(),'a','wish'),true);
   assert.equal(M.wishById(read(),'a','wish').cartOutcome,undefined);
-  assert.doesNotMatch(list(),/data-action="toggle-cart"|class="se-wish-links"/);
+  assert.doesNotMatch(list(),/data-action="toggle-cart"/);
+  assert.match(list(),/已在 CART/);
   click('cart');click('resolve-cart',{event:'a',id:'wish',outcome:'bought'});
   assert.equal(M.wishById(read(),'a','wish').cartOutcome,'bought');
   assert.equal(M.isInCart(read(),'a','wish'),false);
+});
+
+test('saving a new WISH LIST entry automatically adds it to CART even without a reason or group',()=>{
+  const v=eventView(exhibitionCategories());
+  v.click('open-event',{id:'a'});
+  v.click('add-wish',{event:'a'});v.element('seItemName').value='新建的印章';v.submit('seItemForm');
+  const [wish]=M.eventById(v.read(),'a').missed;
+  assert.equal(wish.name,'新建的印章');
+  assert.deepEqual(v.read().cart,[{eventId:'a',wishId:wish.id}]);
+  assert.equal(v.element('seToast').textContent,'已加入暂存');
+  assert.match(v.element('seLogList').innerHTML,/data-action="show-cart-item"[^>]*>已在 CART<\/button>/);
+  v.click('show-cart-item',{event:'a',id:wish.id});
+  assert.equal(v.element('seCartView').classList.contains('active'),true);
+  assert.match(v.element('seCartList').innerHTML,/新建的印章/);
+  v.click('resolve-cart',{event:'a',id:wish.id,outcome:'bought'});
+  v.click('category-tab',{id:'in-person'});
+  v.click('edit-wish',{event:'a',id:wish.id});v.element('seItemNote').value='补记';v.submit('seItemForm');
+  assert.equal(M.wishById(v.read(),'a',wish.id).cartOutcome,'bought');
+  assert.equal(v.read().cart.length,0);
 });
 
 function cartFixture(){
