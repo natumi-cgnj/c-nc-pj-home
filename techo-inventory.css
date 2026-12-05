@@ -52,6 +52,7 @@
 .iv-progress-dot.s3{background:conic-gradient(from 180deg,#D9B86F 0 75%,transparent 75% 100%);border-color:#D9B86F}
 .iv-progress-dot.s4{background:#C69A42;border-color:#C69A42}
 .iv-progress-dot.s4.iv-consumed{background:#c5c3bf;border-color:#c5c3bf}
+.iv-progress-dot.iv-value-circle{background:conic-gradient(from 180deg,#D9B86F 0 var(--iv-progress),transparent var(--iv-progress) 100%)}
 .iv-progress-static{display:grid;place-items:center;width:34px;height:34px;flex:0 0 34px}
 .iv-draft-progress{display:flex;align-items:center;gap:7px;color:#999;font-size:12px;min-height:34px}
 .iv-draft-progress .iv-progress{margin-left:-8px}
@@ -81,6 +82,21 @@
 .iv-form input:focus,.iv-form textarea:focus{border-color:#c9c9c9;outline:none}
 .iv-form input::placeholder{color:#bbb}
 .iv-form textarea{resize:vertical;min-height:48px}
+.iv-value-progress{display:grid;gap:5px;margin-top:9px}
+.iv-value-progress progress{display:block;width:100%;height:4px;appearance:none;-webkit-appearance:none;border:0;border-radius:4px;background:#efede9;color:#c69a42;overflow:hidden}
+.iv-value-progress progress::-webkit-progress-bar{background:#efede9}
+.iv-value-progress progress::-webkit-progress-value{background:#c69a42}
+.iv-value-progress progress::-moz-progress-bar{background:#c69a42}
+.iv-value-amounts,.iv-use-units{display:flex;align-items:center;flex-wrap:wrap;gap:5px 10px;font-size:12px;color:var(--se-muted);font-variant-numeric:tabular-nums}
+.iv-value-amounts{justify-content:flex-end}
+.iv-use-units{margin-top:3px}
+.iv-form .iv-use-units input[type=number]{width:5.5em;min-height:32px;padding:4px 7px;border-radius:5px}
+.iv-use-units .techo-tag{min-height:32px;padding:4px 8px}
+.iv-group-details{margin-top:12px}
+.iv-group-details summary{padding:7px 0;list-style-position:inside;cursor:pointer;font-size:12px;color:var(--se-muted)}
+.iv-group-summary{display:inline-flex;justify-content:space-between;gap:8px;width:calc(100% - 18px);vertical-align:middle}
+.iv-group-summary>span:first-child{flex:none}
+#ivItemGroupSummary{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--iv-ink)}
 .iv-image-field{display:flex;align-items:center;flex-wrap:wrap;gap:12px;min-height:44px;padding:8px 0;border-bottom:1px solid #efede9}
 .iv-image-field img{width:56px;height:56px;object-fit:contain;background:#f5f5f5;border-radius:4px}
 .iv-image-field img.uploading{opacity:.5}

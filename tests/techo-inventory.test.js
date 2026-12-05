@@ -16,7 +16,9 @@ function fixture() {
 
 test('management type is independent of the item category, with five coarse remaining levels', () => {
   let state = fixture();
-  assert.deepEqual(inv.KINDS,['consumable','retained','durable','undecided']);
+  assert.deepEqual(inv.KIND_OPTIONS,['consumable','counted','durable']);
+  assert.equal(inv.kindOption('retained'),'consumable');
+  assert.equal(inv.selectedKind('consumable','retained'),'retained');
   assert.deepEqual(inv.LEVELS,['new','light','half','low','finished']);
   assert.deepEqual(inv.filterItems(state,{category:'本子'}).map(item => item.id),['notebook-b','notebook-a']);
   assert.deepEqual(inv.filterItems(state,{category:'本子',kind:'durable'}).map(item => item.id),['notebook-a']);
@@ -165,7 +167,7 @@ test('STOCK uses custom collection pages and keeps management kinds in the item 
   const change=id=>handlers.get('viewInventory:change')({target:{id}});
   click('add-item');
   node('ivItemKind').value='undecided';change('ivItemKind');
-  assert.deepEqual(Array.from(node('ivItemKindTags').choices,tag=>tag.label),['消耗','留存','持有','未定']);
+  assert.deepEqual(Array.from(node('ivItemKindTags').choices,tag=>tag.label),['消耗','使用','持有']);
   assert.doesNotMatch(node('ivDialogRoot').innerHTML,/id="(?:ivItemCategory|ivItemRemainingField|ivDraftProgress)"/);
   node('ivItemPhoto').files=[{type:'image/gif',size:100}];change('ivItemPhoto');
   await Promise.resolve();await Promise.resolve();await Promise.resolve();
@@ -754,8 +756,7 @@ test('Doll, Fandom and Etc use the same complete physical holdings view, preserv
     assert.equal(M.isPresent(M.itemById(state,'spent')),false);
     const page=readModulePage(module);
     for(const script of ['techo-inventory-model.js','techo-inventory.js','techo-inventory.css']){
-      const version=script==='techo-inventory-model.js'?'20261202-reset-progress1':script==='techo-inventory.js'?'20261202-shared-columns1':'20261202-shared-grid1';
-      assert.ok(page.includes(script+'?v='+version));
+      assert.ok(page.includes(script+'?v=20261205-use-progress1'));
     }
   }
   function readModulePage(module){return fs.readFileSync(path.join(__dirname,'..',module==='doll'?'bjd.html':module+'.html'),'utf8');}
@@ -1265,7 +1266,7 @@ test('a fresh blank-space tap closes STOCK and SYSTEM page arrangement without w
 
 test('SYSTEM summaries average the five progress levels, including completed members returned to STOCK',()=>{
   let seed=inv.empty();
-  for(const [id,kind,price] of [['pen','consumable','300'],['book','retained','600'],['clip','durable','100'],['undecided','undecided','200'],['other','consumable','700']]){
+  for(const [id,kind,price] of [['pen','consumable','300'],['book','retained','600'],['clip','undecided','100'],['undecided','undecided','200'],['other','consumable','700']]){
     seed=inv.createItem(seed,{name:id,kind,category:'Stationery',price},id);
   }
   seed=inv.saveGroup(seed,{name:'Daily tools',primaryId:'clip',memberIds:['pen','book','undecided']},null,'daily');
@@ -1306,20 +1307,88 @@ test('SYSTEM summaries average the five progress levels, including completed mem
   assert.match(stock(),/>¥1,900<\/span>/);
 });
 
-test('SYSTEM keeps durable-only columns free of misleading progress and reserves 0%/100% for exact endpoints',()=>{
+test('SYSTEM includes priced holdings and reserves 0%/100% for exact endpoints',()=>{
   let seed=inv.empty();
   seed=inv.createItem(seed,{name:'Binder',kind:'durable',price:'5000'},'binder');
   seed=inv.saveGroup(seed,{name:'Binder set',memberIds:['binder']},null,'binder-set');
-  assert.equal(inv.groupUsagePercent(seed,'binder-set'),null);
+  assert.equal(inv.groupUsagePercent(seed,'binder-set'),0);
   const v=workView(seed,'system');
   assert.match(v.node('ivSystemList').innerHTML,/Binder set/);
-  assert.doesNotMatch(v.node('ivSystemList').innerHTML,/iv-system-progress|>¥/);
+  assert.match(v.node('ivSystemList').innerHTML,/iv-system-progress[^>]*>0%/);
+  assert.doesNotMatch(v.node('ivSystemList').innerHTML,/>¥/);
   const many=Array.from({length:100},(_,i)=>({id:'pen-'+i,kind:'consumable',groupId:'pens',remaining:'new'}));
   assert.equal(inv.groupUsagePercent({items:many},'pens'),0);
   many[0].remaining='light';assert.equal(inv.groupUsagePercent({items:many},'pens'),1);
   for(const item of many){item.remaining='finished';item.groupId=null;item.completedGroupId='pens';}
   assert.equal(inv.groupUsagePercent({items:many},'pens'),100);
   many[0].remaining='low';many[0].groupId='pens';assert.equal(inv.groupUsagePercent({items:many},'pens'),99);
+});
+
+test('usage value uses the five consumption levels or ¥20 per use and keeps fully used value in SYSTEM',()=>{
+  const {usageProgress}=inv;
+  assert.deepEqual(usageProgress({kind:'consumable',remaining:'light',price:'50'}),{ratio:.25,percent:25,usedYen:13,leftYen:37,units:null});
+  assert.deepEqual(usageProgress({kind:'counted',useCount:3,price:''}),{ratio:null,percent:null,usedYen:60,leftYen:null,units:3});
+  assert.deepEqual(usageProgress({kind:'durable',heldDays:3,price:'free'}),{ratio:null,percent:null,usedYen:0,leftYen:0,units:3});
+  let seed=inv.createItem(inv.empty(),{name:'Stamp',kind:'counted',price:'790',useCount:39},'stamp');
+  seed=inv.saveGroup(seed,{name:'Daily',memberIds:['stamp']},null,'daily');
+  assert.equal(inv.groupUsagePercent(seed,'daily',new Map([['stamp','780円']])),100);
+  assert.equal(inv.groupUsagePercent(seed,'daily'),99);
+  const updated=inv.updateItem(seed,'stamp',{useCount:41});
+  const stamp=inv.itemById(inv.normalize(JSON.parse(JSON.stringify(updated))),'stamp');
+  assert.deepEqual(usageProgress(stamp),{ratio:1,percent:100,usedYen:790,leftYen:0,units:41});
+  assert.equal(stamp.groupId,'daily');assert.equal(inv.isFinished(stamp),false);assert.equal(updated.history.length,0);
+});
+
+test('holding days follow Japan 04:00 and carry only elapsed in-use periods across pauses and edits',()=>{
+  assert.equal(inv.workingDate(Date.parse('2026-12-04T18:59:59Z')),'2026-12-04');
+  assert.equal(inv.workingDate(Date.parse('2026-12-04T19:00:00Z')),'2026-12-05');
+  let seed=inv.createItem(inv.empty(),{name:'Cover',kind:'durable',price:'12000',inUse:true},'cover','2026-12-05');
+  const item=()=>inv.itemById(seed,'cover');
+  assert.equal(inv.holdingDays(item(),'2026-12-05'),0);
+  assert.equal(inv.holdingDays(item(),'2026-12-15'),10);
+  seed=inv.setUsing(seed,'cover',false,'2026-12-15');
+  assert.equal(item().heldSince,undefined);
+  assert.equal(inv.holdingDays(item(),'2026-12-25'),10);
+  seed=inv.setUsing(seed,'cover',true,'2026-12-25');
+  seed=inv.setUsing(seed,'cover',false,'2026-12-25');
+  seed=inv.setUsing(seed,'cover',true,'2026-12-25');
+  assert.deepEqual(inv.usageProgress(item(),undefined,'2026-12-30'),{ratio:.025,percent:3,usedYen:300,leftYen:11700,units:15});
+  seed=inv.updateItem(seed,'cover',{totalHeldDays:600},{date:'2026-12-30'});
+  assert.equal(inv.usageProgress(item(),undefined,'2026-12-31').percent,100);
+  assert.equal(inv.holdingDays(item(),'2026-12-31'),601);
+  assert.ok(item().groupId);assert.equal(inv.isUsing(item()),true);assert.equal(inv.isFinished(item()),false);
+  const old=JSON.parse(JSON.stringify(seed));
+  delete old.items[0].heldDays;delete old.items[0].heldSince;
+  const v=workView(old);
+  assert.equal(v.storage.writes,0);
+  assert.equal(inv.holdingDays(inv.itemById(v.read(),'cover'),'2026-12-31'),0);
+});
+
+test('the item editor folds combinations, previews deductions, and saves counted or paused use',()=>{
+  let seed=inv.createItem(inv.empty(),{name:'Stamp',kind:'counted',useCount:1,price:'60'},'stamp');
+  seed=inv.createItem(seed,{name:'Cover',kind:'durable',heldDays:1,price:'1000'},'cover');
+  seed=inv.saveGroup(seed,{name:'Daily set',memberIds:['stamp','cover']},null,'daily');
+  seed=inv.saveGroup(seed,{name:'Another set',memberIds:[]},null,'another');
+  const v=workView(seed),node=v.node;
+  assert.match(node('ivDialogRoot').innerHTML,/<details[^>]*id="ivItemGroupDetails"[^>]*>.*<div class="techo-tags" id="ivItemGroupTags"/s);
+  v.click('edit-item',{id:'stamp'},'viewSystem');
+  assert.equal(node('ivItemGroupDetails').open,false);
+  assert.equal(node('ivItemGroupSummary').textContent,'Daily set');
+  assert.match(node('ivValueAmounts').innerHTML,/33%.*已用 ¥20.*折算后 ¥40/);
+  node('ivItemGroupDetails').open=true;node('ivItemGroup').value='another';v.change('ivItemGroup');
+  assert.equal(node('ivItemGroupSummary').textContent,'Another set');
+  node('ivItemGroup').value='daily';v.change('ivItemGroup');
+  v.click('add-draft-use');
+  assert.match(node('ivValueAmounts').innerHTML,/67%.*已用 ¥40.*折算后 ¥20/);
+  v.submit('ivItemForm');
+  v.click('record-use',{id:'stamp'},'viewSystem');
+  assert.equal(inv.itemById(v.read(),'stamp').useCount,3);
+  assert.match(node('ivSystemList').innerHTML,/Stamp · 记一次使用 · 使用次数 3 · 100%/);
+  v.click('edit-item',{id:'cover'},'viewSystem');
+  assert.equal(node('ivItemGroupDetails').open,false);
+  assert.equal(node('ivItemUseField').hidden,false);
+  node('ivItemUse').value='idle';v.change('ivItemUse');v.submit('ivItemForm');
+  const cover=inv.itemById(v.read(),'cover');assert.equal(cover.groupId,null);assert.equal(cover.heldSince,undefined);assert.equal(cover.heldDays,1);
 });
 
 test('the SYSTEM percentage is scoped to Techo and other collection modules retain monetary totals',()=>{

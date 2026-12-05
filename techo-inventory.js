@@ -10,6 +10,7 @@
     title: ['持有', '持ち物', 'Inventory'],
     all: ['全部', 'すべて', 'All'],
     consumable: ['消耗', '消耗', 'Consume'],
+    counted: ['使用', '使用', 'Use'],
     retained: ['留存', '保存', 'Retain'],
     durable: ['持有', '保有', 'Keep'],
     undecided: ['未定', '未定', 'Undecided'],
@@ -34,6 +35,12 @@
     category: ['物品类别', 'アイテムのカテゴリ', 'Category'],
     kind: ['持有方式', '保有方法', 'Management type'],
     remaining: ['使用进度', '使用進捗', 'Progress'],
+    usedValue: ['已用 {value}', '使用分 {value}', 'Used {value}'],
+    leftValue: ['折算后 {value}', '使用分差引後 {value}', 'Adjusted {value}'],
+    useCount: ['使用次数', '使用回数', 'Uses'],
+    usedDays: ['在用天数', '使用日数', 'Days in use'],
+    recordUse: ['记一次使用', '使用を1回記録', 'Record one use'],
+    invalidUseUnits: ['请填写有效的整数次数或天数', '回数・日数を整数で入力してください', 'Enter a valid whole number of uses or days'],
     usage: ['使用状态', '使用状態', 'Usage'],
     layout: ['排版', 'レイアウト', 'Layout'],
     layoutList: ['LIST', 'LIST', 'LIST'],
@@ -180,9 +187,14 @@
         <label class="iv-label" for="ivItemPrice">${mark('price')} <span class="iv-price-source" id="ivItemPriceSource" hidden>EVENT</span></label>
         <input type="text" id="ivItemPrice" maxlength="60">
         <div class="iv-label">${mark('kind')}</div>${fieldTags('ivItemKind')}
-        ${SIMPLE_ITEMS?'':`<div id="ivItemRemainingField"><div class="iv-label">${mark('remaining')}</div><input type="hidden" id="ivItemRemaining"><div id="ivDraftProgress" class="iv-draft-progress"></div></div>`}
+        ${SIMPLE_ITEMS?`<div class="iv-value-progress" id="ivValueProgress" hidden>
+          <progress id="ivValueMeter" max="100" value="0" aria-hidden="true"></progress>
+          <div class="iv-value-amounts" id="ivValueAmounts" aria-live="polite"></div>
+          <div class="iv-use-units" id="ivUseCountField" hidden><label for="ivItemUseCount">${mark('useCount')}</label><input type="number" id="ivItemUseCount" min="0" step="1"><button type="button" class="techo-tag" data-action="add-draft-use" data-iv-aria="recordUse">+1</button></div>
+          <div class="iv-use-units" id="ivHeldDaysField" hidden><label for="ivItemHeldDays">${mark('usedDays')}</label><input type="number" id="ivItemHeldDays" min="0" step="1"></div>
+        </div>`:`<div id="ivItemRemainingField"><div class="iv-label">${mark('remaining')}</div><input type="hidden" id="ivItemRemaining"><div id="ivDraftProgress" class="iv-draft-progress"></div></div>`}
         <div id="ivItemUseField"><div class="iv-label">${mark('usage')}</div>${fieldTags('ivItemUse')}</div>
-        <div id="ivItemGroupField" hidden><div class="iv-label">${mark('group')}</div>${fieldTags('ivItemGroup',true)}</div>
+        <div id="ivItemGroupField" hidden>${SIMPLE_ITEMS?`<details class="iv-group-details" id="ivItemGroupDetails"><summary><span class="iv-group-summary">${mark('group')}<span id="ivItemGroupSummary"></span></span></summary>${fieldTags('ivItemGroup')}</details>`:`<div class="iv-label">${mark('group')}</div>${fieldTags('ivItemGroup',true)}`}</div>
         <div id="ivItemStockPlacement"><div class="iv-label">${mark('stockPage')}</div>${fieldTags('ivItemStockPage',true)}<div class="iv-label">${mark('stockCollection')}</div>${fieldTags('ivItemStockGroup',true)}${M.STOCK_BUNDLES?`<div id="ivItemStockBundleField"><label class="iv-label" for="ivItemStockBundle">${mark('stockBundle')}</label><input type="text" id="ivItemStockBundle" maxlength="80"><div class="techo-tags" id="ivItemStockBundleTags" role="group"></div></div>`:''}</div>
         <div id="ivItemSystemPageField"><div class="iv-label">${mark('systemPage')}</div>${fieldTags('ivItemSystemPage',true)}</div>
         <label class="iv-label" for="ivItemNote">${mark('note')}</label>
@@ -242,7 +254,7 @@
     return '<span class="'+className+'" aria-label="'+esc(t('spend')+' '+amount)+'" title="'+h('spend')+'">'+esc(amount)+'</span>';
   }
   function systemProgress(groupId){
-    const percent=M.groupUsagePercent(state,groupId);
+    const percent=M.groupUsagePercent(state,groupId,purchasePrices);
     if(percent===null)return '';
     const value=percent+'%';
     return '<span class="se-event-spend iv-system-progress" aria-label="'+esc(t('remaining')+' '+value)+'" title="'+h('remaining')+'">'+value+'</span>';
@@ -266,15 +278,25 @@
   function completionStatus(item){
     return '<button type="button" class="techo-tag iv-state-tag iv-stock-finished" data-action="restore-completion" data-id="'+dataValue(item.id)+'" title="'+h('restoreCompletion')+'" aria-label="'+h('restoreCompletion')+'">'+h('finished')+'</button>';
   }
-  function visibleProgress(item,place){return M.hasProgress(item)&&(!SIMPLE_ITEMS||place==='system');}
+  function itemProgress(item,place){
+    if(SIMPLE_ITEMS&&place!=='system')return '';
+    if(M.hasProgress(item))return progressButton(item.remaining,'cycle-progress',item.id,item.name,item.kind);
+    if(!SIMPLE_ITEMS)return '';
+    const progress=M.usageProgress(item,M.itemPrice(item,purchasePrices));if(!progress)return '';
+    const counted=item.kind==='counted';
+    const label=[t(counted?'useCount':'usedDays')+' '+progress.units,progress.percent===null?'':progress.percent+'%'].filter(Boolean).join(' · ');
+    const circle='<span class="iv-progress-dot iv-value-circle" style="--iv-progress:'+((progress.ratio||0)*100)+'%" aria-hidden="true"></span>';
+    if(counted)return '<button type="button" class="iv-progress" data-action="record-use" data-id="'+dataValue(item.id)+'" aria-label="'+esc(item.name+' · '+t('recordUse')+' · '+label)+'" title="'+esc(label)+'">'+circle+'</button>';
+    return '<span class="iv-progress-static" role="img" aria-label="'+esc(label)+'" title="'+esc(label)+'">'+circle+'</span>';
+  }
   function itemRow(item,compact=false,sortable=true,place='system',sortKey=item.id){
     const mirrored=place==='stock'&&mirroredStockMember(item),used=M.isUsing(item)||mirrored,finished=M.isFinished(item);
     const groupedInStock=M.STOCK_IS_HOLDINGS&&place==='stock'&&!!item.groupId&&!finished;
     const usage=SIMPLE_ITEMS&&place==='stock'&&finished?completionStatus(item):M.LIFE?'':!finished&&(!item.groupId||mirrored)?stateTag('toggle-use',t(used?'using':'idle'),item.id,used):groupedInStock?'<span class="techo-tag iv-state-tag iv-static-state">'+h('using')+'</span>':'';
-    const meta=(compact?[item.note]:[SIMPLE_ITEMS?'':item.category,t(item.kind),item.note]).filter(Boolean).map(esc).join(' · ');
+    const meta=(compact?[item.note]:[SIMPLE_ITEMS?'':item.category,t(M.kindOption(item.kind)),item.note]).filter(Boolean).map(esc).join(' · ');
     const handle=sortable?' data-iv-sort-handle':'';
     return '<div class="se-item-row iv-item-row is-'+M.light(item)+'"'+(sortable?sortKeyAttr(sortKey):'')+'><button type="button" class="se-row-main" data-action="edit-item" data-id="'+dataValue(item.id)+'"'+handle+'>'+media(item,true)+'<span class="se-row-text"><strong class="se-row-name">'+esc(item.name)+'</strong>'+(meta?'<span class="se-row-meta">'+meta+'</span>':'')+'</span></button><div class="iv-row-actions">'+
-      (visibleProgress(item,place)?progressButton(item.remaining,'cycle-progress',item.id,item.name,item.kind):'')+
+      itemProgress(item,place)+
       usage+'</div></div>';
   }
   function photoItem(item,sortable=true,place='system',sortKey=item.id){
@@ -282,7 +304,7 @@
     const image=imageURL(item.image),name=esc(item.name),handle=sortable?' data-iv-sort-handle':'';
     const usageLabel=h(used||grouped?'using':'idle');
     const status=SIMPLE_ITEMS&&place==='stock'&&finished?completionStatus(item):M.LIFE?'':!finished&&(!item.groupId||mirrored)?'<button type="button" class="iv-photo-use" data-action="toggle-use" data-id="'+dataValue(item.id)+'" aria-pressed="'+used+'" aria-label="'+usageLabel+'" title="'+usageLabel+'"></button>':place==='stock'&&grouped?'<span class="iv-photo-use is-active" aria-label="'+usageLabel+'" title="'+usageLabel+'"></span>':'';
-    const progress=visibleProgress(item,place)?progressButton(item.remaining,'cycle-progress',item.id,item.name,item.kind):'';
+    const progress=itemProgress(item,place);
     return '<div class="iv-photo-card is-'+M.light(item)+(grouped?' is-grouped':'')+'"'+(sortable?sortKeyAttr(sortKey):'')+'><button type="button" class="iv-photo-main" data-action="edit-item" data-id="'+dataValue(item.id)+'"'+handle+' aria-label="'+name+'" title="'+name+'">'+(image?'<img class="iv-photo-img" loading="lazy" draggable="false" alt="" src="'+esc(image)+'">':'<span class="iv-photo-fallback">'+name+'</span>')+'</button>'+((progress||status)?'<div class="iv-photo-actions">'+progress+status+'</div>':'')+'</div>';
   }
   function physicalRows(items,layout,place='system',sortable=true,emptyKey='noItems'){
@@ -428,7 +450,7 @@
     const node=$(id);node.textContent=key?t(key)+(detail?' · '+detail:''):'';node.dataset.message=key;node.dataset.detail=detail;
   }
   function uploadDetail(error){return global.CloudinaryAssets?.describeError?.(error,global.AppLanguage?.uiLanguage||'zh')||String(error?.message||error||'').slice(0,300);}
-  function showError(error,id){const key=isStale(error)?'stale':({'duplicate-page':'duplicatePage','invalid-page':'invalidPage','last-page':'lastPage','duplicate-history':'duplicateHistory','invalid-history-date':'invalidHistoryDate','duplicate-stock-bundle':'duplicateBundle','invalid-stock-bundle':'invalidBundle'}[error?.message]||'writeFailed');if(id)message(id,key);else{toast(key);refresh();}}
+  function showError(error,id){const key=isStale(error)?'stale':({'duplicate-page':'duplicatePage','invalid-page':'invalidPage','last-page':'lastPage','duplicate-history':'duplicateHistory','invalid-history-date':'invalidHistoryDate','duplicate-stock-bundle':'duplicateBundle','invalid-stock-bundle':'invalidBundle','invalid-use-units':'invalidUseUnits'}[error?.message]||'writeFailed');if(id)message(id,key);else{toast(key);refresh();}}
   const signature=item=>JSON.stringify(item||null);
   const groupRecord=(data,place,id)=>place==='stock'?M.stockGroupById(data,id):M.groupById(data,id);
   const groupItems=(data,place,id)=>place==='stock'?M.stockGroupItems(data,id):M.members(data,id);
@@ -457,21 +479,43 @@
       renderTags('ivItemCategory',categoryList.map(value=>tag(value,value)),category);
       $('ivItemCategoryTags').hidden=!categoryList.length;
     }
-    renderTags('ivItemKind',M.KINDS.map(value=>tag(value,t(value))),$('ivItemKind').value||draft.kind);
+    renderTags('ivItemKind',M.KIND_OPTIONS.map(value=>tag(value,t(value))),$('ivItemKind').value||M.kindOption(draft.kind));
     $('ivItemGroupField').hidden=stockEditor;
     renderTags('ivItemGroup',stockEditor?[]:[tag('',t('noneGroup')),...state.groups.map(group=>tag(group.id,(M.pages(state,'system').length>1?M.pageById(state,'system',group.pageId).name+' · ':'')+group.name))],stockEditor?draft.groupId||'':$('ivItemGroup').value);
     pageOptions('stock','ivItemStockPage',$('ivItemStockPage').value);stockGroupOptions();
     pageOptions('system','ivItemSystemPage',$('ivItemSystemPage').value);
     updateUsageFields();
   }
+  const draftUnits = id => Number($(id).value||0);
+  const formatYen = value => value===null?'—':'¥'+value.toLocaleString('ja-JP');
+  function renderValueProgress(){
+    if(!SIMPLE_ITEMS||!itemDraft)return;
+    const kind=$('ivItemKind').value;
+    const item={kind,remaining:itemDraft.remaining,useCount:draftUnits('ivItemUseCount'),heldDays:draftUnits('ivItemHeldDays')};
+    const progress=M.usageProgress(item,$('ivItemPrice').value);
+    $('ivValueProgress').hidden=!progress;
+    $('ivUseCountField').hidden=kind!=='counted';$('ivHeldDaysField').hidden=kind!=='durable';
+    $('ivItemUseCount').disabled=kind!=='counted';$('ivItemHeldDays').disabled=kind!=='durable';
+    if(!progress)return;
+    $('ivValueMeter').value=(progress.ratio||0)*100;
+    $('ivValueAmounts').innerHTML=(progress.percent===null?'':'<span>'+progress.percent+'%</span>')+
+      '<span>'+h('usedValue',{value:formatYen(progress.usedYen)})+'</span><span>'+h('leftValue',{value:formatYen(progress.leftYen)})+'</span>';
+  }
   function updateUsageFields(){
-    const kind=$('ivItemKind').value,progress=M.progressKind(kind),level=(SIMPLE_ITEMS?itemDraft?.remaining:$('ivItemRemaining').value)||'new',finished=progress&&level==='finished',grouped=!!(itemDraft?.place==='stock'?itemDraft.groupId:$('ivItemGroup').value);
+    const kind=$('ivItemKind').value,progress=M.progressKind(kind),level=(SIMPLE_ITEMS?itemDraft?.remaining:$('ivItemRemaining').value)||'new',finished=progress&&level==='finished';
+    const holding=SIMPLE_ITEMS&&kind==='durable';
+    const grouped=!!(itemDraft?.place==='stock'?itemDraft.groupId:$('ivItemGroup').value)&&!(holding&&itemDraft?.pauseHolding);
     if(!SIMPLE_ITEMS){
       $('ivItemRemainingField').hidden=!progress;
       $('ivDraftProgress').innerHTML=progress?progressButton(level,'cycle-draft-progress','','',kind)+'<span>'+esc(shortLevel(level))+'</span>':'';
     }
-    $('ivItemUseField').hidden=M.LIFE||(grouped&&!itemDraft?.stockMirrored);
-    renderTags('ivItemUse',['idle','using'].map(value=>tag(value,t(value),finished)),finished?'idle':$('ivItemUse').value||'idle');
+    if(SIMPLE_ITEMS){
+      $('ivItemGroupSummary').textContent=M.groupById(state,$('ivItemGroup').value)?.name||t('noneGroup');
+      renderValueProgress();
+    }
+    $('ivItemUseField').hidden=M.LIFE||(grouped&&!itemDraft?.stockMirrored&&!holding);
+    const use=finished?'idle':holding&&grouped?'using':$('ivItemUse').value||'idle';
+    renderTags('ivItemUse',['idle','using'].map(value=>tag(value,t(value),finished)),use);
     const system=grouped||finished||$('ivItemUse').value==='using';
     $('ivItemStockPlacement').hidden=!M.LIFE&&system&&!(M.STOCK_IS_HOLDINGS&&itemDraft?.place==='stock');$('ivItemSystemPageField').hidden=M.LIFE||grouped||!system||(M.MIRROR_STOCK_SYSTEM&&itemDraft?.place==='stock');
   }
@@ -495,7 +539,13 @@
     $('ivItemTitle').textContent=t(id?'editItem':'newItem');
     $('ivItemName').value=item?.name||'';if(!SIMPLE_ITEMS)$('ivItemCategory').value=item?.category??category??'';$('ivItemNote').value=item?.note||'';
     $('ivItemPrice').value=linked?linkedPrice:itemDraft.manualPrice;$('ivItemPrice').readOnly=linked;$('ivItemPriceSource').hidden=!linked;
-    $('ivItemKind').value=initialKind;if(!SIMPLE_ITEMS)$('ivItemRemaining').value=itemDraft.remaining;$('ivItemUse').value=itemDraft.inUse?'using':'idle';$('ivItemGroup').value=systemGroup?.id||'';
+    $('ivItemKind').value=M.kindOption(initialKind);if(!SIMPLE_ITEMS)$('ivItemRemaining').value=itemDraft.remaining;$('ivItemUse').value=itemDraft.inUse?'using':'idle';$('ivItemGroup').value=systemGroup?.id||'';
+    if(SIMPLE_ITEMS){
+      itemDraft.heldDays=item?M.holdingDays(item):0;
+      $('ivItemUseCount').value=String(item?.useCount||0);
+      $('ivItemHeldDays').value=String(itemDraft.heldDays);
+      $('ivItemGroupDetails').open=false;
+    }
     $('ivItemStockPage').value=stockPage.id;$('ivItemStockGroup').value=stockGroup?.id||'';$('ivItemSystemPage').value=systemGroup?.pageId||item?.systemPageId||activePage('system').id;
     if(M.STOCK_BUNDLES)$('ivItemStockBundle').value=item?.stockBundle||options.stockBundle||'';
     itemOptions();$('ivItemPhoto').value='';$('ivDeleteItem').hidden=!id;message('ivItemMessage');renderEditPhoto();$('ivItemDialog').showModal();
@@ -512,7 +562,14 @@
   function saveItem(event){
     event.preventDefault();const draft=itemDraft;if(!draft)return;
     if(draft.uploading)return message('ivItemMessage','waitUpload');
-    const fields={name:$('ivItemName').value.trim(),category:SIMPLE_ITEMS?draft.category:$('ivItemCategory').value.trim(),price:draft.linked?draft.manualPrice:$('ivItemPrice').value.trim(),kind:$('ivItemKind').value,remaining:SIMPLE_ITEMS?draft.remaining:$('ivItemRemaining').value,inUse:M.LIFE?false:(M.STOCK_IS_HOLDINGS&&draft.place==='stock'&&draft.groupId&&!draft.stockMirrored?draft.inUse:$('ivItemUse').value==='using'),note:$('ivItemNote').value,image:draft.image,groupId:M.LIFE?null:(draft.place==='stock'?draft.groupId:$('ivItemGroup').value||null),stockGroupId:$('ivItemStockGroup').value||null,stockPageId:$('ivItemStockPage').value,systemPageId:$('ivItemSystemPage').value};
+    const fields={name:$('ivItemName').value.trim(),category:SIMPLE_ITEMS?draft.category:$('ivItemCategory').value.trim(),price:draft.linked?draft.manualPrice:$('ivItemPrice').value.trim(),kind:M.selectedKind($('ivItemKind').value,draft.kind),remaining:SIMPLE_ITEMS?draft.remaining:$('ivItemRemaining').value,inUse:M.LIFE?false:(M.STOCK_IS_HOLDINGS&&draft.place==='stock'&&draft.groupId&&!draft.stockMirrored?draft.inUse:$('ivItemUse').value==='using'),note:$('ivItemNote').value,image:draft.image,groupId:M.LIFE?null:(draft.place==='stock'?draft.groupId:$('ivItemGroup').value||null),stockGroupId:$('ivItemStockGroup').value||null,stockPageId:$('ivItemStockPage').value,systemPageId:$('ivItemSystemPage').value};
+    if(SIMPLE_ITEMS&&fields.kind==='counted')fields.useCount=draftUnits('ivItemUseCount');
+    if(SIMPLE_ITEMS&&fields.kind==='durable'){
+      const days=draftUnits('ivItemHeldDays');
+      if(days!==draft.heldDays)fields.totalHeldDays=days;
+      if(draft.pauseHolding){fields.groupId=null;fields.inUse=false;}
+      else if(draft.groupId&&draft.groupId===fields.groupId)fields.inUse=draft.inUse;
+    }
     if(M.MIRROR_STOCK_SYSTEM&&draft.place==='stock')delete fields.systemPageId;
     if(M.STOCK_BUNDLES&&draft.place==='stock')fields.stockBundle=$('ivItemStockBundle').value.trim();
     if(!fields.name){$('ivItemName').focus();return;}
@@ -672,6 +729,17 @@
       if(SIMPLE_ITEMS)refreshPurchasePrices();
       commit(current=>{const actual=M.itemById(current,id);if(!actual||actual.kind!==shown.kind||actual.remaining!==shown.remaining||(SIMPLE_ITEMS&&actual.groupId!==shown.groupId))throw new Error('stale');return M.cycleRemaining(current,id,{date:currentDate(),purchasePrices});});
       revealItem(M.itemById(state,id),true);render();
+    }catch(error){showError(error);}
+  }
+  function recordUse(id){
+    if(!SIMPLE_ITEMS||!linkReady||mode()!=='system')return;
+    const shown=M.itemById(state,id);if(shown?.kind!=='counted'||M.placement(shown)!=='system')return;
+    try{
+      commit(current=>{
+        const item=M.itemById(current,id);
+        if(item?.kind!=='counted'||item.groupId!==shown.groupId||M.placement(item)!=='system')throw new Error('stale');
+        return M.updateItem(current,id,{useCount:(item.useCount||0)+1});
+      });
     }catch(error){showError(error);}
   }
   function restoreCompletion(id){
@@ -969,6 +1037,10 @@
     else if(action==='toggle-use')toggleUse(id);
     else if(action==='restore-completion')restoreCompletion(id);
     else if(action==='cycle-progress')cycleProgress(id);
+    else if(action==='record-use')recordUse(id);
+    else if(action==='add-draft-use'&&SIMPLE_ITEMS&&itemDraft&&$('ivItemKind').value==='counted'){
+      $('ivItemUseCount').value=String(Math.max(0,Math.floor(draftUnits('ivItemUseCount')))+1);renderValueProgress();
+    }
     else if(action==='cycle-draft-progress'&&!SIMPLE_ITEMS&&itemDraft&&M.progressKind($('ivItemKind').value)){$('ivItemRemaining').value=M.nextLevel($('ivItemRemaining').value);updateUsageFields();}
     else if(action==='toggle-member'&&groupDraft&&!metadataOnly(groupDraft.place)){if(groupDraft.primary===id)return;groupDraft.selected.has(id)?groupDraft.selected.delete(id):groupDraft.selected.add(id);renderPicker();}
     else if(action==='set-primary'&&!SIMPLE_ITEMS&&groupDraft?.place==='system'){groupDraft.primary=id;groupDraft.selected.add(id);const item=groupDraft.items.find(item=>item.id===id);if(item&&!$('ivGroupName').value.trim())$('ivGroupName').value=item.name;renderPicker();}
@@ -976,6 +1048,11 @@
   }
   function onChange(event){
     if(['ivItemKind','ivItemRemaining','ivItemUse','ivItemGroup'].includes(event.target.id)){
+      if(SIMPLE_ITEMS&&itemDraft&&event.target.id==='ivItemUse'&&$('ivItemKind').value==='durable'){
+        const idle=$('ivItemUse').value==='idle';
+        if(itemDraft.place==='stock')itemDraft.pauseHolding=idle;
+        else if(idle&&$('ivItemGroup').value){$('ivItemGroup').value='';itemOptions();return;}
+      }
       // Clearing a SYSTEM assignment is a removal from use. The user can
       // explicitly select "using" again to request an automatic column.
       if(M.MIRROR_STOCK_SYSTEM&&event.target.id==='ivItemGroup'&&itemDraft?.place==='system'&&itemDraft.groupId&&!$('ivItemGroup').value)$('ivItemUse').value='idle';
@@ -986,7 +1063,11 @@
     else if(event.target.id==='ivItemPhoto')uploadPhoto();
     else if(event.target.id==='ivGroupPhoto')uploadPhoto('group');
   }
-  function onInput(event){if(event.target.id==='ivMemberQuery')renderPicker();}
+  function onInput(event){
+    const id=event.target.id;
+    if(id==='ivMemberQuery')renderPicker();
+    else if(['ivItemPrice','ivItemUseCount','ivItemHeldDays'].includes(id))renderValueProgress();
+  }
   function languageChange(){
     applyLabels();render();
     if(itemDraft){$('ivItemTitle').textContent=t(itemDraft.id?'editItem':'newItem');itemOptions();message('ivItemMessage',$('ivItemMessage').dataset.message,$('ivItemMessage').dataset.detail);}

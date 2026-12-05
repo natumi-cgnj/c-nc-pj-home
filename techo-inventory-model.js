@@ -18,9 +18,16 @@
   const GROUP_LAYOUTS = Object.freeze(['list','grid']);
   const DEFAULT_GROUP_LAYOUT = ARCHIVE==='fandom'?'grid':'list';
   const groupLayout = value => GROUP_LAYOUTS.includes(value)?value:DEFAULT_GROUP_LAYOUT;
-  const DEFAULT_KIND = ARCHIVE === 'techo' ? 'consumable' : 'durable';
-  const KINDS = Object.freeze(['consumable', 'retained', 'durable', 'undecided']);
+  const TECHO = ARCHIVE==='techo';
+  const DEFAULT_KIND = TECHO ? 'consumable' : 'durable';
+  const KINDS = Object.freeze(['consumable', 'retained', 'durable', 'undecided', ...(TECHO?['counted']:[])]);
+  const KIND_OPTIONS = TECHO ? Object.freeze(['consumable','counted','durable']) : KINDS;
+  const kindOption = kind => TECHO&&kind==='retained'?'consumable':kind;
+  const selectedKind = (option,original) => kindOption(original)===option?original:option;
   const LEVELS = Object.freeze(['new', 'light', 'half', 'low', 'finished']);
+  const YEN_PER_USE_UNIT = 20;
+  const MAX_USE_UNITS = Math.floor(Number.MAX_SAFE_INTEGER/YEN_PER_USE_UNIT);
+  const DAY_MS = 86400000;
   const defaultPage = (place,area='home') => ({id:place+'_page_default',name:LIFE&&place==='stock'?LIFE_HEADINGS[requireLifeArea(area)].toUpperCase():place==='system'&&COLLECTION?'COLLECTION':place.toUpperCase(),heading:place==='stock'?(LIFE?LIFE_HEADINGS[requireLifeArea(area)]:'Stock'):COLLECTION?'Collection':'System'});
   const empty = (area='home') => ({version:1,layoutVersion:1,stockPages:[defaultPage('stock',area)],systemPages:[defaultPage('system')],stockGroups:[],items:[],groups:[],history:[]});
   const text = value => typeof value === 'string' ? value.trim() : '';
@@ -60,20 +67,69 @@
   const levelBars = item => hasProgress(item)?LEVELS.length-1-LEVELS.indexOf(item.remaining):null;
   const progressLevel = item => hasProgress(item)?Math.max(0,LEVELS.indexOf(item.remaining)):null;
   const nextLevel = level => LEVELS[(LEVELS.indexOf(level)+1)%LEVELS.length];
-  // A completed member still contributes to its former system's progress
-  // after returning to STOCK. Only consumable and retained items have levels.
-  function groupUsagePercent(state,groupId){
+
+  // The Japan workday changes at 04:00, five hours before the UTC date changes.
+  function workingDate(now=Date.now()){return new Date(Number(now)+5*3600000).toISOString().slice(0,10);}
+  function dateNumber(value){
+    if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return null;
+    const date=new Date(value+'T00:00:00Z');
+    return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===value?date.getTime()/DAY_MS:null;
+  }
+  const validUseUnits = number => Number.isSafeInteger(number)&&number>=0&&number<=MAX_USE_UNITS;
+  const useUnits = number => validUseUnits(number)?number:0;
+  function checkUseUnits(number){if(!validUseUnits(number))throw new Error('invalid-use-units');return number;}
+  const isHoldingInUse = item => item.kind==='durable'&&Boolean(item.inUse||item.groupId);
+  function holdingDays(item,today=workingDate()){
+    const start=dateNumber(item.heldSince),end=dateNumber(today);
+    const elapsed=start===null||end===null?0:Math.max(0,end-start);
+    return Math.min(MAX_USE_UNITS,useUnits(item.heldDays)+elapsed);
+  }
+  // Start and close the open interval at mutations. Reading never backdates a
+  // legacy item, and repeated starts or pauses on the same day add no days.
+  function syncHoldingClock(item,today,editedDays){
+    if(!TECHO)return;
+    const active=isHoldingInUse(item);
+    if(editedDays!==undefined){
+      item.heldDays=checkUseUnits(editedDays);
+      delete item.heldSince;
+    }
+    if(active){
+      if(!item.heldSince)item.heldSince=today;
+    }else if(item.heldSince){
+      item.heldDays=holdingDays(item,today);
+      delete item.heldSince;
+    }
+  }
+  // Reserve the endpoints for genuinely unused and fully recovered amounts.
+  function percentOf(ratio){
+    if(ratio===null)return null;
+    if(ratio===0||ratio===1)return ratio*100;
+    return Math.max(1,Math.min(99,Math.round(100*ratio)));
+  }
+  function usageProgress(item,price=item.price,today=workingDate()){
+    const amount=parseYen(price),level=progressLevel(item);
+    let ratio,usedYen,units=null;
+    if(level!==null){
+      ratio=level/(LEVELS.length-1);
+      usedYen=amount===null?null:Math.round(ratio*amount);
+    }else if(TECHO&&(item.kind==='counted'||item.kind==='durable')){
+      units=item.kind==='counted'?useUnits(item.useCount):holdingDays(item,today);
+      const value=units*YEN_PER_USE_UNIT;
+      usedYen=amount===null?value:Math.min(amount,value);
+      ratio=amount>0?usedYen/amount:null;
+    }else return null;
+    return {ratio,percent:percentOf(ratio),usedYen,leftYen:amount===null?null:amount-usedYen,units};
+  }
+  // A physically finished item still contributes to its former system.
+  function groupUsagePercent(state,groupId,purchasePrices,today=workingDate()){
     if(!groupId)return null;
     let total=0,count=0;
     for(const item of state.items){
       if(item.groupId!==groupId&&!(isFinished(item)&&item.completedGroupId===groupId))continue;
-      const level=progressLevel(item);
-      if(level!==null){total+=level;count++;}
+      const ratio=usageProgress(item,itemPrice(item,purchasePrices),today)?.ratio;
+      if(ratio!=null){total+=ratio;count++;}
     }
-    if(!count)return null;
-    const max=count*(LEVELS.length-1);
-    // Reserve the endpoints for genuinely unused or fully used-up groups.
-    return total===0?0:total===max?100:Math.max(1,Math.min(99,Math.round(100*total/max)));
+    return count?percentOf(total/count):null;
   }
   function makeId(prefix) {
     const uuid = globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 12);
@@ -98,6 +154,11 @@
     };
     if(STOCK_BUNDLES&&text(input.stockBundle))item.stockBundle=text(input.stockBundle);
     if(MIRROR_STOCK_SYSTEM&&['stock','manual'].includes(input.systemPlacement))item.systemPlacement=input.systemPlacement;
+    if(TECHO){
+      if(validUseUnits(input.useCount))item.useCount=input.useCount;
+      if(validUseUnits(input.heldDays))item.heldDays=input.heldDays;
+      if(dateNumber(input.heldSince)!==null)item.heldSince=input.heldSince;
+    }
     if (!item.id || !item.name) throw new Error('invalid-item');
     if (isFinished(item)) {
       item.inUse = false;
@@ -126,8 +187,8 @@
   // A subgroup belongs only to its current STOCK collection, never to SYSTEM.
   function assignStockGroup(item,id){if(item.stockGroupId!==id){item.stockGroupId=id;delete item.stockBundle;}}
   function historyDate(value){
-    const date=text(value),parsed=new Date(date+'T00:00:00Z');
-    if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,10)!==date)throw new Error('invalid-history-date');return date;
+    const date=text(value);
+    if(dateNumber(date)===null)throw new Error('invalid-history-date');return date;
   }
   function snapshotItem(value){
     const {id,name,category,kind,remaining,inUse,image,price,note}=normalizeItem(value,text(value?.id));
@@ -210,7 +271,6 @@
     }
     for(const item of completed){item.groupId=null;item.inUse=false;}
   }
-  function workingDate(){const d=new Date();if(d.getHours()<4)d.setDate(d.getDate()-1);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');}
   function normalize(value,area='home') {
     if (!value || value.version !== 1 || !Array.isArray(value.items) || !Array.isArray(value.groups)) {
       throw new Error('invalid-inventory');
@@ -328,8 +388,9 @@
   // Explicit page/column selection supersedes the old category fallback.
   // Imports that still supply only category continue to resolve as before.
   const stockFallbackCategory=(fields,item)=>ARCHIVE==='techo'&&text(fields.stockPageId)&&Object.hasOwn(fields,'stockGroupId')&&!text(fields.stockGroupId)?'':item.category;
-  function createItem(state, fields, id = makeId('item')) {
+  function createItem(state, fields, id = makeId('item'), date=workingDate()) {
     if (itemById(state, id)) throw new Error('duplicate-id');
+    if(TECHO&&fields.useCount!==undefined)checkUseUnits(fields.useCount);
     const next = copy(state);
     const item = normalizeItem(fields, id);
     assertGroup(next, item.groupId);
@@ -339,11 +400,13 @@
     if(MIRROR_STOCK_SYSTEM&&!item.systemPlacement&&(item.groupId||text(fields.systemPageId)))item.systemPlacement='manual';
     next.items.unshift(item);
     ensureSystemGroup(next,item,text(fields.systemPageId)||null);
+    syncHoldingClock(item,date,fields.totalHeldDays);
     archiveFinishedMembers(next);
     repairPrimaries(next);
     return next;
   }
   function updateItem(state, id, patch, completion={}) {
+    if(TECHO&&patch.useCount!==undefined)checkUseUnits(patch.useCount);
     const next = copy(state);
     const index = next.items.findIndex(item => item.id === id);
     if (index < 0) throw new Error('missing-item');
@@ -363,7 +426,9 @@
     }
     next.items[index] = item;
     ensureSystemGroup(next,item,text(patch.systemPageId)||null);
-    archiveFinishedMembers(next,!isFinished(previous)&&isFinished(item)?completion.date||workingDate():null,completion.purchasePrices);
+    const date=completion.date||workingDate();
+    syncHoldingClock(item,date,patch.totalHeldDays);
+    archiveFinishedMembers(next,!isFinished(previous)&&isFinished(item)?date:null,completion.purchasePrices);
     repairPrimaries(next);
     return next;
   }
@@ -388,10 +453,10 @@
     next.history=next.history.filter(entry=>entry.completedId!==id||!entry.autoCompletion);
     repairPrimaries(next);return next;
   }
-  function setUsing(state, id, inUse) {
+  function setUsing(state, id, inUse, date) {
     const item = itemById(state, id);
     if (!item || (inUse && isFinished(item))) throw new Error('invalid-status');
-    return updateItem(state, id, {inUse});
+    return updateItem(state, id, {inUse},{date});
   }
   function removeItem(state, id) {
     if (!itemById(state, id)) throw new Error('missing-item');
@@ -413,9 +478,12 @@
       const item=itemById(next,memberId);if(!item)throw new Error('missing-item');
       if(MIRROR_STOCK_SYSTEM&&isFinished(item))throw new Error('invalid-status');
     }
+    const date=workingDate();
     for (const item of next.items) {
+      const previousGroup=item.groupId;
       if (desired.has(item.id)) {if(MIRROR_STOCK_SYSTEM&&item.groupId!==group.id)item.systemPlacement='manual';item.groupId=group.id;item.systemPageId=group.pageId;}
       else if (item.groupId === group.id) {item.groupId=null;if(MIRROR_STOCK_SYSTEM){item.inUse=false;item.systemPlacement='manual';}}
+      if(previousGroup!==item.groupId)syncHoldingClock(item,date);
     }
     if (id) next.groups[next.groups.findIndex(entry => entry.id === id)] = group;
     else next.groups.unshift(group);
@@ -426,7 +494,8 @@
     if (!groupById(state, id)) throw new Error('missing-group');
     const next = copy(state);
     next.groups = next.groups.filter(group => group.id !== id);
-    for (const item of next.items) if (item.groupId === id) {item.groupId=null;if(MIRROR_STOCK_SYSTEM){item.inUse=false;item.systemPlacement='manual';}}
+    const date=workingDate();
+    for (const item of next.items) if (item.groupId === id) {item.groupId=null;if(MIRROR_STOCK_SYSTEM){item.inUse=false;item.systemPlacement='manual';}syncHoldingClock(item,date);}
     return next;
   }
   // A completion is a frozen composition, never a second physical inventory record.
@@ -553,7 +622,7 @@
     const result = {total: state.items.length, consumables: 0, retained: 0, durables: 0, undecided: 0, unfinished: 0, low: 0, finished: 0, using: 0, groups: state.groups.length};
     for (const item of state.items) {
       if (isUsing(item)) result.using++;
-      if (item.kind === 'durable') result.durables++;
+      if (item.kind === 'durable'||item.kind==='counted') result.durables++;
       else if (item.kind === 'undecided') result.undecided++;
       else if (hasProgress(item)) {
         if(item.kind==='retained')result.retained++;else result.consumables++;
@@ -588,5 +657,5 @@
     const term = text(query).toLocaleLowerCase();
     return state.groups.filter(group => !term || searchable([group.name, ...members(state, group.id).flatMap(item => [item.name, item.category, item.note])]).includes(term));
   }
-  return Object.freeze({KEY,ARCHIVE,TITLE,COLLECTION,LIFE,LIFE_AREAS,STOCK_IS_HOLDINGS,STOCK_BUNDLES,MIRROR_STOCK_SYSTEM,GROUP_LAYOUTS,DEFAULT_GROUP_LAYOUT,DEFAULT_KIND,KINDS,LEVELS,empty,normalize,read,writeLifeArea,makeId,itemById,groupById,stockGroupById,historyById,pages,pageById,firstPage,progressKind,hasProgress,isFinished,isConsumed,isPresent,isUsing,isMirroredStockMember,light,levelBars,progressLevel,nextLevel,groupUsagePercent,priceText,parseYen,spending,itemPrice,collectionSpending,createItem,updateItem,setRemaining,cycleRemaining,restoreCompletion,setUsing,removeItem,saveGroup,removeGroup,logCompletion,historyInPage,removeHistory,addPage,renamePage,setPageHeading,reorderPages,removePage,saveStockGroup,removeStockGroup,members,categories,placement,stockItems,activeItems,completedItems,stockGroupItems,stockBlocks,stockBundleMembers,stockBundleNames,renameStockBundle,stockGroupsInPage,systemsInPage,sortKeys,reorder,stats,filterItems,filterGroups});
+  return Object.freeze({KEY,ARCHIVE,TITLE,COLLECTION,LIFE,LIFE_AREAS,STOCK_IS_HOLDINGS,STOCK_BUNDLES,MIRROR_STOCK_SYSTEM,GROUP_LAYOUTS,DEFAULT_GROUP_LAYOUT,DEFAULT_KIND,KINDS,KIND_OPTIONS,LEVELS,empty,normalize,read,writeLifeArea,makeId,itemById,groupById,stockGroupById,historyById,pages,pageById,firstPage,kindOption,selectedKind,progressKind,hasProgress,isFinished,isConsumed,isPresent,isUsing,isMirroredStockMember,light,levelBars,progressLevel,nextLevel,workingDate,holdingDays,usageProgress,groupUsagePercent,priceText,parseYen,spending,itemPrice,collectionSpending,createItem,updateItem,setRemaining,cycleRemaining,restoreCompletion,setUsing,removeItem,saveGroup,removeGroup,logCompletion,historyInPage,removeHistory,addPage,renamePage,setPageHeading,reorderPages,removePage,saveStockGroup,removeStockGroup,members,categories,placement,stockItems,activeItems,completedItems,stockGroupItems,stockBlocks,stockBundleMembers,stockBundleNames,renameStockBundle,stockGroupsInPage,systemsInPage,sortKeys,reorder,stats,filterItems,filterGroups});
 });
