@@ -456,19 +456,21 @@ test('Events hides nested sections and bundles until opened, shows prices and re
   assert.equal(M.eventById(read(),'a').location,'大阪');assert.equal(M.cartRows(read()).length,1);
 });
 
-test('an undecided acquisition keeps its category in both the event history and the inventory',()=>{
+test('legacy undecided acquisitions map to holdings in both the event history and the inventory',()=>{
   const r=M.addPurchase(base(),T.empty(),'a',{name:'待整理的赠品',kind:'undecided',source:'bonus',price:'無料'},{id:'undecided-acquisition',inventoryId:'undecided-item'});
-  assert.equal(M.purchaseById(M.normalize(r.state),'a','undecided-acquisition').kind,'undecided');
-  assert.equal(T.itemById(T.normalize(r.inventory),'undecided-item').kind,'undecided');
-  assert.equal(T.stats(r.inventory).undecided,1);
+  const legacy=JSON.parse(JSON.stringify(r.state));
+  M.purchaseById(legacy,'a','undecided-acquisition').kind='undecided';
+  assert.equal(M.purchaseById(M.normalize(legacy),'a','undecided-acquisition').kind,'durable');
+  assert.equal(T.itemById(T.normalize(r.inventory),'undecided-item').kind,'durable');
+  assert.equal(T.stats(r.inventory).durables,1);
   assert.equal(T.stats(r.inventory).consumables,0);
 });
-test('a retained notebook acquisition preserves the new type in both EVENT and physical inventory',()=>{
+test('a legacy retained acquisition becomes consumable and remains present when finished',()=>{
   const r=M.addPurchase(base(),T.empty(),'a',{name:'Rollbahn',kind:'retained',price:'880円'},{id:'retained-purchase',inventoryId:'retained-book'});
-  assert.equal(M.purchaseById(M.normalize(r.state),'a','retained-purchase').kind,'retained');
+  assert.equal(M.purchaseById(M.normalize(r.state),'a','retained-purchase').kind,'consumable');
   const finished=T.setRemaining(r.inventory,'retained-book','finished');
   assert.equal(T.light(T.itemById(finished,'retained-book')),'finished');assert.equal(T.isPresent(T.itemById(finished,'retained-book')),true);
-  assert.equal(T.stats(finished).retained,1);assert.equal(M.eventSpending(M.eventById(r.state,'a')).amount,880);
+  assert.equal(T.stats(finished).consumables,1);assert.equal(M.eventSpending(M.eventById(r.state,'a')).amount,880);
 });
 
 test('the combined journal is a peer fold, retains legacy text, and supports long multiline editing',()=>{

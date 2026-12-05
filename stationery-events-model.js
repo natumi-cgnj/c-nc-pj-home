@@ -35,7 +35,7 @@
     return result;
   }
   function itemFields(input) {
-    const result = {name:text(input.name),category:text(input.category),kind:Techo.KINDS.includes(input.kind)?input.kind:Techo.DEFAULT_KIND,image:text(input.image),price:priceText(input.price),note:text(input.note)};
+    const result = {name:text(input.name),category:text(input.category),kind:Techo.normalizeKind(input.kind),image:text(input.image),price:priceText(input.price),note:text(input.note)};
     if (!result.name) throw new Error('invalid-item');
     return result;
   }
@@ -194,7 +194,7 @@
       record=purchaseRecord(fields,id,inventoryId);
       // This is the only action that creates a physical record. Never recreate one from history on load.
       nextInventory=Techo.createItem(inventory,{
-        name:record.name,category:record.category,kind:record.kind,image:record.image,price:record.price,note:record.note,remaining:'new',inUse:false,
+        name:record.name,category:record.category,kind:fields.kind,image:record.image,price:record.price,note:record.note,remaining:'new',inUse:false,
         ...(Techo.ARCHIVE==='techo'&&Object.hasOwn(fields,'stockPageId')?{stockPageId:fields.stockPageId}:{}),
         ...(Techo.ARCHIVE==='techo'&&Object.hasOwn(fields,'stockGroupId')?{stockGroupId:fields.stockGroupId}:{})
       },inventoryId);

@@ -54,7 +54,7 @@ test('expanded collection details use the light shopping bundle treatment rather
   assert.match(css,/\.iv-detail-heading\.iv-detail-heading-untitled\{justify-content:flex-end\}/);
   assert.match(css,/\.iv-detail-group \.se-bundle-items>\.se-item-row\{padding-block:8px\}/);
   assert.match(event,/\.se-bundle-items\{padding-left:13px;border-left:1px solid var\(--se-section-rule\)\}/);
-  assert.match(html,/techo-inventory\.js\?v=20261205-use-progress1/);
+  assert.match(html,/techo-inventory\.js\?v=20261205-choice-cleanup1/);
 });
 test('shared tag selections preserve exact custom text and dispatch the original field change',()=>{
   const subscribers=new Map(),events=[];
@@ -73,9 +73,9 @@ test('shared tag selections preserve exact custom text and dispatch the original
   assert.deepEqual(events,['change']);
 });
 
-test('Techo item editors share Consume, Use and Keep, with language labels for legacy records',()=>{
+test('Techo item editors use the model choices with localized labels',()=>{
   for(const source of [read('techo-inventory.js'),read('stationery-events.js')]){
-    assert.match(source,/KIND_OPTIONS\.map/);
+    assert.match(source,/KINDS\.map/);
     assert.match(source,/consumable:\s*\['消耗',\s*'消耗',\s*'Consume'\]/);
     assert.match(source,/counted:\s*\['使用',\s*'使用',\s*'Use'\]/);
     assert.match(source,/retained:\s*\['留存',\s*'保存',\s*'Retain'\]/);

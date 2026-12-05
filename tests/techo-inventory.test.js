@@ -16,9 +16,7 @@ function fixture() {
 
 test('management type is independent of the item category, with five coarse remaining levels', () => {
   let state = fixture();
-  assert.deepEqual(inv.KIND_OPTIONS,['consumable','counted','durable']);
-  assert.equal(inv.kindOption('retained'),'consumable');
-  assert.equal(inv.selectedKind('consumable','retained'),'retained');
+  assert.deepEqual(inv.KINDS,['consumable','counted','durable']);
   assert.deepEqual(inv.LEVELS,['new','light','half','low','finished']);
   assert.deepEqual(inv.filterItems(state,{category:'本子'}).map(item => item.id),['notebook-b','notebook-a']);
   assert.deepEqual(inv.filterItems(state,{category:'本子',kind:'durable'}).map(item => item.id),['notebook-a']);
@@ -118,22 +116,23 @@ test('inventory loads without writing empty or malformed data, and has its own s
   assert.match(read('backup.html'),/key:'techo_inventory_v1'/);
 });
 
-test('undecided items remain distinct, can move between kinds, and do not affect consumption counts',()=>{
-  let state=fixture();
-  state=inv.createItem(state,{name:'待决定的小卡',category:'纸片',kind:'undecided',remaining:'half',note:'留待决定'},'pending');
-  state=inv.setUsing(state,'pending',true);
-  state=inv.normalize(JSON.parse(JSON.stringify(state)));
+test('legacy undecided items load as holdings with their identity, notes and status intact',()=>{
+  const legacy=fixture();
+  legacy.items.push({id:'pending',name:'待决定的小卡',category:'纸片',kind:'undecided',remaining:'half',note:'留待决定',inUse:true});
+  const v=workView(legacy);
+  let state=v.read();
+  assert.equal(v.storage.writes,0);
   const before=inv.itemById(state,'pending');
-  assert.equal(before.kind,'undecided');
+  assert.equal(before.kind,'durable');
+  assert.equal(before.heldSince,undefined);
   assert.equal(inv.levelBars(before),null);
   assert.equal(inv.isFinished(before),false);
   assert.equal(inv.isUsing(before),true);
-  assert.deepEqual(inv.filterItems(state,{kind:'undecided'}).map(item=>item.id),['pending']);
-  assert.deepEqual(inv.stats(state),{total:6,consumables:3,retained:0,durables:2,undecided:1,unfinished:3,low:0,finished:0,using:1,groups:1});
+  assert.equal(inv.stats(state).durables,3);
+  assert.equal(inv.stats(state).consumables,3);
   assert.throws(()=>inv.setRemaining(state,'pending','low'),/invalid-status/);
   state=inv.updateItem(state,'pending',{kind:'consumable'});
   assert.equal(inv.itemById(state,'pending').remaining,'half');
-  assert.equal(inv.stats(state).undecided,0);
   assert.equal(inv.stats(state).consumables,4);
   state=inv.updateItem(state,'pending',{kind:'durable'});
   assert.equal(inv.itemById(state,'pending').note,'留待决定');
@@ -166,7 +165,7 @@ test('STOCK uses custom collection pages and keeps management kinds in the item 
   const click=(action,extra={})=>handlers.get('viewInventory:click')({target:{closest:()=>({dataset:{action,...extra}})}});
   const change=id=>handlers.get('viewInventory:change')({target:{id}});
   click('add-item');
-  node('ivItemKind').value='undecided';change('ivItemKind');
+  node('ivItemKind').value='counted';change('ivItemKind');
   assert.deepEqual(Array.from(node('ivItemKindTags').choices,tag=>tag.label),['消耗','使用','持有']);
   assert.doesNotMatch(node('ivDialogRoot').innerHTML,/id="(?:ivItemCategory|ivItemRemainingField|ivDraftProgress)"/);
   node('ivItemPhoto').files=[{type:'image/gif',size:100}];change('ivItemPhoto');
@@ -176,7 +175,7 @@ test('STOCK uses custom collection pages and keeps management kinds in the item 
   node('ivItemName').value='待决定物品';
   handlers.get('ivItemForm:submit')({preventDefault(){}});
   const stored=inv.read(store).items.find(item=>item.name==='待决定物品');
-  assert.equal(stored.kind,'undecided');assert.equal(stored.category,'');
+  assert.equal(stored.kind,'counted');assert.equal(stored.category,'');
   assert.match(node('ivStockList').innerHTML,/待决定物品/);
   assert.doesNotMatch(node('ivStockList').innerHTML,/data-action="cycle-progress"/);
   click('edit-item',{id:stored.id});node('ivItemKind').value='consumable';change('ivItemKind');
@@ -384,9 +383,9 @@ test('old synced records migrate deterministically into the new page layout with
   assert.match(v.node('ivStockList').innerHTML,/纸胶带/);
 });
 
-test('five usage phases fill from empty to full and wrap without affecting durable or undecided records',()=>{
+test('five usage phases fill from empty to full and wrap without affecting timed or counted records',()=>{
   let state=fixture();const durable=inv.itemById(state,'notebook-a');
-  state=inv.createItem(state,{name:'未定',kind:'undecided'},'pending');
+  state=inv.createItem(state,{name:'Stamp',kind:'counted'},'pending');
   for(const [index,level] of inv.LEVELS.entries()){
     const item=inv.itemById(state,'tape');assert.equal(item.remaining,level);assert.equal(inv.progressLevel(item),index);
     state=inv.cycleRemaining(state,item.id);
@@ -607,18 +606,25 @@ test('STOCK spending still uses linked EVENT prices, manual prices, free and unk
   assert.equal(inv.itemById(v.read(),'refill').price,'440円');
 });
 
-test('retained notebooks and consumables have five phases, but completion distinguishes physical presence',()=>{
+test('legacy retained notebooks share consumption levels and remain held when finished',()=>{
   let state=inv.empty();state=inv.createItem(state,{name:'Rollbahn',kind:'retained',inUse:true},'book');state=inv.createItem(state,{name:'mt',kind:'consumable',inUse:true},'tape');
   for(const [index,level] of inv.LEVELS.entries()){
     for(const id of ['book','tape']){const item=inv.itemById(state,id);assert.equal(item.remaining,level);assert.equal(inv.progressLevel(item),index);assert.equal(inv.levelBars(item),4-index);}
     if(index<4){state=inv.cycleRemaining(state,'book');state=inv.cycleRemaining(state,'tape');}
   }
   const book=inv.itemById(state,'book'),tape=inv.itemById(state,'tape');
+  assert.equal(book.kind,'consumable');
   assert.equal(inv.light(book),'finished');assert.equal(inv.isPresent(book),true);assert.equal(inv.isFinished(book),true);
   assert.equal(inv.light(tape),'consumed');assert.equal(inv.isPresent(tape),false);assert.equal(inv.isFinished(tape),true);
   assert.equal(inv.isUsing(book),false);assert.equal(inv.isUsing(tape),false);assert.deepEqual(inv.stockItems(state).map(item=>item.id),['tape','book']);
-  assert.equal(inv.stats(state).retained,1);assert.equal(inv.stats(state).finished,2);assert.equal(inv.stats(state).consumables,1);
+  assert.equal(inv.stats(state).finished,2);assert.equal(inv.stats(state).consumables,2);
   assert.equal(state.items.length,2);assert.equal(state.history.length,2,'each completed member retains its composition snapshot');
+  const legacy=JSON.parse(JSON.stringify(state));
+  const legacyBookSnapshots=legacy.history.flatMap(entry=>entry.items).filter(item=>item.id==='book');
+  for(const item of [inv.itemById(legacy,'book'),...legacyBookSnapshots]){
+    item.kind='retained';delete item.keepWhenFinished;
+  }
+  assert.deepEqual(inv.normalize(legacy),state);
   assert.equal(inv.completedItems(state).length,0);assert.ok(state.items.every(item=>item.groupId===null));
   state=inv.restoreCompletion(state,'tape');assert.equal(inv.isPresent(inv.itemById(state,'tape')),true,'an accidental full-circle tap can be corrected');
   assert.equal(inv.itemById(state,'tape').remaining,'new');
@@ -756,7 +762,7 @@ test('Doll, Fandom and Etc use the same complete physical holdings view, preserv
     assert.equal(M.isPresent(M.itemById(state,'spent')),false);
     const page=readModulePage(module);
     for(const script of ['techo-inventory-model.js','techo-inventory.js','techo-inventory.css']){
-      assert.ok(page.includes(script+'?v=20261205-use-progress1'));
+      assert.ok(page.includes(script+'?v='+(script.endsWith('.css')?'20261205-use-progress1':'20261205-choice-cleanup1')));
     }
   }
   function readModulePage(module){return fs.readFileSync(path.join(__dirname,'..',module==='doll'?'bjd.html':module+'.html'),'utf8');}
@@ -1143,8 +1149,10 @@ test('removing an active member through SYSTEM edit or dissolving a column leave
   v.click('page-tab',{place:'system',id:'pen-system'},'viewSystem');
   v.click('toggle-system',{id:groupId},'viewSystem');
   v.click('edit-item',{id:'yellow'},'viewSystem');
-  v.node('ivItemGroup').value='';v.change('ivItemGroup');
+  assert.ok(v.node('ivItemGroupTags').choices.every(choice=>choice.value));
+  v.node('ivItemUse').value='idle';v.change('ivItemUse');
   assert.equal(v.node('ivItemUse').value,'idle');
+  assert.equal(v.node('ivItemGroupSummary').textContent,'');
   v.submit('ivItemForm');
   let state=v.read();assert.equal(inv.itemById(state,'yellow').groupId,null);assert.equal(inv.itemById(state,'yellow').inUse,false);
   assert.deepEqual(inv.members(state,groupId).map(item=>item.id),['silver']);
@@ -1266,10 +1274,10 @@ test('a fresh blank-space tap closes STOCK and SYSTEM page arrangement without w
 
 test('SYSTEM summaries average the five progress levels, including completed members returned to STOCK',()=>{
   let seed=inv.empty();
-  for(const [id,kind,price] of [['pen','consumable','300'],['book','retained','600'],['clip','undecided','100'],['undecided','undecided','200'],['other','consumable','700']]){
+  for(const [id,kind,price] of [['pen','consumable','300'],['book','retained','600'],['clip','durable',''],['free','durable','free'],['other','consumable','700']]){
     seed=inv.createItem(seed,{name:id,kind,category:'Stationery',price},id);
   }
-  seed=inv.saveGroup(seed,{name:'Daily tools',primaryId:'clip',memberIds:['pen','book','undecided']},null,'daily');
+  seed=inv.saveGroup(seed,{name:'Daily tools',primaryId:'clip',memberIds:['pen','book','free']},null,'daily');
   seed=inv.saveGroup(seed,{name:'Other group',memberIds:['other']},null,'other-group');
   seed=inv.setRemaining(seed,'other','finished',{date:'2026-12-01'});
   assert.equal(inv.groupUsagePercent(seed,'daily'),0);
@@ -1278,7 +1286,7 @@ test('SYSTEM summaries average the five progress levels, including completed mem
   const stock=()=>v.node('ivStockList').innerHTML;
   assert.equal(summary(),'0');
   assert.doesNotMatch(v.node('ivSystemList').innerHTML,/>¥/);
-  assert.match(stock(),/>¥1,900<\/span>/);
+  assert.match(stock(),/>¥1,600\+<\/span>/);
   v.click('toggle-system',{id:'daily'},'viewSystem');
   for(const percent of [13,25,38,50]){
     v.click('cycle-progress',{id:'pen'},'viewSystem');
@@ -1304,7 +1312,7 @@ test('SYSTEM summaries average the five progress levels, including completed mem
   assert.equal(inv.itemById(v.read(),'pen').remaining,'new');
   assert.equal(inv.itemById(v.read(),'pen').groupId,'daily');
   assert.equal(v.read().items.length,seed.items.length);
-  assert.match(stock(),/>¥1,900<\/span>/);
+  assert.match(stock(),/>¥1,600\+<\/span>/);
 });
 
 test('SYSTEM includes priced holdings and reserves 0%/100% for exact endpoints',()=>{
@@ -1374,6 +1382,7 @@ test('the item editor folds combinations, previews deductions, and saves counted
   v.click('edit-item',{id:'stamp'},'viewSystem');
   assert.equal(node('ivItemGroupDetails').open,false);
   assert.equal(node('ivItemGroupSummary').textContent,'Daily set');
+  assert.deepEqual(Array.from(node('ivItemGroupTags').choices,choice=>choice.value).sort(),['another','daily']);
   assert.match(node('ivValueAmounts').innerHTML,/33%.*已用 ¥20.*折算后 ¥40/);
   node('ivItemGroupDetails').open=true;node('ivItemGroup').value='another';v.change('ivItemGroup');
   assert.equal(node('ivItemGroupSummary').textContent,'Another set');

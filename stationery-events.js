@@ -621,8 +621,8 @@
   }
   function itemOptions(){
     const draft=itemDraft;if(!draft)return;
-    const kind=$('seItemKind').value||T.kindOption(draft.kind)||T.DEFAULT_KIND,reason=$('seItemReason').value||draft.reason||'other',existing=$('seExisting').value||'';
-    renderTags('seItemKind',T.KIND_OPTIONS.map(v=>tag(v,t(v))),kind);
+    const kind=$('seItemKind').value||draft.kind,reason=$('seItemReason').value||draft.reason||'other',existing=$('seExisting').value||'';
+    renderTags('seItemKind',T.KINDS.map(v=>tag(v,t(v))),kind);
     renderTags('seItemReason',M.REASONS.map(v=>tag(v,t(v))),reason);
     renderTags('seExisting',[tag('',t('newInventory')),...draft.available.map(item=>tag(item.id,[item.name,SIMPLE_ITEMS?T.stockGroupById(inventory,item.stockGroupId)?.name:item.category].filter(Boolean).join(' · ')))],existing);
     $('seExistingField').hidden=draft.type!=='purchase'||!!draft.id||!draft.available.length;
@@ -648,7 +648,7 @@
     itemDraft={type,eventId:ownerId,id,newId:M.makeId(type),inventoryId:M.makeId('event_item'),original:signature(item),category:item?.category||'',kind:item?.kind||T.DEFAULT_KIND,reason:item?.reason||'other',image:item?.image||'',uploading:false,token:++uploadSequence,available:type==='purchase'&&!id?inventory.items.filter(item=>!linked.has(item.id)).map(item=>({...item})):[]};
     $('seItemTitle').textContent=t(type==='purchase'?(id?'editPurchase':'newPurchase'):(id?'editWish':'newWish'));
     $('seItemName').value=item?.name||'';if(!SIMPLE_ITEMS)$('seItemCategory').value=item?.category||'';$('seItemPrice').value=item?.price||'';$('seItemNote').value=item?.note||'';
-    $('seItemKind').value=T.kindOption(itemDraft.kind);$('seItemReason').value=itemDraft.reason;$('seExisting').value='';$('seItemBundle').value=item?.bundle||'';$('seItemCartGroup').value=(SIMPLE_ITEMS?M.cartGroupName(item):item?.cartGroup)||'';
+    $('seItemKind').value=itemDraft.kind;$('seItemReason').value=itemDraft.reason;$('seExisting').value='';$('seItemBundle').value=item?.bundle||'';$('seItemCartGroup').value=(SIMPLE_ITEMS?M.cartGroupName(item):item?.cartGroup)||'';
     if(SIMPLE_ITEMS){$('seItemStockPage').value='';$('seItemStockGroup').value='';}
     itemOptions();
     $('seItemFile').value='';$('seDeleteItem').hidden=!id;message('Item');photoControls('Item');$('seItemDialog').showModal();
@@ -658,14 +658,14 @@
     const existing=draft.available.find(item=>item.id===$('seExisting').value);
     if(!existing){itemOptions();return;}
     draft.token=++uploadSequence;draft.uploading=false;draft.image=existing.image;$('seItemFile').value='';
-    $('seItemName').value=existing.name;draft.category=existing.category||'';draft.kind=existing.kind;if(!SIMPLE_ITEMS)$('seItemCategory').value=existing.category;$('seItemKind').value=T.kindOption(existing.kind);$('seItemNote').value=existing.note;itemOptions();
+    $('seItemName').value=existing.name;draft.category=existing.category||'';if(!SIMPLE_ITEMS)$('seItemCategory').value=existing.category;$('seItemKind').value=existing.kind;$('seItemNote').value=existing.note;itemOptions();
     message('Item');photoControls('Item');
   }
   function closeItem(){++uploadSequence;itemDraft=null;$('seItemDialog').close();}
   function saveItem(ev){
     ev.preventDefault();const draft=itemDraft;if(!draft)return;
     if(draft.uploading)return message('Item','waitUpload');
-    const fields={name:$('seItemName').value,category:SIMPLE_ITEMS?draft.category:$('seItemCategory').value,kind:T.selectedKind($('seItemKind').value,draft.kind),image:draft.image,price:$('seItemPrice').value,note:$('seItemNote').value,reason:$('seItemReason').value,bundle:$('seItemBundle').value.trim(),cartGroup:$('seItemCartGroup').value.trim()};
+    const fields={name:$('seItemName').value,category:SIMPLE_ITEMS?draft.category:$('seItemCategory').value,kind:$('seItemKind').value,image:draft.image,price:$('seItemPrice').value,note:$('seItemNote').value,reason:$('seItemReason').value,bundle:$('seItemBundle').value.trim(),cartGroup:$('seItemCartGroup').value.trim()};
     if(SIMPLE_ITEMS&&draft.type==='wish')fields.cartGroupExplicit=true;
     if(SIMPLE_ITEMS&&draft.type==='purchase'&&!draft.id&&!$('seExisting').value){
       fields.stockPageId=$('seItemStockPage').value;fields.stockGroupId=$('seItemStockGroup').value||null;

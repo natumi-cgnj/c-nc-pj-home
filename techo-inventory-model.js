@@ -20,10 +20,12 @@
   const groupLayout = value => GROUP_LAYOUTS.includes(value)?value:DEFAULT_GROUP_LAYOUT;
   const TECHO = ARCHIVE==='techo';
   const DEFAULT_KIND = TECHO ? 'consumable' : 'durable';
-  const KINDS = Object.freeze(['consumable', 'retained', 'durable', 'undecided', ...(TECHO?['counted']:[])]);
-  const KIND_OPTIONS = TECHO ? Object.freeze(['consumable','counted','durable']) : KINDS;
-  const kindOption = kind => TECHO&&kind==='retained'?'consumable':kind;
-  const selectedKind = (option,original) => kindOption(original)===option?original:option;
+  const KINDS = Object.freeze(TECHO?['consumable','counted','durable']:['consumable','retained','durable','undecided']);
+  function normalizeKind(kind){
+    if(TECHO&&kind==='retained')return 'consumable';
+    if(TECHO&&kind==='undecided')return 'durable';
+    return KINDS.includes(kind)?kind:DEFAULT_KIND;
+  }
   const LEVELS = Object.freeze(['new', 'light', 'half', 'low', 'finished']);
   const YEN_PER_USE_UNIT = 20;
   const MAX_USE_UNITS = Math.floor(Number.MAX_SAFE_INTEGER/YEN_PER_USE_UNIT);
@@ -56,10 +58,10 @@
   const pages = (state,place) => state[pageField(place)];
   const pageById = (state,place,id) => pages(state,place).find(page=>page.id===id);
   const firstPage = (state,place) => pages(state,place)[0].id;
-  const progressKind = kind => kind==='consumable'||kind==='retained';
+  const progressKind = kind => kind==='consumable'||!TECHO&&kind==='retained';
   const hasProgress = item => progressKind(item.kind);
   const isFinished = item => hasProgress(item)&&item.remaining==='finished';
-  const isConsumed = item => item.kind==='consumable'&&isFinished(item);
+  const isConsumed = item => item.kind==='consumable'&&isFinished(item)&&!(TECHO&&item.keepWhenFinished);
   const isPresent = item => !isConsumed(item);
   const isUsing = item => Boolean(item.inUse && !isFinished(item));
   const isMirroredStockMember = item => Boolean(MIRROR_STOCK_SYSTEM&&item?.systemPlacement==='stock'&&item.groupId&&!isFinished(item));
@@ -136,14 +138,14 @@
     return prefix + '_' + uuid;
   }
   function normalizeItem(input, id) {
-    const kind = KINDS.includes(input.kind) ? input.kind : DEFAULT_KIND;
+    const kind = normalizeKind(input.kind);
     const remaining = LEVELS.includes(input.remaining) ? input.remaining : 'new';
     const item = {
       id,
       name: text(input.name),
       category: text(input.category),
       kind,
-      remaining, // Kept when management type changes; shown for consumption and retained books.
+      remaining, // Kept when management type changes.
       inUse: !LIFE && input.inUse === true,
       image: text(input.image),
       price: priceText(input.price),
@@ -155,6 +157,8 @@
     if(STOCK_BUNDLES&&text(input.stockBundle))item.stockBundle=text(input.stockBundle);
     if(MIRROR_STOCK_SYSTEM&&['stock','manual'].includes(input.systemPlacement))item.systemPlacement=input.systemPlacement;
     if(TECHO){
+      // Retained notebooks use the same levels as consumables and remain owned after the last level.
+      if(input.kind==='retained'||input.keepWhenFinished===true)item.keepWhenFinished=true;
       if(validUseUnits(input.useCount))item.useCount=input.useCount;
       if(validUseUnits(input.heldDays))item.heldDays=input.heldDays;
       if(dateNumber(input.heldSince)!==null)item.heldSince=input.heldSince;
@@ -191,8 +195,8 @@
     if(dateNumber(date)===null)throw new Error('invalid-history-date');return date;
   }
   function snapshotItem(value){
-    const {id,name,category,kind,remaining,inUse,image,price,note}=normalizeItem(value,text(value?.id));
-    return {id,name,category,kind,remaining,inUse,image,price,note};
+    const {id,name,category,kind,remaining,inUse,image,price,note,keepWhenFinished}=normalizeItem(value,text(value?.id));
+    return {id,name,category,kind,remaining,inUse,image,price,note,...(keepWhenFinished?{keepWhenFinished}:{})};
   }
   function normalizeHistory(value){
     if(!Array.isArray(value?.items))throw new Error('invalid-history');
@@ -657,5 +661,5 @@
     const term = text(query).toLocaleLowerCase();
     return state.groups.filter(group => !term || searchable([group.name, ...members(state, group.id).flatMap(item => [item.name, item.category, item.note])]).includes(term));
   }
-  return Object.freeze({KEY,ARCHIVE,TITLE,COLLECTION,LIFE,LIFE_AREAS,STOCK_IS_HOLDINGS,STOCK_BUNDLES,MIRROR_STOCK_SYSTEM,GROUP_LAYOUTS,DEFAULT_GROUP_LAYOUT,DEFAULT_KIND,KINDS,KIND_OPTIONS,LEVELS,empty,normalize,read,writeLifeArea,makeId,itemById,groupById,stockGroupById,historyById,pages,pageById,firstPage,kindOption,selectedKind,progressKind,hasProgress,isFinished,isConsumed,isPresent,isUsing,isMirroredStockMember,light,levelBars,progressLevel,nextLevel,workingDate,holdingDays,usageProgress,groupUsagePercent,priceText,parseYen,spending,itemPrice,collectionSpending,createItem,updateItem,setRemaining,cycleRemaining,restoreCompletion,setUsing,removeItem,saveGroup,removeGroup,logCompletion,historyInPage,removeHistory,addPage,renamePage,setPageHeading,reorderPages,removePage,saveStockGroup,removeStockGroup,members,categories,placement,stockItems,activeItems,completedItems,stockGroupItems,stockBlocks,stockBundleMembers,stockBundleNames,renameStockBundle,stockGroupsInPage,systemsInPage,sortKeys,reorder,stats,filterItems,filterGroups});
+  return Object.freeze({KEY,ARCHIVE,TITLE,COLLECTION,LIFE,LIFE_AREAS,STOCK_IS_HOLDINGS,STOCK_BUNDLES,MIRROR_STOCK_SYSTEM,GROUP_LAYOUTS,DEFAULT_GROUP_LAYOUT,DEFAULT_KIND,KINDS,LEVELS,empty,normalize,normalizeKind,read,writeLifeArea,makeId,itemById,groupById,stockGroupById,historyById,pages,pageById,firstPage,progressKind,hasProgress,isFinished,isConsumed,isPresent,isUsing,isMirroredStockMember,light,levelBars,progressLevel,nextLevel,workingDate,holdingDays,usageProgress,groupUsagePercent,priceText,parseYen,spending,itemPrice,collectionSpending,createItem,updateItem,setRemaining,cycleRemaining,restoreCompletion,setUsing,removeItem,saveGroup,removeGroup,logCompletion,historyInPage,removeHistory,addPage,renamePage,setPageHeading,reorderPages,removePage,saveStockGroup,removeStockGroup,members,categories,placement,stockItems,activeItems,completedItems,stockGroupItems,stockBlocks,stockBundleMembers,stockBundleNames,renameStockBundle,stockGroupsInPage,systemsInPage,sortKeys,reorder,stats,filterItems,filterGroups});
 });

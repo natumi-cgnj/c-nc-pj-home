@@ -293,7 +293,7 @@
     const mirrored=place==='stock'&&mirroredStockMember(item),used=M.isUsing(item)||mirrored,finished=M.isFinished(item);
     const groupedInStock=M.STOCK_IS_HOLDINGS&&place==='stock'&&!!item.groupId&&!finished;
     const usage=SIMPLE_ITEMS&&place==='stock'&&finished?completionStatus(item):M.LIFE?'':!finished&&(!item.groupId||mirrored)?stateTag('toggle-use',t(used?'using':'idle'),item.id,used):groupedInStock?'<span class="techo-tag iv-state-tag iv-static-state">'+h('using')+'</span>':'';
-    const meta=(compact?[item.note]:[SIMPLE_ITEMS?'':item.category,t(M.kindOption(item.kind)),item.note]).filter(Boolean).map(esc).join(' · ');
+    const meta=(compact?[item.note]:[SIMPLE_ITEMS?'':item.category,t(item.kind),item.note]).filter(Boolean).map(esc).join(' · ');
     const handle=sortable?' data-iv-sort-handle':'';
     return '<div class="se-item-row iv-item-row is-'+M.light(item)+'"'+(sortable?sortKeyAttr(sortKey):'')+'><button type="button" class="se-row-main" data-action="edit-item" data-id="'+dataValue(item.id)+'"'+handle+'>'+media(item,true)+'<span class="se-row-text"><strong class="se-row-name">'+esc(item.name)+'</strong>'+(meta?'<span class="se-row-meta">'+meta+'</span>':'')+'</span></button><div class="iv-row-actions">'+
       itemProgress(item,place)+
@@ -479,9 +479,14 @@
       renderTags('ivItemCategory',categoryList.map(value=>tag(value,value)),category);
       $('ivItemCategoryTags').hidden=!categoryList.length;
     }
-    renderTags('ivItemKind',M.KIND_OPTIONS.map(value=>tag(value,t(value))),$('ivItemKind').value||M.kindOption(draft.kind));
+    renderTags('ivItemKind',M.KINDS.map(value=>tag(value,t(value))),$('ivItemKind').value||draft.kind);
     $('ivItemGroupField').hidden=stockEditor;
-    renderTags('ivItemGroup',stockEditor?[]:[tag('',t('noneGroup')),...state.groups.map(group=>tag(group.id,(M.pages(state,'system').length>1?M.pageById(state,'system',group.pageId).name+' · ':'')+group.name))],stockEditor?draft.groupId||'':$('ivItemGroup').value);
+    const groupChoices=stockEditor||SIMPLE_ITEMS?[]:[tag('',t('noneGroup'))];
+    if(!stockEditor){
+      const showCategory=M.pages(state,'system').length>1;
+      for(const group of state.groups)groupChoices.push(tag(group.id,(showCategory?M.pageById(state,'system',group.pageId).name+' · ':'')+group.name));
+    }
+    renderTags('ivItemGroup',groupChoices,stockEditor?draft.groupId||'':$('ivItemGroup').value);
     pageOptions('stock','ivItemStockPage',$('ivItemStockPage').value);stockGroupOptions();
     pageOptions('system','ivItemSystemPage',$('ivItemSystemPage').value);
     updateUsageFields();
@@ -503,18 +508,18 @@
   }
   function updateUsageFields(){
     const kind=$('ivItemKind').value,progress=M.progressKind(kind),level=(SIMPLE_ITEMS?itemDraft?.remaining:$('ivItemRemaining').value)||'new',finished=progress&&level==='finished';
-    const holding=SIMPLE_ITEMS&&kind==='durable';
+    const holding=SIMPLE_ITEMS&&kind==='durable',canPauseGrouped=holding||SIMPLE_ITEMS&&itemDraft?.place==='system';
     const grouped=!!(itemDraft?.place==='stock'?itemDraft.groupId:$('ivItemGroup').value)&&!(holding&&itemDraft?.pauseHolding);
     if(!SIMPLE_ITEMS){
       $('ivItemRemainingField').hidden=!progress;
       $('ivDraftProgress').innerHTML=progress?progressButton(level,'cycle-draft-progress','','',kind)+'<span>'+esc(shortLevel(level))+'</span>':'';
     }
     if(SIMPLE_ITEMS){
-      $('ivItemGroupSummary').textContent=M.groupById(state,$('ivItemGroup').value)?.name||t('noneGroup');
+      $('ivItemGroupSummary').textContent=M.groupById(state,$('ivItemGroup').value)?.name||'';
       renderValueProgress();
     }
-    $('ivItemUseField').hidden=M.LIFE||(grouped&&!itemDraft?.stockMirrored&&!holding);
-    const use=finished?'idle':holding&&grouped?'using':$('ivItemUse').value||'idle';
+    $('ivItemUseField').hidden=M.LIFE||(grouped&&!itemDraft?.stockMirrored&&!canPauseGrouped);
+    const use=finished?'idle':canPauseGrouped&&grouped?'using':$('ivItemUse').value||'idle';
     renderTags('ivItemUse',['idle','using'].map(value=>tag(value,t(value),finished)),use);
     const system=grouped||finished||$('ivItemUse').value==='using';
     $('ivItemStockPlacement').hidden=!M.LIFE&&system&&!(M.STOCK_IS_HOLDINGS&&itemDraft?.place==='stock');$('ivItemSystemPageField').hidden=M.LIFE||grouped||!system||(M.MIRROR_STOCK_SYSTEM&&itemDraft?.place==='stock');
@@ -539,7 +544,7 @@
     $('ivItemTitle').textContent=t(id?'editItem':'newItem');
     $('ivItemName').value=item?.name||'';if(!SIMPLE_ITEMS)$('ivItemCategory').value=item?.category??category??'';$('ivItemNote').value=item?.note||'';
     $('ivItemPrice').value=linked?linkedPrice:itemDraft.manualPrice;$('ivItemPrice').readOnly=linked;$('ivItemPriceSource').hidden=!linked;
-    $('ivItemKind').value=M.kindOption(initialKind);if(!SIMPLE_ITEMS)$('ivItemRemaining').value=itemDraft.remaining;$('ivItemUse').value=itemDraft.inUse?'using':'idle';$('ivItemGroup').value=systemGroup?.id||'';
+    $('ivItemKind').value=initialKind;if(!SIMPLE_ITEMS)$('ivItemRemaining').value=itemDraft.remaining;$('ivItemUse').value=itemDraft.inUse?'using':'idle';$('ivItemGroup').value=systemGroup?.id||'';
     if(SIMPLE_ITEMS){
       itemDraft.heldDays=item?M.holdingDays(item):0;
       $('ivItemUseCount').value=String(item?.useCount||0);
@@ -562,7 +567,8 @@
   function saveItem(event){
     event.preventDefault();const draft=itemDraft;if(!draft)return;
     if(draft.uploading)return message('ivItemMessage','waitUpload');
-    const fields={name:$('ivItemName').value.trim(),category:SIMPLE_ITEMS?draft.category:$('ivItemCategory').value.trim(),price:draft.linked?draft.manualPrice:$('ivItemPrice').value.trim(),kind:M.selectedKind($('ivItemKind').value,draft.kind),remaining:SIMPLE_ITEMS?draft.remaining:$('ivItemRemaining').value,inUse:M.LIFE?false:(M.STOCK_IS_HOLDINGS&&draft.place==='stock'&&draft.groupId&&!draft.stockMirrored?draft.inUse:$('ivItemUse').value==='using'),note:$('ivItemNote').value,image:draft.image,groupId:M.LIFE?null:(draft.place==='stock'?draft.groupId:$('ivItemGroup').value||null),stockGroupId:$('ivItemStockGroup').value||null,stockPageId:$('ivItemStockPage').value,systemPageId:$('ivItemSystemPage').value};
+    const fields={name:$('ivItemName').value.trim(),category:SIMPLE_ITEMS?draft.category:$('ivItemCategory').value.trim(),price:draft.linked?draft.manualPrice:$('ivItemPrice').value.trim(),kind:$('ivItemKind').value,remaining:SIMPLE_ITEMS?draft.remaining:$('ivItemRemaining').value,inUse:M.LIFE?false:(M.STOCK_IS_HOLDINGS&&draft.place==='stock'&&draft.groupId&&!draft.stockMirrored?draft.inUse:$('ivItemUse').value==='using'),note:$('ivItemNote').value,image:draft.image,groupId:M.LIFE?null:(draft.place==='stock'?draft.groupId:$('ivItemGroup').value||null),stockGroupId:$('ivItemStockGroup').value||null,stockPageId:$('ivItemStockPage').value,systemPageId:$('ivItemSystemPage').value};
+    if(SIMPLE_ITEMS&&draft.place==='system'&&draft.groupId&&draft.groupId===fields.groupId)fields.inUse=draft.inUse;
     if(SIMPLE_ITEMS&&fields.kind==='counted')fields.useCount=draftUnits('ivItemUseCount');
     if(SIMPLE_ITEMS&&fields.kind==='durable'){
       const days=draftUnits('ivItemHeldDays');
@@ -702,7 +708,7 @@
     if(!linkReady)return toast('syncing');if(unreadable||$('ivHistoryDialog').open)return;
     const group=M.groupById(state,id);if(!group)return toast('stale');
     const items=loggableItems(state,id);if(!items.length)return toast('noCompletedItem');
-    const selected=items.find(item=>item.id===group.primaryId)||items.find(item=>item.kind==='retained')||items[0];
+    const selected=items.find(item=>item.id===group.primaryId)||items.find(M.isPresent)||items[0];
     historyDraft={groupId:id,pageId:group.pageId,original:historySignature(state,id),items:items.map(item=>({...item})),newId:M.makeId('history')};
     $('ivHistoryItem').value=selected.id;$('ivHistoryDate').value=currentDate();historyOptions();message('ivHistoryMessage');$('ivHistoryDialog').showModal();
   }
@@ -1048,14 +1054,11 @@
   }
   function onChange(event){
     if(['ivItemKind','ivItemRemaining','ivItemUse','ivItemGroup'].includes(event.target.id)){
-      if(SIMPLE_ITEMS&&itemDraft&&event.target.id==='ivItemUse'&&$('ivItemKind').value==='durable'){
+      if(SIMPLE_ITEMS&&itemDraft&&event.target.id==='ivItemUse'){
         const idle=$('ivItemUse').value==='idle';
-        if(itemDraft.place==='stock')itemDraft.pauseHolding=idle;
-        else if(idle&&$('ivItemGroup').value){$('ivItemGroup').value='';itemOptions();return;}
+        if(itemDraft.place==='stock'&&$('ivItemKind').value==='durable')itemDraft.pauseHolding=idle;
+        if(itemDraft.place==='system'&&idle&&$('ivItemGroup').value){$('ivItemGroup').value='';itemOptions();return;}
       }
-      // Clearing a SYSTEM assignment is a removal from use. The user can
-      // explicitly select "using" again to request an automatic column.
-      if(M.MIRROR_STOCK_SYSTEM&&event.target.id==='ivItemGroup'&&itemDraft?.place==='system'&&itemDraft.groupId&&!$('ivItemGroup').value)$('ivItemUse').value='idle';
       updateUsageFields();
     }
     else if(event.target.id==='ivItemStockPage')stockGroupOptions();
