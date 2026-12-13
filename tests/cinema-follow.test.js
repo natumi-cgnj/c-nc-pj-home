@@ -641,3 +641,32 @@ test('long thoughts are optional and belong to the selected season',async()=>{
   assert.equal(reopened.data()[0].items[0].checkinNote,'original review');
   assert.equal(reopened.data()[0].items[1].checkinThoughts,'Second-season thoughts');
 });
+
+test('the viewing editor updates existing Notes separately from official credits and Review',async()=>{
+  const p=project();p.items[1].collected=false;
+  const r=runtime([p]),c=r.context;
+  assert.doesNotMatch(html,/id="inputItemNote"/);
+  c.openArchiveTitle('p',0);
+  c.openEditCheckin();
+  assert.equal(r.get('checkinTitleNote').value,'original note');
+  r.get('checkinTitleNote').value='  Festival notes  ';
+  await c.saveCheckin();
+  assert.equal(r.data()[0].items[0].note,'Festival notes');
+  assert.equal(r.data()[0].items[0].checkinNote,'original review');
+  assert.match(r.get('cinemaSeasonRecord').innerHTML,/<h2>Notes<\/h2><p>Festival notes<\/p>/);
+
+  c.openEditItem();r.get('inputItemDirector').value='A Director';
+  const remote=r.data();remote[0].items[0].note='Notes saved on another device';
+  r.values.set('cinema_db',JSON.stringify(remote));
+  await c.saveItem();
+  assert.equal(r.data()[0].items[0].director,'A Director');
+  assert.equal(r.data()[0].items[0].note,'Notes saved on another device');
+
+  c.openEditCheckin();r.get('checkinTitleNote').value='';await c.saveCheckin();
+  assert.equal(r.data()[0].items[0].note,'');
+  assert.doesNotMatch(r.get('cinemaSeasonRecord').innerHTML,/<h2>Notes<\/h2>/);
+  c.openArchiveTitle('p',1);c.openCheckin();
+  assert.equal(r.get('checkinTitleNote').value,'original note');
+  await c.saveCheckin();
+  assert.equal(r.data()[0].items[1].note,'original note');
+});

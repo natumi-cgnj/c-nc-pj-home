@@ -1844,3 +1844,10 @@ Keep each head and torso about the SAME SIZE as its reference counterpart. Prese
 - 封面旁放标题、导演、编剧、上映信息和分季入口。Cast、Studio 使用封面下方的整栏宽度。桌面 Viewing Record 保持原列宽和排版。
 - Edit Record 和 Check In 增加可选的 Thoughts。多段文字显示在整个详情下方，空值和纯空白都隐藏该区。内容随分季观看记录保存并支持刷新恢复，Review 与 Thoughts 使用各自字段。
 - 65 项相关检查通过。全量 773 项通过，14 项既有失败与改动前相同。在 1920px、1280px 桌面和 393px 手机验证了长演员表、保存、切季、刷新和清空；桌面 Viewing Record 的边界尺寸与改动前一致。
+
+## 2026-12-13｜影视备注与作品资料编辑
+
+- Codex 基于 `ad73219` 在 `fix/cinema-note-editor` 更新 `cinema.html` 和 `tests/cinema-follow.test.js`。提交见本条所在提交。
+- Notes 移到 Edit Record 和 Check In 的 Review 下方，读取和保存原有 `item.note`，一般影评、Thoughts 与备注各用自己的字段。资料编辑提交会合并当前存档中的备注。
+- Edit Title 把小封面、标题与上映资料排在上区，导演及编剧并排，演员表和制作信息可多行填写。Location 和 Series 位于底部。
+- 66 项相关检查通过。全量 774 项通过，14 项既有失败与改动前相同。用 1280px 桌面和 393px 手机验证备注的编辑与刷新、原有资料的读取、封面更换和长演职员资料的保存。

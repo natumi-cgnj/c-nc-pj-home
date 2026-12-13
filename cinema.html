@@ -113,6 +113,7 @@ body:has(#viewItem.active){padding-bottom:0;background:#fff}
 .cinema-facts dt{color:var(--ma-muted)}
 .cinema-facts dd{overflow-wrap:anywhere}
 .cinema-facts.cinema-wide-facts{grid-column:1/-1;margin:0;padding-top:12px;border-top:1px solid var(--ma-line)}
+.cinema-wide-facts dd{white-space:pre-line}
 .cinema-seasons{margin:16px 0 0}
 .cinema-seasons button{white-space:normal;min-height:34px;text-align:left}
 .cinema-season-record{border-top:1px solid var(--ma-rule)}
@@ -323,8 +324,17 @@ button.file-label{background:none;font-family:inherit}
 .cinema-list-image{display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-height:44px;padding:6px 0;border-bottom:1px solid #efede9}
 .cinema-list-image img{width:56px;height:56px;object-fit:contain;margin:0;background:#f5f3ef;border-radius:4px}
 .cinema-list-form textarea{min-height:62px}
-.cinema-title-fields{display:grid;gap:16px}
-.cinema-credits-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+.cinema-title-fields{display:grid;gap:14px}
+.cinema-title-identity{display:grid;grid-template-columns:72px minmax(0,1fr);column-gap:18px;align-items:start}
+.cinema-title-cover{grid-row:span 2;display:grid;justify-items:center;gap:6px;border:0;padding:0;background:none;color:var(--ma-accent);font:inherit;font-size:11px;cursor:pointer}
+.cinema-title-thumbnail{display:grid;place-items:center;width:100%;aspect-ratio:2/3;overflow:hidden;border:1px solid var(--ma-line);border-radius:5px;background:#f5f3ef}
+.cinema-title-thumbnail img{width:100%;height:100%;min-height:0;object-fit:contain}
+.cinema-title-basics,.cinema-title-people,.cinema-title-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px}
+.cinema-title-basics{grid-template-columns:minmax(0,1fr) minmax(0,.8fr) minmax(0,1.2fr)}
+.cinema-title-credits{border-top:1px solid var(--ma-line);padding-top:3px}
+.cinema-title-credits textarea{display:block;line-height:1.45;resize:vertical}
+.cinema-title-options>details{margin-top:0}
+#checkinTitleNote{min-height:56px;resize:vertical}
 .cinema-list-form [data-new-category][aria-pressed="false"]{border-color:transparent;color:var(--ma-accent)}
 .cinema-list-form .section-list{margin-top:2px}
 .cinema-list-form .section-row input[type="text"]{width:0}
@@ -344,7 +354,6 @@ button.file-label{background:none;font-family:inherit}
   #projectModal .cinema-editor{width:min(752px,100%)}
   #checkinModal .cinema-editor{width:min(820px,100%)}
   #itemModal .cinema-editor{width:min(820px,100%)}
-  .cinema-title-fields{grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:28px}
   .cinema-list-form,.cinema-checkin-fields{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:28px}
   .cinema-checkin-fields{grid-template-columns:minmax(0,2fr) minmax(0,3fr);row-gap:12px}
   .cinema-checkin-thoughts{grid-column:1/-1;margin-top:0}
@@ -352,6 +361,11 @@ button.file-label{background:none;font-family:inherit}
 }
 @media(max-width:599px){
   .cinema-editor input:not([type=file]):not([type=hidden]),.cinema-editor textarea{font-size:16px}
+  .cinema-title-identity{grid-template-columns:60px minmax(0,1fr);gap:8px 14px;align-items:center}
+  .cinema-title-cover{grid-row:auto}
+  .cinema-title-basics{grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cinema-title-basics>:last-child{grid-column:1/-1}
+  .cinema-title-options{grid-template-columns:minmax(0,1fr);row-gap:12px}
 }
 </style>
 </head>
@@ -456,15 +470,33 @@ button.file-label{background:none;font-family:inherit}
   <div class="modal cinema-editor" role="dialog" aria-modal="true" aria-labelledby="itemModalTitle">
     <h2 id="itemModalTitle">New Title</h2>
     <div class="cinema-editor-body cinema-title-fields" id="itemEditorFields">
-      <div>
-        <label class="cinema-panel-start" for="inputItemName">Title</label>
-        <input type="text" id="inputItemName">
-        <label for="itemFileLabel">Cover</label>
-        <button type="button" class="ma-action" id="itemFileLabel">Select image</button>
+      <div class="cinema-title-identity">
+        <button type="button" class="cinema-title-cover" id="itemFileLabel">
+          <span class="cinema-title-thumbnail"><img id="itemImgPreview" style="display:none" alt=""></span>
+          <span>Select image</span>
+        </button>
         <input type="file" accept="image/*" id="itemImgInput" onchange="previewItemImg(this)" hidden>
-        <img id="itemImgPreview" class="img-preview" style="display:none" alt="">
-        <label for="inputItemNote">Notes</label>
-        <textarea id="inputItemNote"></textarea>
+        <div>
+          <label class="cinema-panel-start" for="inputItemName">Title</label>
+          <input type="text" id="inputItemName">
+        </div>
+        <div class="cinema-title-basics">
+          <div><label for="inputItemRelease">Release</label><input type="text" id="inputItemRelease"></div>
+          <div><label for="inputItemDuration">Duration</label><input type="text" id="inputItemDuration"></div>
+          <div><label for="inputItemMedia">Media</label><input type="text" id="inputItemMedia"></div>
+        </div>
+      </div>
+      <div class="cinema-title-credits">
+        <div class="cinema-title-people">
+          <div><label for="inputItemDirector">Director</label><input type="text" id="inputItemDirector"></div>
+          <div><label for="inputItemWriter">Writer</label><input type="text" id="inputItemWriter"></div>
+        </div>
+        <label for="inputItemCast">Cast</label>
+        <textarea id="inputItemCast" rows="3"></textarea>
+        <label for="inputItemStudio">Studio</label>
+        <textarea id="inputItemStudio" rows="2"></textarea>
+      </div>
+      <div class="cinema-title-options">
         <details class="cinema-location" id="itemLocation">
           <summary>Location <span id="itemLocationName"></span></summary>
           <div id="itemListField">
@@ -491,20 +523,6 @@ button.file-label{background:none;font-family:inherit}
           <button type="button" class="ma-action" id="itemAddSeasonBtn" onclick="closeModal('itemModal');openAddCinemaSeason()">Add Season</button>
           <button type="button" class="ma-action" id="itemTrackSeasonBtn" onclick="openCurrentFollow()" data-ui="追踪下一季" hidden>追踪下一季</button>
         </details>
-      </div>
-      <div>
-        <label class="cinema-panel-start" for="inputItemDirector">Director</label>
-        <input type="text" id="inputItemDirector">
-        <label for="inputItemWriter">Writer</label>
-        <input type="text" id="inputItemWriter">
-        <label for="inputItemCast">Cast</label>
-        <input type="text" id="inputItemCast">
-        <div class="cinema-credits-pair">
-          <div><label for="inputItemRelease">Release</label><input type="text" id="inputItemRelease"></div>
-          <div><label for="inputItemDuration">Duration</label><input type="text" id="inputItemDuration"></div>
-          <div><label for="inputItemMedia">Media</label><input type="text" id="inputItemMedia"></div>
-          <div><label for="inputItemStudio">Studio</label><input type="text" id="inputItemStudio"></div>
-        </div>
       </div>
     </div>
     <div class="btn-row">
@@ -583,6 +601,8 @@ button.file-label{background:none;font-family:inherit}
       <div>
         <label class="cinema-panel-start" for="checkinNote">Review</label>
         <textarea id="checkinNote" maxlength="500"></textarea>
+        <label for="checkinTitleNote">Notes</label>
+        <textarea id="checkinTitleNote" rows="2"></textarea>
         <label for="checkinImgLabel">Image</label>
         <button type="button" class="ma-action" id="checkinImgLabel">Select image</button>
         <input type="file" accept="image/*" id="checkinImgInput" onchange="previewCheckinImg(this)" hidden>
@@ -1575,6 +1595,7 @@ function openEditCheckin(){
   document.getElementById('ratingValue').value=item.rating||'';
   document.querySelectorAll('#ratingRow .rating-btn').forEach(b=>b.classList.toggle('active',!!item.rating&&b.classList.contains('r-'+item.rating)));
   document.getElementById('checkinNote').value=item.checkinNote||'';
+  document.getElementById('checkinTitleNote').value=item.note||'';
   document.getElementById('checkinThoughts').value=item.checkinThoughts||'';
   const preview=document.getElementById('checkinImgPreview');
   if(item.checkinImg){preview.src=item.checkinImg;preview.dataset.source=item.checkinImg;preview.style.display='block';}
@@ -1593,6 +1614,7 @@ function prepareCheckinModal(){
   document.getElementById('checkinDate').value=CinemaFollow.today();
   document.getElementById('checkinPlace').value='';
   document.getElementById('checkinNote').value='';
+  document.getElementById('checkinTitleNote').value=item.note||'';
   document.getElementById('checkinThoughts').value='';
   document.getElementById('ratingValue').value='';
   document.querySelectorAll('#ratingRow .rating-btn').forEach(b=>b.classList.remove('active'));
@@ -1621,7 +1643,7 @@ function previewCheckinImg(input){
   }).catch(()=>{if(checkinDraft===draft)showToast(followUi('图片读取失败'));});
 }
 function checkinSnapshot(item){
-  return JSON.stringify([item.name,item.collected,item.collectedDate,item.checkinPlace,item.checkinNote,item.checkinThoughts,item.checkinImg,item.rating]);
+  return JSON.stringify([item.name,item.note,item.collected,item.collectedDate,item.checkinPlace,item.checkinNote,item.checkinThoughts,item.checkinImg,item.rating]);
 }
 async function saveCheckin(){
   const draft=checkinDraft;if(!draft||savingCheckin)return;
@@ -1636,6 +1658,7 @@ async function saveCheckin(){
   if(document.getElementById('monthOnlyFlag').value==='1')dateVal=dateVal.slice(0,7);
   const place=document.getElementById('checkinPlace').value.trim();
   const noteVal=document.getElementById('checkinNote').value.trim();
+  const titleNote=document.getElementById('checkinTitleNote').value.trim();
   const thoughts=document.getElementById('checkinThoughts').value.trim();
   const rating=document.getElementById('ratingValue').value||null;
   const preview=document.getElementById('checkinImgPreview');
@@ -1658,6 +1681,7 @@ async function saveCheckin(){
     const rows=moving?cinemaRowsForMove(latest,found):null;
     if(checkinName)item.name=checkinName;
     Object.assign(item,{id:item.id||stableId,collected:true,collectedDate:dateVal,checkinNote:noteVal,rating});
+    if(titleNote!==(item.note??''))item.note=titleNote;
     if(place)item.checkinPlace=place;else delete item.checkinPlace;
     if(thoughts)item.checkinThoughts=thoughts;else delete item.checkinThoughts;
     if(editing||cImg)item.checkinImg=cImg;
@@ -1764,7 +1788,7 @@ function renderCinemaLocation(project,section,draft,scope){
   chooseCategory(shelf,project);
 }
 function archiveHomeActive(){return !!mediaArchive&&document.getElementById('viewHome').classList.contains('active');}
-const titleInputs={name:'inputItemName',note:'inputItemNote',director:'inputItemDirector',writer:'inputItemWriter',cast:'inputItemCast',
+const titleInputs={name:'inputItemName',director:'inputItemDirector',writer:'inputItemWriter',cast:'inputItemCast',
   releaseDate:'inputItemRelease',media:'inputItemMedia',studio:'inputItemStudio',duration:'inputItemDuration'};
 function sectionNames(project){return JSON.stringify((project.sections||[]).map(section=>section.name));}
 function itemEditSnapshot(project,index){
