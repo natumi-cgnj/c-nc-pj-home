@@ -2,7 +2,7 @@
 <!-- Cinema build: 2026-07-31 -->
 <html lang="zh">
 <head>
-<script src="app-language-data.js?v=20261126-cinema-follow1"></script>
+<script src="app-language-data.js?v=20261213-animation"></script>
 <script src="app-language.js?v=20261125-language1"></script>
 <script type="module" src="dialogue-translations.mjs?v=20261125-language1"></script>
 
@@ -106,10 +106,10 @@ body:has(#viewItem.active){padding-bottom:0;background:#fff}
 .cinema-poster-edit:focus-visible{outline:2px solid var(--ma-gold);outline-offset:3px}
 .cinema-poster-edit:hover{border-color:var(--ma-gold)}
 .cinema-overview h1{color:#37332d;font-size:clamp(19px,3vw,25px);font-weight:550;line-height:1.3;overflow-wrap:anywhere;user-select:none}
-.cinema-favorite-action{margin-top:8px;padding:5px 0}
-.cinema-favorite-action:not(.saved){color:var(--ma-muted)}
+.cinema-edit-title{border:0;padding:0;max-width:100%;background:none;color:inherit;font:inherit;text-align:left;overflow-wrap:anywhere;cursor:pointer}
+.cinema-edit-title:focus-visible{outline:1px solid var(--ma-accent);outline-offset:3px}
 .cinema-facts{display:grid;gap:7px;margin-top:14px}
-.cinema-facts>div{display:grid;grid-template-columns:64px minmax(0,1fr);align-items:baseline;gap:8px;font-size:12px;line-height:1.45}
+.cinema-facts>div{display:grid;grid-template-columns:72px minmax(0,1fr);align-items:baseline;gap:8px;font-size:12px;line-height:1.45}
 .cinema-facts dt{color:var(--ma-muted)}
 .cinema-facts dd{overflow-wrap:anywhere}
 .cinema-seasons{margin:16px 0 0}
@@ -118,13 +118,16 @@ body:has(#viewItem.active){padding-bottom:0;background:#fff}
 .cinema-record-heading{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:12px 0}
 .cinema-season-record h2{font-size:13px;font-weight:550;line-height:1.5}
 .cinema-record-heading .ma-action{padding:4px 0;flex:0 0 auto}
-.cinema-record-state{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;font-size:12px;color:var(--ma-muted)}
-.cinema-record-state .rating-badge{margin:0}
+.cinema-record-state,.cinema-record-place{display:grid;grid-template-columns:64px minmax(0,1fr);align-items:baseline;gap:12px;font-size:12px;color:var(--ma-muted)}
+.cinema-record-place{margin-top:7px}
+.cinema-record-place span:last-child{color:var(--ma-ink);overflow-wrap:anywhere}
+.cinema-record-ratings.rating-row{margin:10px 0 0}
+.cinema-record-ratings .rating-btn{padding-inline:8px;min-height:32px}
+.cinema-record-ratings .rating-btn:not(.active){color:var(--ma-muted)}
 .cinema-record-entry{display:grid;gap:7px;padding:16px 0;margin-top:14px;border-top:1px solid var(--ma-line)}
 .cinema-record-entry p{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.7}
 .cinema-record-entry img{display:block;max-width:100%;max-height:440px;object-fit:contain;border-radius:5px}
 .cinema-season-record .cinema-follow-card{width:auto;max-width:none;margin:18px 0 0}
-.cinema-season-record .follow-add{width:auto;border:0;padding:4px 0;color:var(--ma-accent)}
 .cinema-season-fields{margin-top:14px;border-top:1px solid var(--ma-line);padding-top:10px}
 .cinema-season-fields summary{font-size:12px;color:var(--ma-accent);cursor:pointer}
 .cinema-season-fields .cinema-standalone{display:flex;align-items:center;gap:7px;margin:12px 0 0}
@@ -175,7 +178,6 @@ body:has(#viewItem.active){padding-bottom:0;background:#fff}
 .cinema-follow-card:empty{display:none}
 .follow-detail{background:#fff;border:1px solid #eee;border-radius:10px;padding:13px 15px}
 .follow-detail-label{font-size:10px;color:#9b8ec7;margin-bottom:7px;letter-spacing:.4px}
-.follow-add{display:block;width:100%;border:1px dashed #d8cfeb;border-radius:8px;background:#fff;color:#8273b4;padding:11px;cursor:pointer;font:inherit;font-size:12px}
 .item-follow-meta{font-size:10px;color:#9b8ac8;margin-top:4px;line-height:1.5;white-space:normal;overflow-wrap:anywhere}
 .follow-modal-source{font-size:12px;color:#8d83a7;line-height:1.7;overflow-wrap:anywhere}
 .follow-error{color:#bd765c;font-size:11px;min-height:14px;margin-top:9px;line-height:1.5}
@@ -244,7 +246,7 @@ button.file-label{background:none;font-family:inherit}
   .add-item-btn{max-width:600px;margin-left:auto;margin-right:auto;display:block}
 }
 </style>
-<link rel="stylesheet" href="archive-media.css?v=20261213-pending-list">
+<link rel="stylesheet" href="archive-media.css?v=20261213-animation">
 <link rel="stylesheet" href="techo-tags.css?v=20261129-refinement1">
 <style>
 @media(min-width:760px){
@@ -284,7 +286,8 @@ button.file-label{background:none;font-family:inherit}
   }
   .cinema-record-heading{padding:0 0 10px;border-bottom:1px solid var(--ma-line)}
   .cinema-record-heading h2{font-size:15px}
-  .cinema-record-state{padding-top:12px;font-size:13px}
+  .cinema-record-state,.cinema-record-place{font-size:13px}
+  .cinema-record-state{padding-top:12px}
   .cinema-record-entry{padding:12px 0;margin-top:12px}
   .modal-bg,.action-sheet-bg{align-items:center;padding:24px}
   .modal-bg .modal,.action-sheet{border-radius:10px;max-height:calc(100dvh - 48px);animation:none}
@@ -312,6 +315,8 @@ button.file-label{background:none;font-family:inherit}
 .cinema-list-image{display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-height:44px;padding:6px 0;border-bottom:1px solid #efede9}
 .cinema-list-image img{width:56px;height:56px;object-fit:contain;margin:0;background:#f5f3ef;border-radius:4px}
 .cinema-list-form textarea{min-height:62px}
+.cinema-title-fields{display:grid;gap:16px}
+.cinema-credits-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
 .cinema-list-form [data-new-category][aria-pressed="false"]{border-color:transparent;color:var(--ma-accent)}
 .cinema-list-form .section-list{margin-top:2px}
 .cinema-list-form .section-row input[type="text"]{width:0}
@@ -330,6 +335,8 @@ button.file-label{background:none;font-family:inherit}
   .modal-bg .cinema-editor{--editor-inset:24px;max-height:calc(100dvh - 48px);max-width:none}
   #projectModal .cinema-editor{width:min(752px,100%)}
   #checkinModal .cinema-editor{width:min(820px,100%)}
+  #itemModal .cinema-editor{width:min(820px,100%)}
+  .cinema-title-fields{grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:28px}
   .cinema-list-form,.cinema-checkin-fields{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:28px}
   .cinema-checkin-fields{grid-template-columns:minmax(0,2fr) minmax(0,3fr)}
   .modal-bg .cinema-editor .btn-row{padding-block:12px}
@@ -345,7 +352,7 @@ button.file-label{background:none;font-family:inherit}
 <div id="viewHome" class="view active">
   <div class="top-bar">
     <a class="back-btn" href="index.html?p=4">← Home</a>
-    <h1>CINEMA</h1>
+    <h1 id="viewingArchiveTitle">CINEMA</h1>
     <button class="btn-s" onclick="openModal('backupModal')">Backup</button>
   </div>
   <button type="button" class="follow-home-entry" id="cinemaFollowHome" onclick="openFollowView()">
@@ -433,47 +440,60 @@ button.file-label{background:none;font-family:inherit}
 
 <!-- Add/Edit item -->
 <div class="modal-bg" id="itemModal">
-  <div class="modal">
+  <div class="modal cinema-editor" role="dialog" aria-modal="true" aria-labelledby="itemModalTitle">
     <h2 id="itemModalTitle">New Title</h2>
-    <details class="cinema-location" id="itemLocation">
-      <summary>Location <span id="itemLocationName"></span></summary>
-      <div id="itemListField">
-        <label>Category</label>
-        <div class="techo-tags" id="itemDestinationCategories" role="group" aria-label="Category"></div>
-        <label>List</label>
-        <div class="techo-tags" id="itemDestinationLists" role="group" aria-label="List"></div>
+    <div class="cinema-editor-body cinema-title-fields" id="itemEditorFields">
+      <div>
+        <label class="cinema-panel-start" for="inputItemName">Title</label>
+        <input type="text" id="inputItemName">
+        <label for="itemFileLabel">Cover</label>
+        <button type="button" class="ma-action" id="itemFileLabel">Select image</button>
+        <input type="file" accept="image/*" id="itemImgInput" onchange="previewItemImg(this)" hidden>
+        <img id="itemImgPreview" class="img-preview" style="display:none" alt="">
+        <label for="inputItemNote">Notes</label>
+        <textarea id="inputItemNote"></textarea>
+        <details class="cinema-location" id="itemLocation">
+          <summary>Location <span id="itemLocationName"></span></summary>
+          <div id="itemListField">
+            <label>Category</label>
+            <div class="techo-tags" id="itemDestinationCategories" role="group" aria-label="Category"></div>
+            <label>List</label>
+            <div class="techo-tags" id="itemDestinationLists" role="group" aria-label="List"></div>
+          </div>
+          <div id="itemSectionField" hidden>
+            <label>Section</label>
+            <select id="inputItemSection" hidden></select>
+            <div class="techo-tags" id="inputItemSectionTags" role="group" aria-label="Section"></div>
+          </div>
+        </details>
+        <details class="cinema-season-fields" id="cinemaSeasonFields">
+          <summary>Series</summary>
+          <div id="cinemaSeriesInputs">
+            <label for="inputSeriesTitle">Series Title</label>
+            <input type="text" id="inputSeriesTitle">
+            <label for="inputSeasonNumber">Season Number</label>
+            <input type="number" id="inputSeasonNumber" inputmode="numeric" min="1" max="999" step="1">
+          </div>
+          <label class="cinema-standalone"><input type="checkbox" id="inputStandalone" onchange="toggleCinemaStandalone()"> Standalone Title</label>
+          <button type="button" class="ma-action" id="itemAddSeasonBtn" onclick="closeModal('itemModal');openAddCinemaSeason()">Add Season</button>
+          <button type="button" class="ma-action" id="itemTrackSeasonBtn" onclick="openCurrentFollow()" data-ui="追踪下一季" hidden>追踪下一季</button>
+        </details>
       </div>
-      <div id="itemSectionField" hidden>
-        <label>Section</label>
-        <select id="inputItemSection" hidden></select>
-        <div class="techo-tags" id="inputItemSectionTags" role="group" aria-label="Section"></div>
+      <div>
+        <label class="cinema-panel-start" for="inputItemDirector">Director</label>
+        <input type="text" id="inputItemDirector">
+        <label for="inputItemWriter">Writer</label>
+        <input type="text" id="inputItemWriter">
+        <label for="inputItemCast">Cast</label>
+        <input type="text" id="inputItemCast">
+        <div class="cinema-credits-pair">
+          <div><label for="inputItemRelease">Release</label><input type="text" id="inputItemRelease"></div>
+          <div><label for="inputItemDuration">Duration</label><input type="text" id="inputItemDuration"></div>
+          <div><label for="inputItemMedia">Media</label><input type="text" id="inputItemMedia"></div>
+          <div><label for="inputItemStudio">Studio</label><input type="text" id="inputItemStudio"></div>
+        </div>
       </div>
-    </details>
-    <label>Title</label>
-    <input type="text" id="inputItemName">
-    <label>Cover</label>
-    <label class="file-label" id="itemFileLabel">Select</label>
-    <input type="file" accept="image/*" id="itemImgInput" onchange="previewItemImg(this)" style="display:none">
-    <img id="itemImgPreview" class="img-preview" style="display:none">
-    <label>Release</label>
-    <input type="text" id="inputItemRelease">
-    <label>Studio</label>
-    <input type="text" id="inputItemStudio">
-    <label>Duration</label>
-    <input type="text" id="inputItemDuration">
-    <label>Notes</label>
-    <textarea id="inputItemNote"></textarea>
-    <details class="cinema-season-fields" id="cinemaSeasonFields">
-      <summary>Series</summary>
-      <div id="cinemaSeriesInputs">
-        <label for="inputSeriesTitle">Series Title</label>
-        <input type="text" id="inputSeriesTitle">
-        <label for="inputSeasonNumber">Season Number</label>
-        <input type="number" id="inputSeasonNumber" inputmode="numeric" min="1" max="999" step="1">
-      </div>
-      <label class="cinema-standalone"><input type="checkbox" id="inputStandalone" onchange="toggleCinemaStandalone()"> Standalone Title</label>
-      <button type="button" class="ma-action" id="itemAddSeasonBtn" onclick="closeModal('itemModal');openAddCinemaSeason()">Add Season</button>
-    </details>
+    </div>
     <div class="btn-row">
       <button class="btn btn-cancel" onclick="closeModal('itemModal')">Cancel</button>
       <button class="btn btn-del" id="itemDeleteBtn" style="display:none" onclick="deleteEditingItem()">Delete</button>
@@ -526,6 +546,8 @@ button.file-label{background:none;font-family:inherit}
           <button class="btn-s" type="button" id="monthOnlyBtn" onclick="toggleMonthOnly()" title="Month only">≈ Month</button>
         </div>
         <input type="hidden" id="monthOnlyFlag" value="0">
+        <label for="checkinPlace">Viewing Place</label>
+        <input type="text" id="checkinPlace" maxlength="200">
         <label>Rating</label>
         <div class="rating-row" id="ratingRow">
           <button type="button" class="rating-btn r-love" onclick="pickRating('love')">Love</button>
@@ -602,7 +624,7 @@ button.file-label{background:none;font-family:inherit}
 </div>
 <div class="modal-bg" id="backupModal">
   <div class="modal">
-    <h2>Cinema Backup</h2>
+    <h2 id="viewingBackupTitle">Cinema Backup</h2>
     <div style="padding:8px 0">
       <button class="btn btn-cancel" style="margin-bottom:8px;width:100%" onclick="exportData()">Export</button>
       <button class="btn btn-cancel" style="width:100%;margin-bottom:8px" onclick="document.getElementById('importFile').click()">Import</button>
@@ -620,16 +642,29 @@ button.file-label{background:none;font-family:inherit}
     <button class="cancel-as" onclick="closeSheet('projectMenuSheet')">Cancel</button>
   </div>
 </div>
-<script src="cloud-sync.js?v=20261130-media-archive1"></script>
+<script src="cloud-sync.js?v=20261213-animation"></script>
 <script src="app-back.js?v=20261010-home-return2"></script>
 <script src="cinema-follow.js?v=20261213-cinema-flow"></script>
 <script src="cinema-series.js?v=20261213-cinema-flow"></script>
-<script src="archive-media.js?v=20261213-pending-list"></script>
+<script src="archive-media.js?v=20261213-animation"></script>
 <script>
 if(window.__LIMINAL_REDIRECTING) throw new Error('Redirecting to cloud login');
 
 /* ═══ DATA ═══ */
-const SK='cinema_db',ARCHIVE_KEY='cinema_archive_v1';
+const mediaKind=new URLSearchParams(window.location.search).get('module')==='animation'?'animation':'cinema';
+const SK=mediaKind+'_db',ARCHIVE_KEY=mediaKind+'_archive_v1',shelfCollapsedKey=mediaKind+'_shelf_collapsed';
+const cinemaFactLabels={director:'Director',writer:'Writer',cast:'Cast',releaseDate:'Release',media:'Media',studio:'Studio',duration:'Duration'};
+if(mediaKind==='animation'){
+  const label=window.AppLanguage?.ui('动画')??'动画';
+  document.title=label;
+  document.querySelector('title')?.setAttribute('data-ui','动画');
+  document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content',label);
+  const heading=document.getElementById('viewingArchiveTitle');
+  heading.setAttribute('data-ui','动画');heading.textContent=label;
+  const backupHeading=document.getElementById('viewingBackupTitle');
+  backupHeading.setAttribute('data-ui','动画备份');backupHeading.textContent=window.AppLanguage?.ui('动画备份')??'动画备份';
+  document.getElementById('mediaArchiveNav').setAttribute('aria-label',label);
+}
 let projects=[];
 let mediaArchive=null,archiveItemOrigin=false,archiveItemScroll=0,detailItemOrigin=null;
 let activeSeries=null,itemEditDraft=null,checkinDraft=null,savingItem=false,savingCheckin=false;
@@ -735,19 +770,19 @@ function rateCinemaTitle(ref,before,rating){
   if(!found?.item.collected||(found.item.rating??null)!==before)throw Error('Viewing record changed. Reopen the list.');
   found.item.rating=before===rating?null:rating;
   saveCinemaItemChanges(latest,null);
+  return found;
 }
 function renderNextSeasonCard(p,index){
   const model=window.CinemaFollow,item=p?.items?.[index];if(!model||!item)return '';
   const record=model.read(item.nextSeason);
-  if(!record)return item.collected?'<button class="follow-add" type="button" onclick="openCurrentFollow()">'+esc(followUi('追踪下一季'))+' ＋</button>':'';
+  if(!record)return '';
   const next=model.linkedIndex(p,index,record),watched=next>=0&&p.items[next].collected;
   const status=model.status(record);
   return '<div class="follow-detail"><div class="follow-detail-label">'+esc(followUi('追更'))+'</div><div class="follow-row-head">'+
     '<div class="follow-title">'+esc(record.title)+'</div><span class="follow-date'+(status==='due'&&!watched?' due':'')+'">'+esc(followDateText(record))+'</span></div>'+
     '<div class="follow-status">'+esc(followUi(watched?'下一季已观看':followStatusLabel(status)))+
     (next>=0&&!watched?' · '+esc(followUi('已加入待看')):'')+'</div>'+
-    (record.note?'<div class="follow-note">'+esc(record.note)+'</div>':'')+'<div class="follow-actions">'+followAction('编辑','openCurrentFollow()')+
-    followAction(next<0?'加入待看':watched?'打开下一季':'打开待看','continueCurrentFollow()',true)+'</div></div>';
+    (record.note?'<div class="follow-note">'+esc(record.note)+'</div>':'')+'</div>';
 }
 function renderFollowView(){
   const embedded=mediaArchive?.isFollowing()&&document.getElementById('viewHome').classList.contains('active');
@@ -775,7 +810,7 @@ function latestCinema(){
   if(!Array.isArray(data))throw new Error('invalid cinema data');
   return data;
 }
-function saveCinemaViewing({title,date,review,eventId,ref,listId,shelf,pending=false}){
+function saveCinemaViewing({title,date,place,review,eventId,ref,listId,shelf,pending=false}){
   const latest=latestCinema(),name=String(title||'').trim();
   if(!name)throw Error('Enter a title.');
   if(eventId&&!ArchiveMedia.metadata(JSON.parse(localStorage.getItem(ARCHIVE_KEY))).events.some(event=>event?.id===eventId)){
@@ -804,6 +839,8 @@ function saveCinemaViewing({title,date,review,eventId,ref,listId,shelf,pending=f
     const watched=String(date||'').trim();
     if(!CinemaFollow.validDate('day',watched))throw Error('Enter a valid viewing date.');
     Object.assign(item,{collected:true,collectedDate:watched,checkinNote:String(review||'').trim()});
+    const location=String(place||'').trim();
+    if(location)item.checkinPlace=location;
   }
   if(eventId)item.viewingEvents=[...new Set([...(Array.isArray(item.viewingEvents)?item.viewingEvents:[]),eventId])];
   saveCinemaItemChanges(latest,null);
@@ -901,9 +938,6 @@ function continueFollowing(ref,before){
   }
   if(result.created)showToast(followUi('已加入待看'));
 }
-function continueCurrentFollow(){
-  const p=getProject(curProjectId),item=p?.items?.[curItemIdx];if(item)continueFollowing(currentFollowRef(),followSnapshot(item));
-}
 function continueFollowRow(index){const row=followRows[index];if(row)continueFollowing(row.ref,JSON.stringify(row.record));}
 function refreshFollowSurface(){
   if(!window.CinemaFollow)return;
@@ -936,7 +970,7 @@ function returnToDetail(){
   renderDetail(p);switchView('viewDetail');restoreDetailScroll(target);
 }
 
-const CINEMA_VIEW_KEY='cinema_view_v1';
+const CINEMA_VIEW_KEY=mediaKind+'_view_v1';
 let pendingCinemaView=null;
 function readCinemaReload(){
   try{
@@ -1033,7 +1067,7 @@ function renderProjects(){
     if(!shelves[p.shelf]){shelves[p.shelf]=[];shelfOrder.push(p.shelf);}
     shelves[p.shelf].push(p);
   });
-  const collapsed=readJson('cinema_shelf_collapsed',{});
+  const collapsed=readJson(shelfCollapsedKey,{});
   let html='';
   ungrouped.forEach(p=>{html+=renderProjectRow(p);});
   shelfOrder.forEach(shelf=>{
@@ -1070,9 +1104,9 @@ function renderProjectRow(p){
   </div>`;
 }
 function toggleShelf(name){
-  const collapsed=readJson('cinema_shelf_collapsed',{});
+  const collapsed=readJson(shelfCollapsedKey,{});
   collapsed[name]=!collapsed[name];
-  writeJson('cinema_shelf_collapsed',collapsed);
+  writeJson(shelfCollapsedKey,collapsed);
   renderProjects();
 }
 function readJson(k,d){try{return JSON.parse(localStorage.getItem(k))||d;}catch(e){return d;}}
@@ -1114,7 +1148,10 @@ function buildSectionDrafts(p){
   if(off<p.items.length){if(!drafts.length)drafts.push({name:'',count:0,_items:[]});const last=drafts[drafts.length-1];last._items.push(...p.items.slice(off));last.count=last._items.length;}
   return drafts;
 }
-function itemHasSavedContent(item){return !!(item&&(item.collected||item.img||item.note||item.checkinNote||item.checkinImg||item.releaseDate||item.studio||item.duration||item.nextSeason||item.watchProgress||item.series!==undefined||!isGenericItemName(item.name)));}
+function itemHasSavedContent(item){
+  return !!(item&&(item.collected||item.img||item.note||item.checkinNote||item.checkinImg||item.checkinPlace||
+    Object.keys(cinemaFactLabels).some(field=>item[field])||item.nextSeason||item.watchProgress||item.series!==undefined||!isGenericItemName(item.name)));
+}
 function finalizeSectionDrafts(){
   const sections=[],items=[];let preserved=0;
   _sections.filter(s=>s.name||s.count>0||(s._items&&s._items.length)).forEach(sec=>{
@@ -1260,7 +1297,7 @@ async function saveProject(){
   draft.saving=true;
   try{
     if(icon.startsWith('data:')&&window.CloudSync){
-      try{icon=await CloudSync.uploadDataUrl(icon,`cinema/${stableId}_icon_${gid()}.${imagePathExt(icon)}`);}catch(e){}
+      try{icon=await CloudSync.uploadDataUrl(icon,viewingImagePath(`${stableId}_icon_${gid()}`,icon));}catch(e){}
     }
     if(projectDraft!==draft||!document.getElementById('projectModal').classList.contains('show'))return;
     const latest=latestCinema(),project=latest.find(list=>list.id===stableId);
@@ -1432,8 +1469,7 @@ function cinemaImage(src,alt){
 function renderCinemaOverview(selected){
   const {seasons}=activeSeries;
   const series=seasons.length>1;
-  const labels={releaseDate:'Release',studio:'Studio',duration:'Duration'};
-  const facts=Object.entries(labels).map(([field,label])=>{
+  const facts=Object.entries(cinemaFactLabels).map(([field,label])=>{
     const values=[...new Set(seasons.map(row=>row.item[field]).filter(Boolean))];
     if(!values.length)return '';
     const value=field==='releaseDate'&&values.length>2?`${values[0]} – ${values.at(-1)}`:values.join(' · ');
@@ -1449,15 +1485,22 @@ function renderCinemaOverview(selected){
   const cover=mediaArchive&&CinemaSeries.canEdit(activeSeries)?
     `<button type="button" class="cinema-poster cinema-poster-edit" aria-label="Edit series cover" onclick="editCurrentCinemaSeries()">${poster}</button>`:
     `<div class="cinema-poster">${poster}</div>`;
-  const favorite=mediaArchive&&CinemaSeries.favoriteFor(mediaArchive.exportMetadata?.()?.favorites,activeSeries);
+  const name=esc(CinemaSeries.displayName(activeSeries))||'—';
   document.getElementById('cinemaTitleOverview').innerHTML=
-    `${cover}<div><h1 id="cinemaTitleName" tabindex="0" aria-keyshortcuts="F2" ondblclick="openEditItem()" onkeydown="if(event.key==='F2'||event.key==='Enter')openEditItem()">${esc(CinemaSeries.displayName(activeSeries))||'—'}</h1>
+    `${cover}<div><h1><button type="button" class="cinema-edit-title" id="cinemaTitleName" aria-keyshortcuts="F2" aria-label="${name} — Edit Title" onclick="openEditItem()" onkeydown="if(event.key==='F2')openEditItem()">${name}</button></h1>
     ${facts?`<dl class="cinema-facts">${facts}</dl>`:''}
-    ${chips||addSeason?`<div class="ma-tags cinema-seasons" role="group" aria-label="Seasons">${chips}${addSeason}</div>`:''}
-    ${mediaArchive?.editFavorite?`<button type="button" class="ma-action cinema-favorite-action${favorite?' saved':''}" onclick="editCurrentCinemaFavorite()">${favorite?'Favorited':'Favorite'}</button>`:''}</div>`;
+    ${chips||addSeason?`<div class="ma-tags cinema-seasons" role="group" aria-label="Seasons">${chips}${addSeason}</div>`:''}</div>`;
 }
 function editCurrentCinemaSeries(){mediaArchive?.editSeries(curProjectId,curItemIdx);}
-function editCurrentCinemaFavorite(){mediaArchive?.editFavorite(curProjectId,curItemIdx);}
+function rateCurrentCinemaTitle(rating){
+  const item=getProject(curProjectId)?.items?.[curItemIdx],ref=currentFollowRef();
+  if(!item?.collected||!ref)return;
+  try{
+    const {project,index}=rateCinemaTitle(ref,item.rating??null,rating);
+    curProjectId=project.id;openItem(index);
+    document.getElementById('cinemaSeasonRecord').querySelector('[data-record-rating="'+rating+'"]')?.focus({preventScroll:true});
+  }catch(error){showToast(error.message||'Could not save the viewing record.');}
+}
 function selectCinemaSeason(position){
   const row=activeSeries?.seasons[position];if(!row)return;
   const {project,index,item}=row;
@@ -1467,7 +1510,11 @@ function selectCinemaSeason(position){
     button.classList.toggle('active',selected);
     button.setAttribute('aria-pressed',String(selected));
   });
-  const rating=['love','like','fine','dull','hate'].includes(item.rating)?item.rating:'';
+  const ratings=item.collected?Object.entries(window.ArchiveMedia?.cinemaRatings||{}).map(([rating,label])=>{
+    const selected=item.rating===rating;
+    return `<button type="button" class="rating-btn r-${rating}${selected?' active':''}" data-record-rating="${rating}" aria-pressed="${selected}" onclick="rateCurrentCinemaTitle('${rating}')">${label}</button>`;
+  }).join(''):'';
+  const nextSeason=renderNextSeasonCard(project,index);
   const photo=cinemaImage(item.checkinImg,'Viewing photo');
   const action=item.collected?'<button type="button" class="ma-action" onclick="openEditCheckin()">Edit Record</button>':
     '<button type="button" class="ma-action" onclick="openCheckin()">Check In</button>';
@@ -1476,12 +1523,13 @@ function selectCinemaSeason(position){
     <div class="cinema-record-state" aria-live="polite">
       <span>${item.collected?'Watched':'Unwatched'}</span>
       ${item.collectedDate?`<time>${esc(item.collectedDate)}</time>`:''}
-      ${rating?`<span class="rating-badge r-${rating}">${rating[0].toUpperCase()+rating.slice(1)}</span>`:''}
     </div>
+    ${item.checkinPlace?`<div class="cinema-record-place"><span>Place</span><span>${esc(item.checkinPlace)}</span></div>`:''}
+    ${ratings?`<div class="rating-row cinema-record-ratings" role="group" aria-label="Rating">${ratings}</div>`:''}
     ${renderEpisodeProgress(item)}
     ${item.checkinNote||photo?`<section class="cinema-record-entry"><h2>Review</h2>${item.checkinNote?`<p>${esc(item.checkinNote)}</p>`:''}${photo}</section>`:''}
     ${item.note?`<section class="cinema-record-entry"><h2>Notes</h2><p>${esc(item.note)}</p></section>`:''}
-    <div class="cinema-follow-card" id="cinemaFollowCard">${renderNextSeasonCard(project,index)}</div>`;
+    ${nextSeason?`<div class="cinema-follow-card" id="cinemaFollowCard">${nextSeason}</div>`:''}`;
 }
 
 /* ═══ CHECKIN ═══ */
@@ -1500,6 +1548,7 @@ function openEditCheckin(){
   const mb=document.getElementById('monthOnlyBtn');
   if(mb){if(isMonthOnly){mb.style.borderColor='#9B8AE8';mb.style.color='#9B8AE8';}else{mb.style.borderColor='#ddd';mb.style.color='#999';}}
   document.getElementById('checkinDate').value=isMonthOnly?(item.collectedDate+'-01'):(item.collectedDate||CinemaFollow.today());
+  document.getElementById('checkinPlace').value=item.checkinPlace||'';
   document.getElementById('ratingValue').value=item.rating||'';
   document.querySelectorAll('#ratingRow .rating-btn').forEach(b=>b.classList.toggle('active',!!item.rating&&b.classList.contains('r-'+item.rating)));
   document.getElementById('checkinNote').value=item.checkinNote||'';
@@ -1518,6 +1567,7 @@ function prepareCheckinModal(){
   prepareCheckinLocation(p,item);
   document.getElementById('checkinItemName').value=!isGenericItemName(item.name)?item.name:'';
   document.getElementById('checkinDate').value=CinemaFollow.today();
+  document.getElementById('checkinPlace').value='';
   document.getElementById('checkinNote').value='';
   document.getElementById('ratingValue').value='';
   document.querySelectorAll('#ratingRow .rating-btn').forEach(b=>b.classList.remove('active'));
@@ -1546,7 +1596,7 @@ function previewCheckinImg(input){
   }).catch(()=>{if(checkinDraft===draft)showToast(followUi('图片读取失败'));});
 }
 function checkinSnapshot(item){
-  return JSON.stringify([item.name,item.collected,item.collectedDate,item.checkinNote,item.checkinImg,item.rating]);
+  return JSON.stringify([item.name,item.collected,item.collectedDate,item.checkinPlace,item.checkinNote,item.checkinImg,item.rating]);
 }
 async function saveCheckin(){
   const draft=checkinDraft;if(!draft||savingCheckin)return;
@@ -1559,6 +1609,7 @@ async function saveCheckin(){
   const checkinName=document.getElementById('checkinItemName').value.trim();
   let dateVal=document.getElementById('checkinDate').value||CinemaFollow.today();
   if(document.getElementById('monthOnlyFlag').value==='1')dateVal=dateVal.slice(0,7);
+  const place=document.getElementById('checkinPlace').value.trim();
   const noteVal=document.getElementById('checkinNote').value.trim();
   const rating=document.getElementById('ratingValue').value||null;
   const preview=document.getElementById('checkinImgPreview');
@@ -1567,7 +1618,7 @@ async function saveCheckin(){
   try{
     const stableId=draft.ref.itemId||gid();
     if(cImg.startsWith('data:')&&window.CloudSync){
-      try{cImg=await CloudSync.uploadDataUrl(cImg,`cinema/${draft.ref.projectId}_${stableId}_checkin_${gid()}.${imagePathExt(cImg)}`);}catch(e){}
+      try{cImg=await CloudSync.uploadDataUrl(cImg,viewingImagePath(`${draft.ref.projectId}_${stableId}_checkin_${gid()}`,cImg));}catch(e){}
     }
     if(checkinDraft!==draft||!document.getElementById('checkinModal').classList.contains('show'))return;
     const latest=latestCinema(),found=CinemaFollow.locate(latest,draft.ref);
@@ -1581,6 +1632,7 @@ async function saveCheckin(){
     const rows=moving?cinemaRowsForMove(latest,found):null;
     if(checkinName)item.name=checkinName;
     Object.assign(item,{id:item.id||stableId,collected:true,collectedDate:dateVal,checkinNote:noteVal,rating});
+    if(place)item.checkinPlace=place;else delete item.checkinPlace;
     if(editing||cImg)item.checkinImg=cImg;
     const moves=rows?transferCinemaItems(project,destination,selectedSection,rows):null;
     const changedList=project!==destination;
@@ -1610,6 +1662,7 @@ function uncollect(){
     const latest=latestCinema(),found=CinemaFollow.locate(latest,currentFollowRef());
     if(!found||checkinSnapshot(found.item)!==checkinSnapshot(item))throw Error('Viewing record changed. Reopen it to edit.');
     Object.assign(found.item,{collected:false,collectedDate:null,checkinNote:'',checkinImg:'',rating:null});
+    delete found.item.checkinPlace;
     delete found.item.viewingEvents;
     localStorage.setItem(SK,JSON.stringify(latest));projects=latest;
     if(archiveHomeActive())renderProjects();else openItem(found.index);
@@ -1683,7 +1736,8 @@ function renderCinemaLocation(project,section,draft,scope){
   chooseCategory(shelf,project);
 }
 function archiveHomeActive(){return !!mediaArchive&&document.getElementById('viewHome').classList.contains('active');}
-const titleInputs={name:'inputItemName',note:'inputItemNote',releaseDate:'inputItemRelease',studio:'inputItemStudio',duration:'inputItemDuration'};
+const titleInputs={name:'inputItemName',note:'inputItemNote',director:'inputItemDirector',writer:'inputItemWriter',cast:'inputItemCast',
+  releaseDate:'inputItemRelease',media:'inputItemMedia',studio:'inputItemStudio',duration:'inputItemDuration'};
 function sectionNames(project){return JSON.stringify((project.sections||[]).map(section=>section.name));}
 function itemEditSnapshot(project,index){
   const item=project.items[index];
@@ -1725,6 +1779,7 @@ function renderCinemaSeriesFields(item){
   number.placeholder=inferred?.number??'';
   document.getElementById('inputStandalone').checked=item?.series===false;
   document.getElementById('cinemaSeasonFields').open=Boolean(assignment)||item?.series===false;
+  document.getElementById('itemTrackSeasonBtn').hidden=!item;
   toggleCinemaStandalone();
 }
 function openAddItem(){
@@ -1737,6 +1792,7 @@ function openAddItem(){
   document.getElementById('itemImgInput').value='';
   document.getElementById('itemDeleteBtn').style.display='none';
   renderItemLocation(p,0,false);renderCinemaSeriesFields();openModal('itemModal');
+  document.getElementById('itemEditorFields').scrollTop=0;
 }
 function openAddCinemaSeason(){
   const p=getProject(curProjectId),item=p?.items?.[curItemIdx];
@@ -1765,6 +1821,7 @@ function openEditItem(){
   document.getElementById('itemImgInput').value='';
   document.getElementById('itemDeleteBtn').style.display='';
   renderItemLocation(p,getItemSectionIndex(p,curItemIdx),true);renderCinemaSeriesFields(item);openModal('itemModal');
+  document.getElementById('itemEditorFields').scrollTop=0;
 }
 function previewItemImg(input){
   const file=input.files?.[0],draft=itemEditDraft;if(!file||!draft)return;
@@ -1835,7 +1892,7 @@ async function saveItem(){
       document.getElementById('inputSeasonNumber').value,document.getElementById('inputStandalone').checked);
     const stableId=draft.ref?.itemId||gid();
     if(img.startsWith('data:')&&window.CloudSync){
-      try{img=await CloudSync.uploadDataUrl(img,`cinema/${draft.projectId}_${stableId}_${gid()}.${imagePathExt(img)}`);}catch(e){}
+      try{img=await CloudSync.uploadDataUrl(img,viewingImagePath(`${draft.projectId}_${stableId}_${gid()}`,img));}catch(e){}
     }
     if(itemEditDraft!==draft||!document.getElementById('itemModal').classList.contains('show'))return;
     const latest=latestCinema(),project=latest.find(list=>list.id===draft.projectId);
@@ -1899,6 +1956,7 @@ function optimizedImageDataUrl(file,maxSize){
       img.onload=()=>{const c=document.createElement('canvas');const M=maxSize||1000;let w=img.width,h=img.height;if(w>M||h>M){if(w>h){h=Math.round(h*M/w);w=M;}else{w=Math.round(w*M/h);h=M;}}c.width=w;c.height=h;c.getContext('2d').drawImage(img,0,0,w,h);const keepAlpha=file.type==='image/png';resolve(c.toDataURL(keepAlpha?'image/png':'image/jpeg',keepAlpha?undefined:0.82));};img.src=ev.target.result;};reader.readAsDataURL(file);});
 }
 function imagePathExt(d){if(String(d).startsWith('data:image/png'))return'png';if(String(d).startsWith('data:image/webp'))return'webp';return'jpg';}
+function viewingImagePath(name,data){return `${mediaKind}/${name}.${imagePathExt(data)}`;}
 
 async function uploadInlineCinemaImages(targetProjects){
   if(!window.CloudSync)return false;
@@ -1906,12 +1964,12 @@ async function uploadInlineCinemaImages(targetProjects){
   let changed=false;
   for(const p of targetProjects){
     if(!p.id){p.id=gid();changed=true;}
-    if(p.icon&&p.icon.startsWith('data:')){p.icon=await CloudSync.uploadDataUrl(p.icon,`cinema/${p.id}_icon.${imagePathExt(p.icon)}`);changed=true;}
+    if(p.icon&&p.icon.startsWith('data:')){p.icon=await CloudSync.uploadDataUrl(p.icon,viewingImagePath(p.id+'_icon',p.icon));changed=true;}
     if(!Array.isArray(p.items))p.items=[];
     for(const item of p.items){
       if(!item.id){item.id=gid();changed=true;}
-      if(item.img&&item.img.startsWith('data:')){item.img=await CloudSync.uploadDataUrl(item.img,`cinema/${p.id}_${item.id}.${imagePathExt(item.img)}`);changed=true;}
-      if(item.checkinImg&&item.checkinImg.startsWith('data:')){item.checkinImg=await CloudSync.uploadDataUrl(item.checkinImg,`cinema/${p.id}_${item.id}_checkin.${imagePathExt(item.checkinImg)}`);changed=true;}
+      if(item.img&&item.img.startsWith('data:')){item.img=await CloudSync.uploadDataUrl(item.img,viewingImagePath(`${p.id}_${item.id}`,item.img));changed=true;}
+      if(item.checkinImg&&item.checkinImg.startsWith('data:')){item.checkinImg=await CloudSync.uploadDataUrl(item.checkinImg,viewingImagePath(`${p.id}_${item.id}_checkin`,item.checkinImg));changed=true;}
     }
   }
   return changed;
@@ -1935,15 +1993,19 @@ async function checkOrphanedCinemaAssets(){
   }
   try{
     showToast((globalThis.AppLanguage?.ui('正在检查影视图片…') ?? ('正在检查影视图片…')));
-    const stored=await CloudSync.listAssets('cinema');
-    const refs=collectCinemaAssetRefs(projects);
-    const orphaned=stored.filter(value=>!refs.has(value));
+    const stored=await CloudSync.listAssets(mediaKind),otherKey=mediaKind==='animation'?'cinema_db':'animation_db';
+    const unused=()=>{
+      const refs=collectCinemaAssetRefs([...latestCinema(),...(JSON.parse(localStorage.getItem(otherKey))||[])]);
+      return stored.filter(value=>!refs.has(value));
+    };
+    const orphaned=unused();
     if(!orphaned.length){showToast((globalThis.AppLanguage?.ui('没有发现无引用图片') ?? ('没有发现无引用图片')));return;}
     customConfirm(
       `找到 ${orphaned.length} 张当前片单未引用的图片。清理后，旧快照中若仍有已删影片，其图片将无法恢复。确认清理？`,
       async()=>{
         try{
-          const removed=await CloudSync.deleteAssets(orphaned);
+          const stillUnused=new Set(unused());
+          const removed=await CloudSync.deleteAssets(orphaned.filter(value=>stillUnused.has(value)));
           showToast((globalThis.AppLanguage?.ui(`已清理 ${removed} 张无引用图片`) ?? (`已清理 ${removed} 张无引用图片`)));
         }catch(e){console.warn('Cinema orphan cleanup failed:',e);showToast((globalThis.AppLanguage?.ui('清理失败，请稍后重试') ?? ('清理失败，请稍后重试')));}
       },
@@ -1962,7 +2024,7 @@ document.getElementById('projectIconLabel').addEventListener('click',()=>documen
 document.getElementById('itemFileLabel').addEventListener('click',()=>document.getElementById('itemImgInput').click());
 document.getElementById('checkinImgLabel').addEventListener('click',()=>document.getElementById('checkinImgInput').click());
 
-function exportData(){const blob=new Blob([JSON.stringify(mediaArchive?{version:1,projects,archive:mediaArchive.exportMetadata()}:projects,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='cinema_backup_'+new Date().toISOString().slice(0,10)+'.json';a.click();}
+function exportData(){const blob=new Blob([JSON.stringify(mediaArchive?{version:1,projects,archive:mediaArchive.exportMetadata()}:projects,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=mediaKind+'_backup_'+new Date().toISOString().slice(0,10)+'.json';a.click();}
 function importData(input){
   if(!input.files||!input.files[0])return;
   const reader=new FileReader();
@@ -1998,7 +2060,7 @@ async function migrateLocalImages(){
 const reloadedCinemaView=readCinemaReload();
 if(window.ArchiveMedia){
   mediaArchive=ArchiveMedia.mount({
-    kind:'cinema',storage:localStorage,root:document.getElementById('projectList'),nav:document.getElementById('mediaArchiveNav'),
+    kind:mediaKind,storage:localStorage,root:document.getElementById('projectList'),nav:document.getElementById('mediaArchiveNav'),
     folds:reloadedCinemaView?.folds,
     getProjects:()=>projects,getTitle:getItemDisplayName,
     saveProjects:next=>{localStorage.setItem(SK,JSON.stringify(next));projects=next;},
@@ -2010,11 +2072,11 @@ if(window.ArchiveMedia){
     openTitle:openArchiveTitle,manageTitle:openArchiveItemEditor,moveTitle:commitArchiveTitleOrder,
     deleteProject:(_event,id)=>deleteProjectById(id),
     readImage:file=>optimizedImageDataUrl(file,1000),
-    uploadImage:(data,id)=>window.CloudSync?CloudSync.uploadDataUrl(data,'archive-media/cinema/event_'+id+'.'+imagePathExt(data)):Promise.resolve(data),
+    uploadImage:(data,id)=>window.CloudSync?CloudSync.uploadDataUrl(data,`archive-media/${mediaKind}/event_${id}.${imagePathExt(data)}`):Promise.resolve(data),
     uploadSeriesImage:async(data,id)=>{
       if(!window.CloudSync)return data;
       await CloudSync.whenReady();
-      return CloudSync.uploadDataUrl(data,'archive-media/cinema/series_'+id+'.'+imagePathExt(data));
+      return CloudSync.uploadDataUrl(data,`archive-media/${mediaKind}/series_${id}.${imagePathExt(data)}`);
     },
     seriesSaved:()=>{if(itemViewActive())openItem(curItemIdx);},
     renderFollow:()=>renderFollowView(),

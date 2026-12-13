@@ -56,7 +56,7 @@ test('Book and Cinema share the new three-tab layout and their cloud/backup stat
   assert.match(html,/archive-media\.css\?v=/);
   assert.match(html,/archive-media\.js\?v=/);
   assert.match(html,/id="mediaArchiveNav"/);
-  assert.match(html,new RegExp("const SK='"+key+"_db'"));
+  assert.match(html,page==='cinema'?/const SK=mediaKind\+'_db'/:new RegExp("const SK='"+key+"_db'"));
   assert.match(html,/ArchiveMedia\.mount/);
   assert.match(html,page==='cinema'?/if\(archiveItemOrigin\|\|archiveHomeActive\(\)\)\{goHome\(\);return;\}/:/archiveItemOrigin\?goHome:returnToDetail/);
   assert.match(html,/JSON\.stringify\(mediaArchive\?\{version:1,projects,archive:mediaArchive\.exportMetadata\(\)\}/);
@@ -65,14 +65,15 @@ test('Book and Cinema share the new three-tab layout and their cloud/backup stat
  assert.match(sync,/'reading\.html': \['reading_db', 'reading_archive_v1'\]/);
  assert.match(sync,/'cinema\.html': \['cinema_db', 'cinema_archive_v1'\]/);
  const backup=fs.readFileSync(path.join(root,'backup.html'),'utf8');
- for(const key of ['reading_db','reading_archive_v1','cinema_db','cinema_archive_v1'])assert.ok(backup.includes("key:'"+key+"'"));
+ for(const key of ['reading_db','reading_archive_v1','cinema_db','cinema_archive_v1','animation_db','animation_archive_v1'])assert.ok(backup.includes("key:'"+key+"'"));
 });
 
-test('Archive vertical pairs retain Book above Cinema, Doll above Techo and Etc. above Fandom; media icons remain line icons',()=>{
+test('Archive vertical pairs retain Book above Cinema, Doll above Techo and Animation above Fandom; media icons remain line icons',()=>{
  const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
  const archive=html.split('<div class="entry-grid" data-section="collect">')[1].split('</div>\n</div>')[0];
  assert.deepEqual([...archive.matchAll(/data-entry-id="([^"]+)"/g)].map(m=>m[1]),['book','doll','collect-topic-2','cinema','techo','food-archive']);
  for(const key of ['book','cinema'])assert.match(archive,new RegExp('data-entry-id="'+key+'"><div class="entry-icon" data-icon="'+key+'-line"><svg[^>]+stroke="currentColor"'));
+ assert.match(archive,/href="cinema\.html\?module=animation" data-entry-id="collect-topic-2"><div class="entry-icon" data-icon="animation-line"><svg[^>]+stroke="currentColor"/);
  assert.ok(html.includes("\"entry-icon\">'+shortcutIconMarkup(s)"));
  assert.match(html,/section==='collect'\?'entry_order_v6_':'entry_order_v3_'/);
  assert.match(html,/if\(first>second\)\{var other=saved\[first\];saved\[first\]=saved\[second\];saved\[second\]=other;\}/);

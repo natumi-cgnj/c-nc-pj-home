@@ -31,7 +31,7 @@
     'bjd_db3', 'techo_db2', 'techo_archive_db', 'techo_inventory_v1', 'stationery_event_log_v1', 'shop_db', 'event_db', 'event_presets', 'dungeon_db',
     'kitchen_db', 'kitchen_project_categories_v1', 'kitchen_activity_merge_v1', 'meal_log_db', 'calorie_log_db', 'meal_companion_db', 'nutrition_check_db', 'body_log_db', 'diet_world_state_v1', 'diet_world_tasks_v1',
     'recipe_salad_db', 'recipe_project_config', 'recipe_salad_db__world__cbi', 'recipe_project_config__world__cbi',
-    'activity_db', 'cinema_db', 'cinema_archive_v1', 'stationery_db', 'doll_db2', 'doll_inventory_v1', 'doll_event_log_v1', 'fandom_inventory_v1', 'fandom_event_log_v1', 'etc_inventory_v1', 'etc_event_log_v1', 'merch_db', 'wallet_db', 'wallet_accounts_v1', 'ledger_world_tasks_v1', 'ledger_world_tasks_v2',
+    'activity_db', 'cinema_db', 'cinema_archive_v1', 'animation_db', 'animation_archive_v1', 'stationery_db', 'doll_db2', 'doll_inventory_v1', 'doll_event_log_v1', 'fandom_inventory_v1', 'fandom_event_log_v1', 'etc_inventory_v1', 'etc_event_log_v1', 'merch_db', 'wallet_db', 'wallet_accounts_v1', 'ledger_world_tasks_v1', 'ledger_world_tasks_v2',
     'home_modules', 'home_lines', 'home_skins', 'home_skin_custom', 'home_wardrobe_tabs',
     'home_skin_daily', 'home_cg_library', 'home_cg_period', 'shortcut-order', 'home_custom_shortcuts',
     'home_character_runtime', 'home_character_action_packs', 'shared_diary_db',
@@ -329,6 +329,9 @@
 
   function currentPageKeys() {
     const file = location.pathname.split('/').pop() || 'index.html';
+    if (file === 'cinema.html' && new URLSearchParams(location.search).get('module') === 'animation') {
+      return ['animation_db', 'animation_archive_v1'];
+    }
     return PAGE_KEYS[file] || [];
   }
 
@@ -589,7 +592,7 @@
       dungeon_db: '副本库存', kitchen_db: 'ACTIVITY', kitchen_project_categories_v1: 'ACTIVITY 分组', kitchen_activity_merge_v1: 'ACTIVITY 迁移记录', meal_log_db: '现实餐食', calorie_log_db: '卡路里记录', meal_companion_db: '世界饮食陪伴', nutrition_check_db: '营养覆盖',
       body_log_db: '身体记录', diet_world_state_v1: '饮食世界', diet_world_tasks_v1: '饮食世界小事件', jane_world_files_v1: 'Jane 世界档案',
       recipe_salad_db: '夹缝空间菜谱', recipe_salad_db__world__cbi: 'CBI 菜谱', activity_db: '旧活动归档',
-      cinema_db: '影视', cinema_archive_v1: '影视活动与分类', reading_archive_v1: '读书活动与分类', stationery_db: '文具', 'shortcut-order': '首页快捷入口排序', home_custom_shortcuts: '首页快捷入口',
+      cinema_db: '影视', cinema_archive_v1: '影视活动与分类', animation_db: '动画', animation_archive_v1: '动画活动与分类', reading_archive_v1: '读书活动与分类', stationery_db: '文具', 'shortcut-order': '首页快捷入口排序', home_custom_shortcuts: '首页快捷入口',
       wallet_db: '记账', home_modules: '房间连接', home_lines: '首页台词',
       home_skins: '衣柜候选', home_skin_custom: '衣柜衣装', home_wardrobe_tabs: '衣柜分类', home_skin_daily: '今日衣装',
       home_cg_library: '首页 CG 库', home_cg_period: '当前时段 CG',
@@ -1046,8 +1049,7 @@
   }
 
   function affectsCurrentPage(keys) {
-    const file = location.pathname.split('/').pop() || 'index.html';
-    const relevant = PAGE_KEYS[file] || [];
+    const relevant = currentPageKeys();
     return keys.some(key => relevant.includes(key));
   }
 

@@ -91,7 +91,8 @@ test('source reference is stable across moves and rejects removed sources',()=>{
 });
 
 function runtime(seed=[project()],page='cinema',{session=new Map(),navigation='navigate'}={}) {
-  const pageHtml=page==='cinema'?html:fs.readFileSync(require.resolve('../reading.html'),'utf8'),key=page+'_db';
+  const pageHtml=page==='reading'?fs.readFileSync(require.resolve('../reading.html'),'utf8'):html,key=page+'_db';
+  const location=new URL(page==='animation'?'/cinema.html?module=animation':'/'+page+'.html','https://unit.test');
   const values=new Map([[key,JSON.stringify(seed)]]),writes=[],events={},els=new Map();
   class Element {
     constructor(id, classes='') {
@@ -115,7 +116,7 @@ function runtime(seed=[project()],page='cinema',{session=new Map(),navigation='n
     querySelector:selector=> selector.includes('.show')?[...els.values()].find(e=>e.classList.contains('show')&&(/Modal|Sheet|confirmBg/.test(e.id)))||null:null };
   const localStorage={getItem:k=>values.get(k)||null,setItem:(k,v)=>{writes.push(k);values.set(k,v);}};
   const sessionStorage={getItem:k=>session.get(k)??null,setItem:(k,v)=>session.set(k,v)};
-  const context=vm.createContext({console,document,localStorage,sessionStorage,performance:{getEntriesByType:()=>[{type:navigation}]},
+  const context=vm.createContext({console,document,localStorage,sessionStorage,location,URLSearchParams,performance:{getEntriesByType:()=>[{type:navigation}]},
     CinemaFollow:model,CinemaSeries:seriesModel,scrollY:0,scrollTo(){},
     requestAnimationFrame:fn=>fn(),setTimeout:()=>1,clearTimeout(){},navigator:{},
     addEventListener:(name,fn)=>events[name]=fn, AppLanguage:{ui:s=>s,setText:(node,s)=>{node.textContent=s;}}});
@@ -157,7 +158,8 @@ test('actual page: watched title -> track next season -> overview -> watchlist -
   assert.equal(r.writes.length,0,'opening old records does not write or migrate them');
   assert.equal(r.get('cinemaFollowSummary').textContent,'暂无追更记录');
   c.openProject('p');c.openItem(0);
-  assert.match(r.get('cinemaSeasonRecord').innerHTML,/追踪下一季/);
+  assert.doesNotMatch(r.get('cinemaSeasonRecord').innerHTML,/追踪下一季/);
+  c.openEditItem();assert.equal(r.get('itemTrackSeasonBtn').hidden,false);
   c.openCurrentFollow();
   assert.ok(r.get('followModal').classList.contains('show'));
   assert.equal(r.get('followTitle').value,'Example Season 2');
@@ -170,6 +172,7 @@ test('actual page: watched title -> track next season -> overview -> watchlist -
   assert.equal(r.data()[0].items.length,3);
   assert.equal(r.data()[0].items[0].checkinNote,'original review');
   assert.match(r.get('cinemaSeasonRecord').innerHTML,/Example Season 2/);
+  c.closeModal('itemModal');
   c.goHome();assert.match(r.get('cinemaFollowSummary').textContent,/追更 1 项/);
   c.openFollowView();assert.ok(r.get('viewFollow').classList.contains('active'));
   assert.match(r.get('cinemaFollowList').innerHTML,/2099-05/);
@@ -218,7 +221,7 @@ test('new labels are translatable and cinema retains its existing sync/backup ke
   }
   assert.match(html,/id="viewFollow" class="view"/);
   assert.match(html,/<button class="back-btn" onclick="goHome\(\)"[^>]*>← 返回<\/button>/);
-  assert.match(html,/const SK='cinema_db'/);
+  assert.match(html,/const SK=mediaKind\+'_db'/);
   assert.match(fs.readFileSync(require.resolve('../cloud-sync.js'),'utf8'),/'cinema\.html': \['cinema_db', 'cinema_archive_v1'\]/);
   assert.match(fs.readFileSync(require.resolve('../backup.html'),'utf8'),/key:'cinema_db'/);
 });
@@ -562,4 +565,49 @@ test('a title without a named list uses one Other list in its selected category'
   const intentional=c.saveCinemaViewing({title:'Explicitly filed series',listId:named.id,pending:true});
   assert.equal(intentional.project.id,named.id);
   assert.equal(r.data().length,4);
+});
+
+test('the animation archive writes its own titles, viewing records and reload state',()=>{
+  const session=new Map(),cinema=runtime([project()],'cinema',{session});
+  cinema.context.openProject('p');cinema.context.openItem(0);cinema.events.pagehide();
+  const anime=runtime([],'animation',{session,navigation:'reload'}),c=anime.context;
+  c.ArchiveMedia=require('../archive-media.js');
+  anime.values.set('cinema_db',JSON.stringify(cinema.data()));
+  assert.ok(anime.get('viewHome').classList.contains('active'));
+  assert.equal(anime.get('viewingArchiveTitle').textContent,'动画');
+  const row=c.saveCinemaViewing({title:'Animated short',date:'2026-12-13',place:'Osaka'});
+  c.openArchiveTitle(row.project.id,0);anime.events.pagehide();
+  assert.match(anime.get('cinemaSeasonRecord').innerHTML,/Osaka/);
+  assert.equal(anime.data()[0].items[0].checkinPlace,'Osaka');
+  assert.equal(anime.values.get('cinema_db'),JSON.stringify(cinema.data()));
+  assert.deepEqual(anime.writes,['animation_db']);
+  assert.ok(session.has('cinema_view_v1'));
+  assert.ok(session.has('animation_view_v1'));
+});
+
+test('title credits and per-season viewing details save independently with every rating visible',async()=>{
+  const r=runtime(),c=r.context;c.ArchiveMedia=require('../archive-media.js');
+  c.openProject('p');c.openItem(0);
+  assert.doesNotMatch(r.get('cinemaTitleOverview').innerHTML,/Favorite/);
+  assert.doesNotMatch(r.get('cinemaSeasonRecord').innerHTML,/cinemaFollowCard|追踪下一季/);
+  c.openEditItem();
+  assert.equal(r.get('itemTrackSeasonBtn').hidden,false);
+  for(const [field,value] of Object.entries({Director:'A Director',Writer:'A Writer',Cast:'An Actor',Media:'Theatrical',Release:'2026-12-11'})){
+    r.get('inputItem'+field).value=value;
+  }
+  await c.saveItem();
+  assert.match(r.get('cinemaTitleOverview').innerHTML,/A Director[^]*A Writer[^]*An Actor[^]*Theatrical/);
+  c.openEditCheckin();r.get('checkinPlace').value='  Theatre One  ';await c.saveCheckin();
+  const rendered=()=>r.get('cinemaSeasonRecord').innerHTML;
+  assert.match(rendered(),/class="cinema-record-state"[^]*Theatre One[^]*role="group" aria-label="Rating"/);
+  assert.equal((rendered().match(/data-record-rating=/g)||[]).length,5);
+  c.rateCurrentCinemaTitle('love');
+  assert.equal((rendered().match(/data-record-rating=/g)||[]).length,5);
+  assert.match(rendered(),/data-record-rating="love" aria-pressed="true"/);
+  assert.equal(r.data()[0].items[0].rating,'love');
+  assert.equal(r.data()[0].items[0].checkinPlace,'Theatre One');
+  assert.equal(r.data()[0].items[0].checkinNote,'original review');
+  c.openEditCheckin();assert.equal(r.get('checkinPlace').value,'Theatre One');
+  r.get('checkinPlace').value='';await c.saveCheckin();
+  assert.doesNotMatch(rendered(),/cinema-record-place/);
 });

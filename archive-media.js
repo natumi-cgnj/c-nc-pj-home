@@ -1,4 +1,4 @@
-// Book and Cinema project their existing title lists and event records.
+// Book, Cinema and Animation share the archive views for title lists and events.
 (function(root,factory){
   'use strict';
   const api=factory();
@@ -177,10 +177,11 @@
     return arr(meta.events).filter(event=>event&&((ids.has(event.categoryId)?event.categoryId:first)===category))
       .slice().sort((a,b)=>clean(b.date).localeCompare(clean(a.date))||clean(b.createdAt).localeCompare(clean(a.createdAt)));
   }
+  const isViewingArchive=kind=>kind==='cinema'||kind==='animation';
   function tabFrom(value,kind){
     if(['event','events'].includes(value))return 'event';
-    if(kind==='cinema'&&value==='favorites')return 'favorites';
-    if(kind==='cinema'&&value==='list')return 'queue';
+    if(isViewingArchive(kind)&&value==='favorites')return 'favorites';
+    if(isViewingArchive(kind)&&value==='list')return 'queue';
     if(['queue','stock','watch','watchlist'].includes(value))return 'queue';
     return 'log';
   }
@@ -190,7 +191,7 @@
   }
   function mount(options){
     const {kind,storage,root,nav}=options;
-    const cinema=kind==='cinema',key=kind+'_archive_v1';
+    const cinema=isViewingArchive(kind),key=kind+'_archive_v1';
     const doc=root.ownerDocument,win=doc.defaultView,home=root.closest('#viewHome');
     const params=new URLSearchParams(win.location.search);
     let tab=tabFrom(params.get('tab'),kind),category=params.get('category')||NONE;
@@ -572,35 +573,6 @@
       });
       picker.bind(dialog.querySelector('form'));
     }
-    function editFavorite(projectId,index){
-      const model=win.CinemaSeries,link=win.CinemaFollow;if(!cinema||!model||!link||working)return;
-      const lists=getProjects(),project=lists.find(list=>list.id===projectId),ref=link.sourceRef(project,index);
-      const group=ref&&model.index(lists,options.getTitle,fresh().seriesDetails).get(project.items[index]);
-      if(!group)return;
-      const original=model.favoriteFor(fresh().favorites,group),reasons=new Set(original?.reasons||[]);
-      const name=model.displayName(group);
-      function save(favorite){
-        const next=fresh(),latest=freshProjects(),found=link.locate(latest,ref);
-        const live=found&&model.index(latest,options.getTitle,next.seriesDetails).get(found.item);
-        if(!live||JSON.stringify(model.favoriteFor(next.favorites,live))!==JSON.stringify(original)){
-          throw Error('Favorite changed. Reopen it to edit.');
-        }
-        next.favorites=model.updateFavorite(next.favorites,live,favorite);
-        saveMeta(next);options.seriesSaved?.();
-      }
-      const tags=Object.entries(model.favoriteLabels).map(([reason,label])=>
-        '<button type="button" class="techo-tag" data-reason="'+reason+'" aria-pressed="'+reasons.has(reason)+'">'+label+'</button>').join('');
-      form(original?'Edit Favorite':'Add Favorite','<p class="ma-progress-title">'+esc(name)+'</p>'+
-        '<div class="techo-tags" role="group" aria-label="Interests">'+tags+'</div>'+
-        '<label>Notes<textarea name="note" rows="3" maxlength="500">'+esc(original?.note||'')+'</textarea></label>',
-        f=>save({reasons:[...reasons],note:f.elements.note.value}),original?()=>save(null):null);
-      dialog.querySelector('form').querySelectorAll('[data-reason]').forEach(button=>{button.onclick=()=>{
-        const reason=button.dataset.reason,selected=!reasons.has(reason);
-        if(selected)reasons.add(reason);else reasons.delete(reason);
-        button.setAttribute('aria-pressed',String(selected));
-      };});
-      if(original)dialog.querySelector('.ma-delete').textContent='Remove Favorite';
-    }
     function saveShelfChange(next,lists,from,to,remove=new Set()){
       const changed=lists.filter(project=>!remove.has(project)).map(project=>project&&clean(project.shelf)===from?{...project,shelf:to}:project);
       if(changed.length===lists.length&&changed.every((project,index)=>project===lists[index])){
@@ -796,10 +768,11 @@
         '<div class="techo-tags" role="group" aria-label="Existing titles" data-view-matches hidden></div>'+
         '<div data-view-location><label>Category</label><div class="techo-tags techo-tags-scroll" role="group" aria-label="Category" data-view-categories></div>'+
         '<label>List</label><div class="techo-tags techo-tags-scroll" role="group" aria-label="List" data-view-lists></div></div>'+
-        '<div data-view-record>'+(pending?'':input('viewDate','Date',date,'date','required'))+
+        '<div data-view-record>'+(pending?'':input('viewDate','Date',date,'date','required')+
+          input('viewPlace','Viewing Place',event?.place||'','text','maxlength="200"'))+
         '<label>'+(pending?'Notes':'Review')+'<textarea name="viewReview" rows="3" maxlength="500"></textarea></label></div>',f=>{
         const ref=selected&&win.CinemaFollow.sourceRef(selected.project,selected.index);
-        const row=options.saveViewing({title:f.elements.viewTitle.value,date:f.elements.viewDate?.value,review:f.elements.viewReview.value,
+        const row=options.saveViewing({title:f.elements.viewTitle.value,date:f.elements.viewDate?.value,place:f.elements.viewPlace?.value,review:f.elements.viewReview.value,
           eventId,ref,listId:destination,shelf,pending});
         if(event)expanded.add(eventFoldKey(eventId,'watched'));
         else if(!viewingTimeline()){
@@ -1262,7 +1235,7 @@
     dialog.addEventListener('cancel',e=>{if(working)e.preventDefault();});
     home?.classList.add('ma-enabled');
     render();remember();
-    return {render,navigate,editProgress,editSeries,editFavorite,
+    return {render,navigate,editProgress,editSeries,
       isFollowing:()=>tab==='favorites'&&category===FOLLOW,
       afterNewProject:shelf=>{navigate(cinemaList()?'queue':'log',clean(shelf)?SHELF+clean(shelf):UNSORTED);},
       showList:(id,shelf,watched=true)=>{

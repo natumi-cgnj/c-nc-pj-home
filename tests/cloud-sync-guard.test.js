@@ -225,7 +225,7 @@ class FakeSupabase {
   }
 }
 
-function makeEnvironment({ remoteValue, localValue, pathname = '/daily.html', localStates = {}, remoteStates = {}, alreadyReloaded = false }) {
+function makeEnvironment({ remoteValue, localValue, pathname = '/daily.html', search = '', localStates = {}, remoteStates = {}, alreadyReloaded = false }) {
   const authKey = 'sb-lbxjshaiffklmalcxiif-auth-token';
   const meta = {};
   const localStorage = new MemoryStorage({
@@ -257,7 +257,7 @@ function makeEnvironment({ remoteValue, localValue, pathname = '/daily.html', lo
   }
   const location = {
     pathname,
-    search: '',
+    search,
     hash: '',
     reloads: 0,
     reload() { this.reloads += 1; },
@@ -284,6 +284,7 @@ function makeEnvironment({ remoteValue, localValue, pathname = '/daily.html', lo
     console,
     crypto: webcrypto,
     TextEncoder,
+    URLSearchParams,
     Blob,
     fetch,
     Promise,
@@ -626,6 +627,28 @@ async function testWorldFilesExplicitSyncIsScopedAndRecoverable() {
   assert.deepEqual(JSON.parse(second.localStorage.getItem(key)),changed);
 }
 
+async function testAnimationSyncUsesOnlyItsOwnModuleKeys() {
+  const cinema=[{id:'film',items:[{name:'Cinema title'}]}];
+  const animation=[{id:'anime',items:[{name:'Animation title'}]}];
+  const archive={version:1,shelves:['Animation'],events:[]};
+  const env=makeEnvironment({pathname:'/cinema.html',search:'?module=animation&tab=list',remoteValue:{},localValue:{},
+    remoteStates:{cinema_db:cinema,animation_db:[],animation_archive_v1:{}},alreadyReloaded:true});
+  await env.window.CloudSync.whenReady();
+  env.localStorage.setItem('animation_db',JSON.stringify(animation));
+  env.localStorage.setItem('animation_archive_v1',JSON.stringify(archive));
+  await env.window.CloudSync.syncKey('animation_db');
+  await env.window.CloudSync.syncKey('animation_archive_v1');
+  await assert.rejects(env.window.CloudSync.syncKey('cinema_db'),/invalid_sync_key/);
+  assert.deepEqual(currentRow(env,'cinema_db').state_data,cinema);
+  assert.deepEqual(currentRow(env,'animation_db').state_data,animation);
+  assert.deepEqual(currentRow(env,'animation_archive_v1').state_data,archive);
+  const second=makeEnvironment({pathname:'/cinema.html',remoteValue:{},localValue:{},
+    remoteStates:{cinema_db:cinema,animation_db:animation,animation_archive_v1:archive},alreadyReloaded:true});
+  await second.window.CloudSync.whenReady();
+  await assert.rejects(second.window.CloudSync.syncKey('animation_db'),/invalid_sync_key/);
+  assert.deepEqual(JSON.parse(second.localStorage.getItem('cinema_db')),cinema);
+}
+
 async function testTechoInventorySyncAndBackupKeepReferenceArchiveSeparate() {
   const M = require('../techo-inventory-model.js');
   const key = M.KEY;
@@ -701,6 +724,7 @@ async function main() {
   await testFullSnapshotCanBeRestoredSafely();
   await testActivityMergeAfterCloudPull();
   await testWorldFilesExplicitSyncIsScopedAndRecoverable();
+  await testAnimationSyncUsesOnlyItsOwnModuleKeys();
   await testTechoInventorySyncAndBackupKeepReferenceArchiveSeparate();
   await testStationeryEventLogAndTechoPurchaseSync();
   console.log('cloud-sync guard behavior: ok');

@@ -956,6 +956,14 @@ window.AppLanguageCatalog = {
     "映画・映像",
     "Cinema"
   ],
+  "动画": [
+    "アニメ",
+    "Animation"
+  ],
+  "动画备份": [
+    "アニメのバックアップ",
+    "Animation Backup"
+  ],
   "点下方\"添加分类\"设置分组": [
     "下の「分類を追加」でグループを設定",
     "Use Add category below to set up groups"
