@@ -234,19 +234,20 @@ test('activity basic information and separate folded memory persist without writ
  assert.ok(s.writes.every(key=>key==='reading_archive_v1'));
 });
 
-test('no aggregate ALL tag: old URLs select real categories; ungrouped data remain reachable',()=>{
+test('ALL is pinned in Cinema Watched, and existing Cinema List and Book categories remain accessible',()=>{
  const old=surface('cinema',projects,null,'https://unit.test/cinema.html?tab=watch&category=all');
- assert.doesNotMatch(old.root.innerHTML,/data-id="all"/);
- assert.ok(new URL(old.url()).searchParams.get('category')?.startsWith('shelf:'));
+ assert.match(old.root.innerHTML,/class="active ma-category ma-pinned-category" data-ma-action="category" data-id="all" aria-pressed="true"/);
+ assert.equal(new URL(old.url()).searchParams.get('category'),'all');
  assert.match(old.nav.innerHTML,/data-ma-tab="log" class="active"/);
  assert.doesNotMatch(old.root.innerHTML,/data-id="follow"|data-id="continue"/);
  old.controller.navigate('queue','continue');
  assert.match(old.root.innerHTML,/>LIST<[^]*>CONTINUE</);
- assert.doesNotMatch(old.root.innerHTML,/data-id="follow"/);
+ assert.doesNotMatch(old.root.innerHTML,/data-id="follow"|data-id="all"/);
  assert.equal(old.writes.length,0);
  const ungrouped={id:'un',name:'Loose titles',items:[{id:'u1',name:'Pending',collected:false},{id:'u2',name:'Done',collected:true}]};
  const book=surface('reading',[ungrouped]);
  assert.match(book.root.innerHTML,/data-id="unsorted"/);
+ assert.doesNotMatch(book.root.innerHTML,/data-id="all"/);
  book.dispatch('toggle-project','un');assert.match(book.root.innerHTML,/>Done</);assert.match(book.root.innerHTML,/>Pending</);
  book.controller.navigate('queue','unsorted');
  assert.match(book.nav.innerHTML,/data-ma-tab="log" class="active"/);
@@ -256,6 +257,79 @@ test('no aggregate ALL tag: old URLs select real categories; ungrouped data rema
  assert.match(empty.root.innerHTML,/\+ Category/);
  empty.controller.navigate('queue');assert.match(empty.root.innerHTML,/>FOLLOW<[^]*>CONTINUE</);
  assert.doesNotMatch(empty.root.innerHTML,/\+ Category|\+ List/);
+});
+
+test('Cinema event sections open independently and purchases are editable without changing viewing records',async()=>{
+ const data=[{id:'fest-list',name:'Festival',shelf:'Films',items:[
+   {id:'first',name:'First screening',collected:true,viewingEvents:['fest']},
+   {id:'second',name:'Second screening',collected:true,viewingEvents:['fest']}
+ ]}];
+ const before=structuredClone(data);
+ const metadata={events:[{id:'fest',categoryId:'default',name:'Festival event',notes:'Travel notes'}]};
+ const s=surface('cinema',data,metadata,'https://unit.test/cinema.html?tab=event');
+ s.dispatch('toggle-event','fest');
+ assert.match(s.root.innerHTML,/>WATCHED<\/button>[\s\S]*>SHOPPING<\/button>[\s\S]*>RECORD &amp; MEMORY<\/button>/);
+ assert.doesNotMatch(s.root.innerHTML,/First screening|Second screening|Travel notes/);
+ s.dispatch('toggle-event-section','fest','watched');
+ assert.match(s.root.innerHTML,/First screening[\s\S]*Second screening/);
+ assert.doesNotMatch(s.root.innerHTML,/Travel notes/);
+ s.dispatch('toggle-event-section','fest','memory');
+ assert.match(s.root.innerHTML,/Travel notes/);
+
+ s.dispatch('add-purchase','fest');
+ const file=s.dialog().querySelector('.ma-image-input');
+ file.files=[{data:'data:image/png;base64,AA=='}];
+ await file.onchange();
+ await s.submit({name:'Program booklet',price:'1500',note:'Front cover'});
+ const purchase=s.meta().events[0].purchases[0];
+ assert.equal(purchase.image,'data:image/png;base64,AA==');
+ assert.match(s.root.innerHTML,/Program booklet[\s\S]*¥1,500/);
+ assert.match(s.root.innerHTML,/First screening[\s\S]*Second screening/);
+ assert.deepEqual(s.controller.readFolds(),{expanded:['event:fest','event-watched:fest','event-shopping:fest'],memory:['fest']});
+ s.dispatch('toggle-event-section','fest','watched');
+ assert.doesNotMatch(s.root.innerHTML,/First screening/);
+ assert.match(s.root.innerHTML,/Program booklet[\s\S]*Travel notes/);
+
+ s.dispatch('edit-purchase','fest',purchase.id);
+ const remote=s.meta();
+ remote.events[0].notes='Updated travel note';
+ s.storage.setItem('cinema_archive_v1',JSON.stringify(remote));
+ await s.submit({name:'Film program',price:'1800',note:'New notes'});
+ assert.equal(s.meta().events[0].notes,'Updated travel note');
+ assert.deepEqual(s.meta().events[0].purchases,[{...purchase,name:'Film program',price:'1800',note:'New notes'}]);
+ s.dispatch('edit-purchase','fest',purchase.id);
+ const remove=s.dialog().querySelector('.ma-delete');
+ remove.onclick();remove.onclick();
+ assert.deepEqual(s.meta().events[0].purchases,[]);
+ assert.deepEqual(data,before);
+ assert.ok(s.writes.every(key=>key==='cinema_archive_v1'));
+});
+
+test('Watched ALL presents individual viewing dates newest first and includes approximate and undated records',()=>{
+ const data=[{id:'shows',name:'Series shelf',shelf:'TV',items:[
+   {id:'s1',name:'Example S1',collected:true,collectedDate:'2026-12-09'},
+   {id:'s2',name:'Example S2',collected:true,collectedDate:'2026-12-12',rating:'love'},
+   {id:'month',name:'Month-only record',collected:true,collectedDate:'2026-12',series:{title:'Month-only record',number:3}},
+   {id:'pending',name:'On the list',collected:false,collectedDate:'2026-12-31'}
+ ]},{id:'films',name:'Film shelf',shelf:'Films',items:[
+   {id:'new',name:'Same-day film',collected:true,collectedDate:'2026-12-12'},
+   {id:'old',name:'Old date film',collected:true,collectedDate:'2026-11-02'},
+   {id:'none',name:'Undated film',collected:true}
+ ]}];
+ const s=surface('cinema',data,null,'https://unit.test/cinema.html?tab=log',require('../cinema-series.js'));
+ assert.match(s.root.innerHTML,/>ALL<\/button>[\s\S]*>TV<\/button>/);
+ assert.match(s.root.innerHTML,/data-id="shelf:TV"[^>]*aria-pressed="true"/);
+ s.dispatch('category','all');
+ const html=s.root.innerHTML;
+ assert.match(html,/Example S2[\s\S]*Same-day film[\s\S]*Example S1[\s\S]*Month-only record[\s\S]*Old date film[\s\S]*Undated film/);
+ assert.equal((html.match(/datetime="2026-12-12"/g)||[]).length,1);
+ assert.match(html,/<time datetime="2026-12">≈ 2026.12<\/time>/);
+ assert.match(html,/<strong>Month-only record<\/strong><small>Season 3<\/small>/);
+ assert.doesNotMatch(html,/class="project-row|On the list/);
+ assert.match(html,/data-id="shows" data-index="1" data-rating="love" aria-pressed="true"/);
+ s.dispatch('open-title','shows','1');assert.deepEqual(s.actions.at(-1),['open-title','shows',1]);
+ assert.equal(new URL(s.url()).searchParams.get('category'),'all');
+ assert.deepEqual(s.writes,[]);
 });
 
 test('episode progress supports optional total and paused state without implicitly completing a title',()=>{
@@ -666,6 +740,6 @@ test('the last Cinema category can be removed with its empty lists',async()=>{
  assert.deepEqual(s.confirmations,['删除「TV」？1 个空片单会一起删除。']);
  assert.deepEqual(data,[]);
  assert.deepEqual(s.meta().shelves,[]);
- assert.equal(new URL(s.url()).searchParams.get('category'),null);
+ assert.equal(new URL(s.url()).searchParams.get('category'),'all');
  assert.match(s.root.innerHTML,/\+ Category/);
 });
