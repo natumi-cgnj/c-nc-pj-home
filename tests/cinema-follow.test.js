@@ -139,7 +139,7 @@ test('refresh reopens the selected season even if its position changed, and Back
   q.items.unshift(item('unrelated','Another show'));
   const reopened=runtime([p,q],'cinema',{session,navigation:'reload'});
   assert.ok(reopened.get('viewItem').classList.contains('active'));
-  assert.match(reopened.get('cinemaSeasonRecord').innerHTML,/Second season note/);
+  assert.equal(reopened.get('cinemaNotesText').textContent,'Second season note');
   assert.equal(vm.runInContext('curProjectId',reopened.context),q.id);
   assert.equal(vm.runInContext('curItemIdx',reopened.context),1);
   assert.deepEqual(reopened.writes,[]);
@@ -385,7 +385,7 @@ test('Cinema opens a series detail and edits only the chosen season across lists
   assert.match(r.get('cinemaSeasonRecord').innerHTML,/original review/);
   c.selectCinemaSeason(1);
   assert.equal(r.get('cinemaTitleOverview').innerHTML,overview,'season tabs leave the overview mounted');
-  assert.match(r.get('cinemaSeasonRecord').innerHTML,/Second note/);
+  assert.equal(r.get('cinemaNotesText').textContent,'Second note');
   assert.match(r.get('cinemaSeasonRecord').innerHTML,/EP 04 \/ 10/);
   assert.doesNotMatch(r.get('cinemaSeasonRecord').innerHTML,/original review/);
   assert.equal(r.writes.length,0);
@@ -601,7 +601,7 @@ test('title credits and per-season viewing details save independently with every
   assert.match(overview,/class="cinema-facts cinema-wide-facts"[^]*An Actor/);
   c.openEditCheckin();r.get('checkinPlace').value='  Theatre One  ';await c.saveCheckin();
   const rendered=()=>r.get('cinemaSeasonRecord').innerHTML;
-  assert.match(rendered(),/class="cinema-record-state"[^]*Theatre One[^]*role="group" aria-label="Rating"/);
+  assert.match(rendered(),/class="cinema-record-state"[^]*Theatre One[^]*id="cinemaFeelingLabel">感受<\/span>[^]*role="group" aria-labelledby="cinemaFeelingLabel"/);
   assert.equal((rendered().match(/data-record-rating=/g)||[]).length,5);
   c.rateCurrentCinemaTitle('love');
   assert.equal((rendered().match(/data-record-rating=/g)||[]).length,5);
@@ -653,7 +653,9 @@ test('the viewing editor updates existing Notes separately from official credits
   await c.saveCheckin();
   assert.equal(r.data()[0].items[0].note,'Festival notes');
   assert.equal(r.data()[0].items[0].checkinNote,'original review');
-  assert.match(r.get('cinemaSeasonRecord').innerHTML,/<h2>Notes<\/h2><p>Festival notes<\/p>/);
+  assert.equal(r.get('cinemaNotesText').textContent,'Festival notes');
+  assert.equal(r.get('cinemaRecordWriting').hidden,false);
+  assert.doesNotMatch(r.get('cinemaSeasonRecord').innerHTML,/<h2>Notes<\/h2>/);
 
   c.openEditItem();r.get('inputItemDirector').value='A Director';
   const remote=r.data();remote[0].items[0].note='Notes saved on another device';
@@ -664,7 +666,8 @@ test('the viewing editor updates existing Notes separately from official credits
 
   c.openEditCheckin();r.get('checkinTitleNote').value='';await c.saveCheckin();
   assert.equal(r.data()[0].items[0].note,'');
-  assert.doesNotMatch(r.get('cinemaSeasonRecord').innerHTML,/<h2>Notes<\/h2>/);
+  assert.equal(r.get('cinemaNotes').hidden,true);
+  assert.equal(r.get('cinemaRecordWriting').hidden,true);
   c.openArchiveTitle('p',1);c.openCheckin();
   assert.equal(r.get('checkinTitleNote').value,'original note');
   await c.saveCheckin();

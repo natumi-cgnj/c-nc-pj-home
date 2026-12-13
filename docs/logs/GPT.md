@@ -1851,3 +1851,10 @@ Keep each head and torso about the SAME SIZE as its reference counterpart. Prese
 - Notes 移到 Edit Record 和 Check In 的 Review 下方，读取和保存原有 `item.note`，一般影评、Thoughts 与备注各用自己的字段。资料编辑提交会合并当前存档中的备注。
 - Edit Title 把小封面、标题与上映资料排在上区，导演及编剧并排，演员表和制作信息可多行填写。Location 和 Series 位于底部。
 - 66 项相关检查通过。全量 774 项通过，14 项既有失败与改动前相同。用 1280px 桌面和 393px 手机验证备注的编辑与刷新、原有资料的读取、封面更换和长演职员资料的保存。
+
+## 2026-12-13｜影视感受标签与下方正文对齐
+
+- Codex 基于 `03f8f79` 在 `fix/cinema-feeling-and-notes` 更新 `cinema.html` 和 `tests/cinema-follow.test.js`。提交见本条所在提交。
+- Viewing Record 的五个评分标签前加「感受」，与日期和地点使用相同的两列对齐方式。
+- 详情下方先显示 Notes，再显示 Thoughts。两段分别按内容显示，正文延伸至上方内容的右边界。两项都为空时隐藏整个下方区域。
+- 66 项相关检查通过。全量 774 项通过，14 项既有失败与改动前相同。在 1920px、1280px、393px 和 320px 视口验证对齐、切季、评分、备注保存和刷新。
