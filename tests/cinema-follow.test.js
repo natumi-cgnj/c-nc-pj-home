@@ -100,7 +100,7 @@ function runtime(seed=[project()],page='cinema',{session=new Map(),navigation='n
       this.classList={contains:k=>set.has(k),add:(...k)=>k.forEach(x=>set.add(x)),remove:(...k)=>k.forEach(x=>set.delete(x)),
         toggle:(k,force)=>{const on=force===undefined?!set.has(k):force;if(on)set.add(k);else set.delete(k);return on;}};
     }
-    addEventListener(){} focus(){} select(){} click(){} querySelector(){return new Element('child');}
+    addEventListener(){} setAttribute(){} focus(){} select(){} click(){} querySelector(){return new Element('child');}
   }
   for(const match of pageHtml.matchAll(/<([a-z][\w-]*)\b([^>]*\bid="([^"]+)"[^>]*)>/gi)){
     const [,tag,attrs,id]=match,classes=attrs.match(/\bclass="([^"]*)"/)?.[1]||'';
@@ -443,4 +443,32 @@ test('moving a series to another list keeps its cover, progress and existing nex
   assert.equal(seriesModel.cover(movedGroup),'cloud://fixture/cover');
   assert.equal(model.linkedIndex(destination,0,model.read(destination.items[0].nextSeason)),1);
   assert.equal(vm.runInContext('JSON.stringify(mediaArchive.moved)',c),JSON.stringify([q.id,q.shelf]));
+});
+
+test('Edit Check In moves a series and changes only the selected season’s viewing record',async()=>{
+  const source={id:'source',name:'Mysteries',shelf:'TV',sections:[{name:'Series',count:2}],items:[
+    item('first','Example S1'),{...item('second','Example S2'),watchProgress:{episode:2,total:8},checkinNote:'Another season’s review'}
+  ]};
+  const target={id:'target',name:'Collection',shelf:'Other',sections:[{name:'One',count:0},{name:'Two',count:0}],items:[]};
+  const r=runtime([source,target]),c=r.context;
+  const members=source.items.map(season=>JSON.stringify([source.id,'id',season.id]));
+  r.values.set('cinema_archive_v1',JSON.stringify({seriesDetails:[{members,cover:'cloud://fixture/cover'}]}));
+  c.openArchiveTitle(source.id,0);
+  c.openEditCheckin();
+  assert.match(r.get('checkinDestinationLists').innerHTML,/aria-pressed="true">Mysteries/);
+  assert.match(r.get('checkinDestinationCategories').innerHTML,/>Other<\/button>/);
+  vm.runInContext("checkinDraft.destinationId='target';checkinDraft.destinationSections=sectionNames(getProject('target'));",c);
+  r.get('inputCheckinSection').value='1';
+  r.get('checkinNote').value='Updated review';
+  await c.saveCheckin();
+  const lists=r.data(),[from,to]=lists;
+  assert.deepEqual(from.items,[]);
+  assert.equal(from.sections[0].count,0);
+  assert.deepEqual(to.sections.map(section=>section.count),[0,2]);
+  assert.equal(to.items[0].checkinNote,'Updated review');
+  assert.deepEqual(to.items[1],source.items[1]);
+  assert.equal(vm.runInContext('curProjectId',c),target.id);
+  assert.ok(r.get('viewItem').classList.contains('active'));
+  const meta=JSON.parse(r.values.get('cinema_archive_v1'));
+  assert.equal(seriesModel.cover(seriesModel.index(lists,undefined,meta.seriesDetails).get(to.items[0])),'cloud://fixture/cover');
 });

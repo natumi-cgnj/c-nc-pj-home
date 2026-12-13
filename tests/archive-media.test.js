@@ -81,7 +81,7 @@ test('Archive vertical pairs retain Book above Cinema, Doll above Techo and Etc.
 // Exercise the real shared renderer and event handlers, without a logged-in
 // browser, live data, or a dependency on a platform-specific display server.
 function surface(kind,seed=[],archive=null,url='https://unit.test/'+kind+'.html',CinemaSeries){
-  const writes=[],values=new Map(),actions=[],listeners={};
+  const writes=[],values=new Map(),actions=[],listeners={},confirmations=[];
   if(archive)values.set(kind+'_archive_v1',JSON.stringify(archive));
   let current=new URL(url),dialog,dropTarget=null,html='',strip;
   const classes=(initial=[])=>{
@@ -91,7 +91,7 @@ function surface(kind,seed=[],archive=null,url='https://unit.test/'+kind+'.html'
   };
   const home={classList:classes()};
   const win={CinemaSeries,CinemaFollow:require('../cinema-follow.js'),get location(){return current;},history:{state:null,replaceState(_state,_title,url){current=new URL(url);}},
-    requestAnimationFrame:fn=>fn(),scrollTo(){},confirm:()=>true,addEventListener(name,cb){listeners['win:'+name]=cb;}};
+    requestAnimationFrame:fn=>fn(),scrollTo(){},confirm:message=>{confirmations.push(message);return true;},addEventListener(name,cb){listeners['win:'+name]=cb;}};
   class Control{
     constructor(value=''){this.value=value;this.dataset={};this.hidden=false;this.disabled=false;this.textContent='';}
     focus(){}click(){this.onclick?.({});}removeAttribute(){}setAttribute(){}
@@ -178,7 +178,8 @@ function surface(kind,seed=[],archive=null,url='https://unit.test/'+kind+'.html'
   };
   const dispatch=(action,id,index,props={})=>gesture('click',targetFor(action,id,index),props);
   const submit=async(fields)=>{for(const [name,value] of Object.entries(fields))dialog.form.elements[name].value=value;await dialog.form.onsubmit({preventDefault(){}});assert.equal(dialog.open,false,dialog.querySelector('.ma-error').textContent);};
-  return {root,nav,controller,dispatch,gesture,targetFor,dropOn:target=>{dropTarget=target;},submit,storage,writes,actions,dialog:()=>dialog,url:()=>current.href,meta:()=>JSON.parse(storage.getItem(kind+'_archive_v1'))};
+  return {root,nav,controller,dispatch,gesture,targetFor,dropOn:target=>{dropTarget=target;},submit,storage,writes,actions,confirmations,
+    dialog:()=>dialog,url:()=>current.href,meta:()=>JSON.parse(storage.getItem(kind+'_archive_v1'))};
 }
 
 test('CINEMA keeps complete lists on the right and preserves their original indices and refresh URL',()=>{
@@ -557,10 +558,11 @@ test('EVENT category arrangement persists, refreshes to the right tab, and reass
  assert.equal(new URL(s.url()).searchParams.get('category'),null);
 });
 
-test('LIST reorders columns in their active category and deleting a category moves the entire lists',async()=>{
+test('Cinema LIST reorders columns and category deletion removes empty lists while moving their populated neighbors',async()=>{
  const data=[{id:'a',name:'First',shelf:'TV',order:0,items:[{id:'watched',name:'A',collected:true}]},
    {id:'outside',name:'Other',shelf:'Film',order:1,items:[]},
-   {id:'b',name:'Second',shelf:'TV',order:2,items:[{id:'paused',name:'B',watchProgress:{episode:3,total:6,paused:true}}]}];
+   {id:'b',name:'Second',shelf:'TV',order:2,items:[{id:'paused',name:'B',watchProgress:{episode:3,total:6,paused:true}}]},
+   {id:'empty',name:'Empty with cover',shelf:'TV',order:3,icon:'cloud://fixture/cover',items:[]}];
  const s=surface('cinema',data,metadata({shelves:['Film','TV']}),'https://unit.test/cinema.html?tab=log&category=shelf%3ATV');
  const first=s.targetFor('toggle-project','a');
  s.gesture('pointerdown',first,{button:0,pointerType:'touch',pointerId:1,clientX:20,clientY:20});
@@ -573,7 +575,7 @@ test('LIST reorders columns in their active category and deleting a category mov
  const point={identifier:1,clientX:20,clientY:200};
  s.gesture('touchmove',first,{touches:[point],cancelable:true});
  s.gesture('touchend',first,{changedTouches:[point]});s.gesture('click',first);
- assert.deepEqual(groups(data,'list').map(group=>group.project.id),['b','outside','a']);
+ assert.deepEqual(groups(data,'list').map(group=>group.project.id),['b','outside','a','empty']);
  assert.equal(data[2].items[0].note,'Updated elsewhere');
  assert.match(s.root.innerHTML,/<strong>Second<\/strong>[\s\S]*<strong>First<\/strong>/);
  assert.doesNotMatch(s.root.innerHTML,/ma-child-list/);
@@ -587,7 +589,27 @@ test('LIST reorders columns in their active category and deleting a category mov
  s.gesture('pointerup',remove,{pointerId:3});s.gesture('click',remove);
  assert.deepEqual(s.meta().shelves,['Film']);
  assert.ok(data.every(list=>list.shelf==='Film'));
+ assert.deepEqual(data.map(list=>list.id).sort(),['a','b','outside']);
+ assert.match(s.confirmations[0],/1 个空片单会一起删除，2 个有片目的片单会移到「Film」/);
  assert.equal(data.find(list=>list.id==='a').items[0].collected,true);
  assert.deepEqual(data.find(list=>list.id==='b').items[0].watchProgress,{episode:3,total:6,paused:true});
  assert.match(s.url(),/category=shelf%3AFilm/);
+});
+
+test('the last Cinema category can be removed with its empty lists',async()=>{
+ const data=[{id:'empty',name:'Empty',shelf:'TV',items:[]}];
+ const s=surface('cinema',data,metadata({shelves:['TV']}),'https://unit.test/cinema.html?tab=log&category=shelf%3ATV');
+ const category=s.targetFor('category','shelf:TV');
+ s.gesture('pointerdown',category,{button:0,pointerType:'mouse',pointerId:1,clientX:20,clientY:20});
+ await new Promise(resolve=>setTimeout(resolve,480));
+ s.gesture('pointerup',category,{pointerId:1});s.gesture('click',category);
+ assert.match(s.root.innerHTML,/data-ma-action="delete-category" data-id="shelf:TV"/);
+ const remove=s.targetFor('delete-category','shelf:TV');
+ s.gesture('pointerdown',remove,{button:0,pointerType:'mouse',pointerId:2});
+ s.gesture('pointerup',remove,{pointerId:2});s.gesture('click',remove);
+ assert.deepEqual(s.confirmations,['删除「TV」？1 个空片单会一起删除。']);
+ assert.deepEqual(data,[]);
+ assert.deepEqual(s.meta().shelves,[]);
+ assert.equal(new URL(s.url()).searchParams.get('category'),null);
+ assert.match(s.root.innerHTML,/\+ Category/);
 });

@@ -27,6 +27,9 @@
   function read(storage,key){try{return metadata(JSON.parse(storage.getItem(key)));}catch{return defaults();}}
   function ordered(projects){return arr(projects).slice().filter(p=>p&&typeof p==='object').sort((a,b)=>(Number(a.order)||0)-(Number(b.order)||0));}
   function shelves(projects,extra=[]){return unique([...arr(extra),...ordered(projects).map(p=>p.shelf)]);}
+  const listsOnShelf=(lists,shelf)=>lists.filter(list=>list&&clean(list.shelf)===shelf);
+  const emptyList=list=>Array.isArray(list.items)&&list.items.length===0;
+  const shelfDeletionPlan=lists=>JSON.stringify(lists.map(list=>[list.id,emptyList(list)]));
   function sectionAt(project,index){
     let offset=0;
     for(const [i,section] of arr(project.sections).entries()){
@@ -323,7 +326,8 @@
       meta=fresh();ensureCategory();
       nav.innerHTML=Object.entries(labels).map(([value,label])=>'<button type="button" data-ma-tab="'+value+'" '+(tab===value?'class="active" aria-current="page"':'aria-current="false"')+'>'+label+'</button>').join('');
       const cats=categories();
-      const tabs=cats.map(c=>categoryMarkup(c,cats.length>1)).join('');
+      const tabs=cats.map(c=>categoryMarkup(c,cats.length>1||
+        (cinema&&fullList()&&listsOnShelf(getProjects(),c.label).every(emptyList)))).join('');
       const eventLabel=cats.find(c=>c.id===category)?.label;
       const eventHeading=category===DEFAULT&&eventLabel==='LOG'?titles.event:eventLabel||titles.event;
       const title=meta.headings[filterKey()]||(fullList()?meta.headings['queue:'+category]:null)||
@@ -427,9 +431,9 @@
       });
       picker.bind(dialog.querySelector('form'));
     }
-    function saveShelfChange(next,lists,from,to){
-      const changed=lists.map(project=>project&&clean(project.shelf)===from?{...project,shelf:to}:project);
-      if(changed.every((project,index)=>project===lists[index])){
+    function saveShelfChange(next,lists,from,to,remove=new Set()){
+      const changed=lists.filter(project=>!remove.has(project)).map(project=>project&&clean(project.shelf)===from?{...project,shelf:to}:project);
+      if(changed.length===lists.length&&changed.every((project,index)=>project===lists[index])){
         saveMeta(next);
         return;
       }
@@ -479,12 +483,26 @@
     function deleteCategory(categoryId){
       if(!categoryArranging||tracking()||working||dialog.open)return;
       try{
-        const original=categories();
+        const cinemaLists=cinema&&fullList();
+        const before=fullList()?freshProjects():getProjects();
+        const original=categories(fresh(),before);
         const current=original.find(c=>c.id===categoryId&&c.editable);
         const target=original.find(c=>c.id!==categoryId);
-        if(!current||!target)return;
-        const records=tab==='event'?'活动':cinema?'片单':'书单';
-        if(!win.confirm?.('删除「'+current.label+'」？其中的'+records+'会移到「'+target.label+'」。'))return;
+        if(!current)return;
+        const owned=cinemaLists?listsOnShelf(before,current.label):[];
+        const emptyCount=owned.filter(emptyList).length;
+        const keepCount=owned.length-emptyCount;
+        if(!target&&(!cinemaLists||keepCount))return;
+        let prompt='删除「'+current.label+'」？';
+        if(cinemaLists){
+          const changes=[];
+          if(emptyCount)changes.push(emptyCount+' 个空片单会一起删除');
+          if(keepCount)changes.push(keepCount+' 个有片目的片单会移到「'+target.label+'」');
+          if(changes.length)prompt+=changes.join('，')+'。';
+        }else{
+          prompt+='其中的'+(tab==='event'?'活动':'书单')+'会移到「'+target.label+'」。';
+        }
+        if(!win.confirm?.(prompt))return;
         const next=fresh(),lists=fullList()?freshProjects():getProjects();
         const latest=categories(next,lists);
         if(!equalOrder(latest.map(c=>c.id),original.map(c=>c.id)))throw Error('分类已更新，请重试');
@@ -498,12 +516,16 @@
           delete next.headings['event:'+categoryId];
           saveMeta(next);
         }else{
+          const ownedNow=cinemaLists?listsOnShelf(lists,current.label):[];
+          if(shelfDeletionPlan(owned)!==shelfDeletionPlan(ownedNow))throw Error('片单已更新，请重试');
+          const remove=new Set(ownedNow.filter(emptyList));
           next.shelves=shelves(lists,next.shelves).filter(name=>name!==current.label);
           delete next.headings['queue:'+categoryId];
           delete next.headings['log:'+categoryId];
-          saveShelfChange(next,lists,current.label,target.id===UNSORTED?'':target.label);
+          saveShelfChange(next,lists,current.label,target?.id===UNSORTED?'':target?.label||'',remove);
+          for(const list of remove){expanded.delete('log:'+list.id);expanded.delete('queue:'+list.id);}
         }
-        if(category===categoryId)category=target.id;
+        if(category===categoryId)category=target?.id||NONE;
         setCategoryArranging(false);
         render();remember();
       }catch(error){
