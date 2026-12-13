@@ -62,22 +62,44 @@
   }
   const seriesDetails = value => (Array.isArray(value) ? value : [])
     .filter(record => Array.isArray(record?.members) && (clean(record.name) || clean(record.cover)));
+  const favoriteLabels = Object.freeze({event:'Event',remake:'Remake',au:'AU'});
   const defaultName = group => group.seasons.length > 1 ? group.title : group.seasons[0].name;
   const displayName = group => clean(group.details?.name) || defaultName(group);
   const seasonCover = group => group.seasons.find(row => row.item.img)?.item.img || '';
   const cover = group => clean(group.details?.cover) || seasonCover(group);
   const canEdit = group => !!group && group.seasons.some(row => row.item.series !== false &&
     (group.seasons.length > 1 || row.number || group.details) && memberKeys(row).length);
-  function updateDetails(records, group, {name, cover}) {
+  function replaceGroupRecord(records, group, value) {
     const members = [...new Set(group.seasons.map(row => memberKeys(row)[0]).filter(Boolean))];
     if (!members.length) throw Error('Series changed. Reopen it to edit.');
     const matching = new Set(group.seasons.flatMap(memberKeys));
-    const next = seriesDetails(records).flatMap(record => {
+    const next = (Array.isArray(records) ? records : []).flatMap(record => {
+      if (!Array.isArray(record?.members)) return [];
       const remaining = record.members.filter(member => !matching.has(member));
       return remaining.length ? [{...record, members: remaining}] : [];
     });
-    if (name || cover) next.push({members, name, cover});
+    if (value) next.push({members, ...value});
     return next;
+  }
+  function updateDetails(records, group, {name, cover}) {
+    return replaceGroupRecord(seriesDetails(records), group, name || cover ? {name, cover} : null);
+  }
+  function favoriteFor(records, group) {
+    if (!group || !Array.isArray(records)) return null;
+    const members = new Set(group.seasons.flatMap(memberKeys));
+    const matches = records.filter(record => Array.isArray(record?.members) && record.members.some(member => members.has(member)));
+    if (!matches.length) return null;
+    return {
+      reasons: Object.keys(favoriteLabels).filter(reason => matches.some(row => Array.isArray(row.reasons) && row.reasons.includes(reason))),
+      note: [...new Set(matches.map(row => clean(row.note)).filter(Boolean))].join('\n')
+    };
+  }
+  function updateFavorite(records, group, favorite) {
+    const value = favorite && {
+      reasons: Object.keys(favoriteLabels).filter(reason => favorite.reasons.includes(reason)),
+      note: clean(favorite.note)
+    };
+    return replaceGroupRecord(records, group, value);
   }
   function relocateDetails(details, moves) {
     const renamed = new Map();
@@ -86,8 +108,8 @@
       if (target) for (const member of memberKeys(from)) renamed.set(member, target);
     }
     let changed = false;
-    const result = seriesDetails(details).map(record => {
-      if (!record.members.some(member => renamed.has(member))) return record;
+    const result = (Array.isArray(details) ? details : []).map(record => {
+      if (!Array.isArray(record?.members) || !record.members.some(member => renamed.has(member))) return record;
       changed = true;
       return {...record, members: [...new Set(record.members.map(member => renamed.get(member) || member))]};
     });
@@ -166,5 +188,6 @@
     }
     return byItem;
   }
-  return { index, cover, seasonCover, canEdit, defaultName, displayName, updateDetails, relocateDetails, splitTitle, makeAssignment, readAssignment };
+  return { index, cover, seasonCover, canEdit, defaultName, displayName, updateDetails, relocateDetails,
+    favoriteLabels, favoriteFor, updateFavorite, splitTitle, makeAssignment, readAssignment };
 });

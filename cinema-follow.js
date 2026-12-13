@@ -138,5 +138,5 @@
     source.nextSeason = { ...record, linkedItemId: newId };
     return { index, created: true, changed: true };
   }
-  return Object.freeze({ make, read, suggestTitle, today, status, startDate, list, linkedIndex, sourceRef, locate, set, queue });
+  return Object.freeze({ make, read, validDate, suggestTitle, today, status, startDate, list, linkedIndex, sourceRef, locate, set, queue });
 });

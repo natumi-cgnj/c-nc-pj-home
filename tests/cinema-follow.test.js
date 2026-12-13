@@ -452,7 +452,8 @@ test('Edit Check In moves a series and changes only the selected season’s view
   const target={id:'target',name:'Collection',shelf:'Other',sections:[{name:'One',count:0},{name:'Two',count:0}],items:[]};
   const r=runtime([source,target]),c=r.context;
   const members=source.items.map(season=>JSON.stringify([source.id,'id',season.id]));
-  r.values.set('cinema_archive_v1',JSON.stringify({seriesDetails:[{members,cover:'cloud://fixture/cover'}]}));
+  r.values.set('cinema_archive_v1',JSON.stringify({seriesDetails:[{members,cover:'cloud://fixture/cover'}],
+    favorites:[{members,reasons:['event','au'],note:'A story idea'}]}));
   c.openArchiveTitle(source.id,0);
   c.openEditCheckin();
   assert.match(r.get('checkinDestinationLists').innerHTML,/aria-pressed="true">Mysteries/);
@@ -470,5 +471,30 @@ test('Edit Check In moves a series and changes only the selected season’s view
   assert.equal(vm.runInContext('curProjectId',c),target.id);
   assert.ok(r.get('viewItem').classList.contains('active'));
   const meta=JSON.parse(r.values.get('cinema_archive_v1'));
-  assert.equal(seriesModel.cover(seriesModel.index(lists,undefined,meta.seriesDetails).get(to.items[0])),'cloud://fixture/cover');
+  const moved=seriesModel.index(lists,undefined,meta.seriesDetails).get(to.items[0]);
+  assert.equal(seriesModel.cover(moved),'cloud://fixture/cover');
+  assert.deepEqual(seriesModel.favoriteFor(meta.favorites,moved),{reasons:['event','au'],note:'A story idea'});
+});
+
+test('an event marks a title watched once and retains an existing review when it is linked again',()=>{
+  const p=project(),r=runtime([p]),c=r.context;
+  c.ArchiveMedia=require('../archive-media.js');
+  const event={id:'premiere',name:'Premiere',date:'2026-12-12'};
+  const metadata=JSON.stringify({events:[event]});
+  r.values.set('cinema_archive_v1',metadata);
+  const data=r.data();
+  data[0].items[1].collected=false;
+  data[0].items[1].watchProgress={episode:3,total:5};
+  r.values.set('cinema_db',JSON.stringify(data));
+  const ref=model.sourceRef(data[0],1);
+  c.saveCinemaViewing({title:'Another',date:event.date,eventId:event.id,ref,review:'Premiere review'});
+  c.saveCinemaViewing({title:'Another',date:'2026-12-13',eventId:event.id,ref,review:'Duplicate'});
+  const first=c.saveCinemaViewing({title:'Another title at the same event',date:event.date,eventId:event.id,listId:p.id});
+  assert.equal(first.item.collected,true);
+  assert.deepEqual(r.data()[0].items[1],{...data[0].items[1],collected:true,collectedDate:event.date,
+    checkinNote:'Premiere review',viewingEvents:[event.id]});
+  assert.equal(r.data()[0].items.length,4);
+  assert.equal(r.values.get('cinema_archive_v1'),metadata);
+  assert.ok(r.writes.every(key=>key==='cinema_db'));
+  assert.throws(()=>c.saveCinemaViewing({title:'Never watched',date:event.date,eventId:'deleted',listId:p.id}),/Event changed/);
 });

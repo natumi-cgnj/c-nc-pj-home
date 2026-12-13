@@ -18,11 +18,14 @@ body #viewHome.ma-enabled.active{background:#fff;min-height:calc(100dvh - 62px);
 .ma-bottom button.active{color:#4e4a44}
 .ma-bottom button.active::before{content:"";position:absolute;left:36%;right:36%;top:0;height:1px;background:#9c907c}
 .ma-subnav{display:flex;align-items:center;gap:12px;width:100%;max-width:1120px;margin:0 auto;padding:0 clamp(16px,4vw,32px);border-bottom:1px solid #f0f0f0;position:sticky;top:var(--ma-top);z-index:40;background:#fff}
-.ma-categories{display:flex;align-items:stretch;gap:24px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}
-.ma-categories::-webkit-scrollbar{display:none}
-.ma-categories button{position:relative;flex:0 0 auto;max-width:min(44vw,190px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:13px 0 12px;border:0;background:none;font:inherit;font-size:10px;line-height:1.4;color:#aaa;letter-spacing:.7px;cursor:pointer;touch-action:manipulation;user-select:none}
-.ma-categories button.active{color:var(--ma-accent)}
-.ma-categories button.active::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:var(--ma-gold)}
+:is(.ma-categories,.ma-event-links){display:flex;align-items:stretch;gap:24px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}
+:is(.ma-categories,.ma-event-links)::-webkit-scrollbar{display:none}
+:is(.ma-categories,.ma-event-links) button{position:relative;flex:0 0 auto;max-width:min(44vw,190px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:13px 0 12px;border:0;background:none;font:inherit;font-size:10px;line-height:1.4;color:#aaa;letter-spacing:.7px;cursor:pointer;touch-action:manipulation;user-select:none}
+:is(.ma-categories,.ma-event-links) button.active{color:var(--ma-accent)}
+:is(.ma-categories,.ma-event-links) button.active::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:var(--ma-gold)}
+.ma-subnav-stack{position:sticky;top:var(--ma-top);z-index:40;background:#fff}
+.ma-subnav-stack .ma-subnav{position:static}
+:is(.ma-categories,.ma-event-links) .ma-watch-list-tab{position:sticky;left:0;z-index:2;background:#fff;padding-inline-end:4px}
 .ma-category-wrap{display:flex;position:relative;flex:0 0 auto;align-items:stretch}
 .ma-categories .ma-category[data-ma-editable]{touch-action:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .ma-categories .ma-category-delete{display:none;position:absolute;right:-16px;top:1px;z-index:1;width:19px;height:20px;padding:0;color:#b4a9a0;background:#fff;font-size:14px;line-height:18px;touch-action:manipulation}
@@ -41,6 +44,7 @@ body #viewHome.ma-enabled.active{background:#fff;min-height:calc(100dvh - 62px);
 .ma-heading h2{font-size:13px;font-weight:500;line-height:1.5;color:var(--ma-ink);letter-spacing:.35px;overflow-wrap:anywhere;cursor:pointer}
 .ma-count{font-size:11px;color:var(--ma-faint);white-space:nowrap;font-variant-numeric:tabular-nums}
 .ma-toolbar>.ma-action{margin-left:auto}
+.ma-toolbar-actions{display:flex;gap:16px;align-items:center}
 .ma-list{border-top:1px solid var(--ma-rule)}
 .ma-empty{padding:34px 0 38px;text-align:center;color:var(--ma-faint);font-size:12px;line-height:1.6}
 .ma-entry{min-width:0;border-bottom:1px solid var(--ma-line)}
@@ -84,6 +88,11 @@ body #viewHome.ma-enabled.active{background:#fff;min-height:calc(100dvh - 62px);
 .ma-memory{display:flex;align-items:flex-start;gap:18px;padding:0 0 12px}
 .ma-notes{flex:1;min-width:0;white-space:pre-wrap;line-height:1.7;overflow-wrap:anywhere;font-size:13px;color:var(--ma-ink)}
 .ma-memory>.ma-action{padding:0}
+.ma-event-viewings{border-top:1px solid var(--ma-rule)}
+.ma-event-viewings-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ma-event-viewings-head h3{font-size:12px;font-weight:500}
+.ma-favorite-cover{width:58px;flex-basis:58px;aspect-ratio:3/4}
+.ma-copy .ma-favorite-interests{color:var(--ma-accent)}
 .ma-enabled.project-arrange-mode .ma-total{visibility:hidden}
 .ma-enabled.project-arrange-mode .ma-collection-expanded{pointer-events:none;opacity:.6}
 .ma-enabled.project-arrange-mode .project-delete-x{right:0;background:#b4a599;border:0;box-shadow:none}
