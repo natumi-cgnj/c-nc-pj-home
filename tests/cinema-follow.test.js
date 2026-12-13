@@ -596,7 +596,9 @@ test('title credits and per-season viewing details save independently with every
     r.get('inputItem'+field).value=value;
   }
   await c.saveItem();
-  assert.match(r.get('cinemaTitleOverview').innerHTML,/A Director[^]*A Writer[^]*An Actor[^]*Theatrical/);
+  const overview=r.get('cinemaTitleOverview').innerHTML;
+  assert.match(overview,/A Director[^]*A Writer[^]*Theatrical/);
+  assert.match(overview,/class="cinema-facts cinema-wide-facts"[^]*An Actor/);
   c.openEditCheckin();r.get('checkinPlace').value='  Theatre One  ';await c.saveCheckin();
   const rendered=()=>r.get('cinemaSeasonRecord').innerHTML;
   assert.match(rendered(),/class="cinema-record-state"[^]*Theatre One[^]*role="group" aria-label="Rating"/);
@@ -610,4 +612,32 @@ test('title credits and per-season viewing details save independently with every
   c.openEditCheckin();assert.equal(r.get('checkinPlace').value,'Theatre One');
   r.get('checkinPlace').value='';await c.saveCheckin();
   assert.doesNotMatch(rendered(),/cinema-record-place/);
+});
+
+test('long thoughts are optional and belong to the selected season',async()=>{
+  const p={id:'series',name:'Series',items:[item('s1','Example S1'),{...item('s2','Example S2'),checkinThoughts:'Second-season thoughts'}]};
+  const session=new Map(),r=runtime([p],'cinema',{session}),c=r.context;
+  c.openArchiveTitle('series',0);
+  assert.equal(r.get('cinemaThoughts').hidden,true);
+  const thoughts='A first paragraph.\n\n'+('A detailed second paragraph. '.repeat(26)).trim();
+  c.openEditCheckin();
+  assert.equal(r.get('checkinThoughts').value,'');
+  r.get('checkinThoughts').value=thoughts;await c.saveCheckin();
+  assert.equal(r.get('cinemaThoughts').hidden,false);
+  assert.equal(r.get('cinemaThoughtsText').textContent,thoughts);
+  assert.equal(r.data()[0].items[0].checkinNote,'original review');
+  c.selectCinemaSeason(1);
+  assert.equal(r.get('cinemaThoughtsText').textContent,'Second-season thoughts');
+  c.selectCinemaSeason(0);r.events.pagehide();
+  const reopened=runtime(r.data(),'cinema',{session,navigation:'reload'});
+  assert.equal(reopened.get('cinemaThoughtsText').textContent,thoughts);
+  reopened.context.openEditCheckin();
+  assert.equal(reopened.get('checkinThoughts').value,thoughts);
+  reopened.get('checkinThoughts').value=' \n  ';
+  await reopened.context.saveCheckin();
+  assert.equal(reopened.get('cinemaThoughts').hidden,true);
+  assert.equal(reopened.get('cinemaThoughtsText').textContent,'');
+  assert.equal(reopened.data()[0].items[0].checkinThoughts,undefined);
+  assert.equal(reopened.data()[0].items[0].checkinNote,'original review');
+  assert.equal(reopened.data()[0].items[1].checkinThoughts,'Second-season thoughts');
 });

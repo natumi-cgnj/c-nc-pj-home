@@ -99,7 +99,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
 body:has(#viewItem.active){padding-bottom:0;background:#fff}
 #viewItem .cinema-title-header{display:flex;align-items:center;justify-content:flex-start}
 .cinema-title-page{max-width:760px;margin:auto;padding:clamp(24px,5vw,46px) clamp(16px,5vw,36px) 36px}
-.cinema-overview{display:grid;grid-template-columns:clamp(74px,22vw,108px) minmax(0,1fr);align-items:start;gap:clamp(14px,4vw,24px);padding-bottom:22px}
+.cinema-overview{display:grid;grid-template-columns:clamp(74px,22vw,108px) minmax(0,1fr);align-items:start;column-gap:clamp(14px,4vw,24px);row-gap:14px;padding-bottom:22px}
 .cinema-poster{display:grid;place-items:center;overflow:hidden;aspect-ratio:2/3;border-radius:5px;background:#f5f3ef;border:1px solid var(--ma-line);color:var(--ma-muted);font-size:11px}
 .cinema-poster img{display:block;width:100%;height:100%;object-fit:contain}
 .cinema-poster-edit{cursor:pointer;position:relative}
@@ -112,11 +112,12 @@ body:has(#viewItem.active){padding-bottom:0;background:#fff}
 .cinema-facts>div{display:grid;grid-template-columns:72px minmax(0,1fr);align-items:baseline;gap:8px;font-size:12px;line-height:1.45}
 .cinema-facts dt{color:var(--ma-muted)}
 .cinema-facts dd{overflow-wrap:anywhere}
+.cinema-facts.cinema-wide-facts{grid-column:1/-1;margin:0;padding-top:12px;border-top:1px solid var(--ma-line)}
 .cinema-seasons{margin:16px 0 0}
 .cinema-seasons button{white-space:normal;min-height:34px;text-align:left}
 .cinema-season-record{border-top:1px solid var(--ma-rule)}
 .cinema-record-heading{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:12px 0}
-.cinema-season-record h2{font-size:13px;font-weight:550;line-height:1.5}
+.cinema-season-record h2,.cinema-thoughts h2{font-size:13px;font-weight:550;line-height:1.5}
 .cinema-record-heading .ma-action{padding:4px 0;flex:0 0 auto}
 .cinema-record-state,.cinema-record-place{display:grid;grid-template-columns:64px minmax(0,1fr);align-items:baseline;gap:12px;font-size:12px;color:var(--ma-muted)}
 .cinema-record-place{margin-top:7px}
@@ -125,7 +126,9 @@ body:has(#viewItem.active){padding-bottom:0;background:#fff}
 .cinema-record-ratings .rating-btn{padding-inline:8px;min-height:32px}
 .cinema-record-ratings .rating-btn:not(.active){color:var(--ma-muted)}
 .cinema-record-entry{display:grid;gap:7px;padding:16px 0;margin-top:14px;border-top:1px solid var(--ma-line)}
-.cinema-record-entry p{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.7}
+.cinema-record-entry p,.cinema-thoughts p{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.7}
+.cinema-thoughts{min-width:0;margin-top:24px;padding-top:16px;border-top:1px solid var(--ma-rule)}
+.cinema-thoughts p{max-width:54rem;margin-top:8px;line-height:1.8}
 .cinema-record-entry img{display:block;max-width:100%;max-height:440px;object-fit:contain;border-radius:5px}
 .cinema-season-record .cinema-follow-card{width:auto;max-width:none;margin:18px 0 0}
 .cinema-season-fields{margin-top:14px;border-top:1px solid var(--ma-line);padding-top:10px}
@@ -140,6 +143,8 @@ body:has(#viewItem.active){padding-bottom:0;background:#fff}
 .cinema-checkin-date input{flex:1;min-width:0}
 .cinema-checkin-date button{white-space:nowrap}
 .cinema-checkin-fields .rating-row{flex-wrap:wrap}
+.cinema-checkin-thoughts{margin-top:12px}
+#checkinThoughts{min-height:120px;resize:vertical}
 @media(max-width:390px){.cinema-facts>div{grid-template-columns:53px minmax(0,1fr);gap:5px}.cinema-facts{gap:5px;margin-top:10px}.cinema-seasons{margin-top:10px}}
 .rating-row{display:flex;gap:6px;margin-top:8px;margin-bottom:4px}
 .rating-btn{padding:3px 10px;border-radius:12px;font-size:10px;font-weight:500;cursor:pointer;border:1.5px solid #e8e8e8;background:#fff;font-family:inherit;color:#bbb;transition:all 0.15s;letter-spacing:0.3px}
@@ -263,13 +268,14 @@ button.file-label{background:none;font-family:inherit}
     display:grid;
     grid-template-columns:minmax(0,2fr) minmax(0,3fr);
     align-items:start;
-    gap:clamp(26px,4.5vw,64px);
+    column-gap:clamp(26px,4.5vw,64px);
+    row-gap:28px;
     max-width:calc(var(--cinema-page-width) + 2 * var(--cinema-page-gutter));
     padding:clamp(30px,4vw,56px) var(--cinema-page-gutter) 48px;
   }
   .cinema-overview{
     grid-template-columns:clamp(84px,7.5vw,104px) minmax(0,1fr);
-    gap:clamp(14px,2vw,26px);
+    column-gap:clamp(14px,2vw,26px);
     padding-bottom:0;
   }
   .cinema-overview h1{font-size:clamp(21px,2.1vw,28px)}
@@ -289,6 +295,8 @@ button.file-label{background:none;font-family:inherit}
   .cinema-record-state,.cinema-record-place{font-size:13px}
   .cinema-record-state{padding-top:12px}
   .cinema-record-entry{padding:12px 0;margin-top:12px}
+  .cinema-thoughts{grid-column:1/-1;margin-top:0}
+  .cinema-thoughts h2{font-size:15px}
   .modal-bg,.action-sheet-bg{align-items:center;padding:24px}
   .modal-bg .modal,.action-sheet{border-radius:10px;max-height:calc(100dvh - 48px);animation:none}
   .modal-bg .modal{padding:22px 24px}
@@ -338,7 +346,8 @@ button.file-label{background:none;font-family:inherit}
   #itemModal .cinema-editor{width:min(820px,100%)}
   .cinema-title-fields{grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:28px}
   .cinema-list-form,.cinema-checkin-fields{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:28px}
-  .cinema-checkin-fields{grid-template-columns:minmax(0,2fr) minmax(0,3fr)}
+  .cinema-checkin-fields{grid-template-columns:minmax(0,2fr) minmax(0,3fr);row-gap:12px}
+  .cinema-checkin-thoughts{grid-column:1/-1;margin-top:0}
   .modal-bg .cinema-editor .btn-row{padding-block:12px}
 }
 @media(max-width:599px){
@@ -393,6 +402,10 @@ button.file-label{background:none;font-family:inherit}
   <main id="itemContent" class="cinema-title-page">
     <header id="cinemaTitleOverview" class="cinema-overview"></header>
     <section id="cinemaSeasonRecord" class="cinema-season-record" aria-labelledby="cinemaRecordTitle"></section>
+    <section id="cinemaThoughts" class="cinema-thoughts" aria-labelledby="cinemaThoughtsTitle" hidden>
+      <h2 id="cinemaThoughtsTitle">Thoughts</h2>
+      <p id="cinemaThoughtsText"></p>
+    </section>
   </main>
 </div>
 
@@ -574,6 +587,10 @@ button.file-label{background:none;font-family:inherit}
         <button type="button" class="ma-action" id="checkinImgLabel">Select image</button>
         <input type="file" accept="image/*" id="checkinImgInput" onchange="previewCheckinImg(this)" hidden>
         <img id="checkinImgPreview" class="img-preview" style="display:none" alt="">
+      </div>
+      <div class="cinema-checkin-thoughts">
+        <label for="checkinThoughts">Thoughts</label>
+        <textarea id="checkinThoughts" rows="5"></textarea>
       </div>
     </div>
     <div class="btn-row">
@@ -1149,7 +1166,7 @@ function buildSectionDrafts(p){
   return drafts;
 }
 function itemHasSavedContent(item){
-  return !!(item&&(item.collected||item.img||item.note||item.checkinNote||item.checkinImg||item.checkinPlace||
+  return !!(item&&(item.collected||item.img||item.note||item.checkinNote||item.checkinThoughts||item.checkinImg||item.checkinPlace||
     Object.keys(cinemaFactLabels).some(field=>item[field])||item.nextSeason||item.watchProgress||item.series!==undefined||!isGenericItemName(item.name)));
 }
 function finalizeSectionDrafts(){
@@ -1469,15 +1486,17 @@ function cinemaImage(src,alt){
 function renderCinemaOverview(selected){
   const {seasons}=activeSeries;
   const series=seasons.length>1;
-  const facts=Object.entries(cinemaFactLabels).map(([field,label])=>{
+  const facts=[],wideFacts=[];
+  for(const [field,label] of Object.entries(cinemaFactLabels)){
     const values=[...new Set(seasons.map(row=>row.item[field]).filter(Boolean))];
-    if(!values.length)return '';
+    if(!values.length)continue;
     const value=field==='releaseDate'&&values.length>2?`${values[0]} – ${values.at(-1)}`:values.join(' · ');
-    return `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`;
-  }).join('');
+    const rows=field==='cast'||field==='studio'?wideFacts:facts;
+    rows.push(`<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`);
+  }
   const chips=series?seasons.map((row,index)=>{
     const label=row.number?`Season ${row.number}`:row.name;
-    return `<button type="button" class="ma-tag" data-cinema-season="${index}" aria-pressed="${row.item===selected}" aria-controls="cinemaSeasonRecord" onclick="selectCinemaSeason(${index})">${esc(label)}</button>`;
+    return `<button type="button" class="ma-tag" data-cinema-season="${index}" aria-pressed="${row.item===selected}" aria-controls="cinemaSeasonRecord cinemaThoughts" onclick="selectCinemaSeason(${index})">${esc(label)}</button>`;
   }).join(''):'';
   const addSeason=CinemaSeries.canEdit(activeSeries)?
     '<button type="button" class="ma-tag" aria-label="Add Season" onclick="openAddCinemaSeason()">+</button>':'';
@@ -1488,8 +1507,9 @@ function renderCinemaOverview(selected){
   const name=esc(CinemaSeries.displayName(activeSeries))||'—';
   document.getElementById('cinemaTitleOverview').innerHTML=
     `${cover}<div><h1><button type="button" class="cinema-edit-title" id="cinemaTitleName" aria-keyshortcuts="F2" aria-label="${name} — Edit Title" onclick="openEditItem()" onkeydown="if(event.key==='F2')openEditItem()">${name}</button></h1>
-    ${facts?`<dl class="cinema-facts">${facts}</dl>`:''}
-    ${chips||addSeason?`<div class="ma-tags cinema-seasons" role="group" aria-label="Seasons">${chips}${addSeason}</div>`:''}</div>`;
+    ${facts.length?`<dl class="cinema-facts">${facts.join('')}</dl>`:''}
+    ${chips||addSeason?`<div class="ma-tags cinema-seasons" role="group" aria-label="Seasons">${chips}${addSeason}</div>`:''}</div>
+    ${wideFacts.length?`<dl class="cinema-facts cinema-wide-facts">${wideFacts.join('')}</dl>`:''}`;
 }
 function editCurrentCinemaSeries(){mediaArchive?.editSeries(curProjectId,curItemIdx);}
 function rateCurrentCinemaTitle(rating){
@@ -1530,6 +1550,9 @@ function selectCinemaSeason(position){
     ${item.checkinNote||photo?`<section class="cinema-record-entry"><h2>Review</h2>${item.checkinNote?`<p>${esc(item.checkinNote)}</p>`:''}${photo}</section>`:''}
     ${item.note?`<section class="cinema-record-entry"><h2>Notes</h2><p>${esc(item.note)}</p></section>`:''}
     ${nextSeason?`<div class="cinema-follow-card" id="cinemaFollowCard">${nextSeason}</div>`:''}`;
+  const thoughts=String(item.checkinThoughts||'').trim();
+  document.getElementById('cinemaThoughtsText').textContent=thoughts;
+  document.getElementById('cinemaThoughts').hidden=!thoughts;
 }
 
 /* ═══ CHECKIN ═══ */
@@ -1552,6 +1575,7 @@ function openEditCheckin(){
   document.getElementById('ratingValue').value=item.rating||'';
   document.querySelectorAll('#ratingRow .rating-btn').forEach(b=>b.classList.toggle('active',!!item.rating&&b.classList.contains('r-'+item.rating)));
   document.getElementById('checkinNote').value=item.checkinNote||'';
+  document.getElementById('checkinThoughts').value=item.checkinThoughts||'';
   const preview=document.getElementById('checkinImgPreview');
   if(item.checkinImg){preview.src=item.checkinImg;preview.dataset.source=item.checkinImg;preview.style.display='block';}
   else{preview.style.display='none';delete preview.dataset.source;}
@@ -1569,6 +1593,7 @@ function prepareCheckinModal(){
   document.getElementById('checkinDate').value=CinemaFollow.today();
   document.getElementById('checkinPlace').value='';
   document.getElementById('checkinNote').value='';
+  document.getElementById('checkinThoughts').value='';
   document.getElementById('ratingValue').value='';
   document.querySelectorAll('#ratingRow .rating-btn').forEach(b=>b.classList.remove('active'));
   document.getElementById('monthOnlyFlag').value='0';
@@ -1596,7 +1621,7 @@ function previewCheckinImg(input){
   }).catch(()=>{if(checkinDraft===draft)showToast(followUi('图片读取失败'));});
 }
 function checkinSnapshot(item){
-  return JSON.stringify([item.name,item.collected,item.collectedDate,item.checkinPlace,item.checkinNote,item.checkinImg,item.rating]);
+  return JSON.stringify([item.name,item.collected,item.collectedDate,item.checkinPlace,item.checkinNote,item.checkinThoughts,item.checkinImg,item.rating]);
 }
 async function saveCheckin(){
   const draft=checkinDraft;if(!draft||savingCheckin)return;
@@ -1611,6 +1636,7 @@ async function saveCheckin(){
   if(document.getElementById('monthOnlyFlag').value==='1')dateVal=dateVal.slice(0,7);
   const place=document.getElementById('checkinPlace').value.trim();
   const noteVal=document.getElementById('checkinNote').value.trim();
+  const thoughts=document.getElementById('checkinThoughts').value.trim();
   const rating=document.getElementById('ratingValue').value||null;
   const preview=document.getElementById('checkinImgPreview');
   let cImg=preview.style.display!=='none'?(preview.dataset.source||''):'';
@@ -1633,6 +1659,7 @@ async function saveCheckin(){
     if(checkinName)item.name=checkinName;
     Object.assign(item,{id:item.id||stableId,collected:true,collectedDate:dateVal,checkinNote:noteVal,rating});
     if(place)item.checkinPlace=place;else delete item.checkinPlace;
+    if(thoughts)item.checkinThoughts=thoughts;else delete item.checkinThoughts;
     if(editing||cImg)item.checkinImg=cImg;
     const moves=rows?transferCinemaItems(project,destination,selectedSection,rows):null;
     const changedList=project!==destination;
@@ -1663,6 +1690,7 @@ function uncollect(){
     if(!found||checkinSnapshot(found.item)!==checkinSnapshot(item))throw Error('Viewing record changed. Reopen it to edit.');
     Object.assign(found.item,{collected:false,collectedDate:null,checkinNote:'',checkinImg:'',rating:null});
     delete found.item.checkinPlace;
+    delete found.item.checkinThoughts;
     delete found.item.viewingEvents;
     localStorage.setItem(SK,JSON.stringify(latest));projects=latest;
     if(archiveHomeActive())renderProjects();else openItem(found.index);
@@ -1670,7 +1698,7 @@ function uncollect(){
 }
 function undoCinemaCheckin(){
   closeModal('checkinModal');
-  customConfirm('Undo this check-in and clear its review?',uncollect,{yes:'Undo',danger:true});
+  customConfirm('Undo this check-in and clear its review and thoughts?',uncollect,{yes:'Undo',danger:true});
 }
 
 /* ═══ ITEM MODAL ═══ */
