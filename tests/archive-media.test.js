@@ -90,7 +90,7 @@ function surface(kind,seed=[],archive=null,url='https://unit.test/'+kind+'.html'
       contains:name=>names.has(name),toggle:(name,on)=>on?names.add(name):names.delete(name)};
   };
   const home={classList:classes()};
-  const win={CinemaSeries,get location(){return current;},history:{state:null,replaceState(_state,_title,url){current=new URL(url);}},
+  const win={CinemaSeries,CinemaFollow:require('../cinema-follow.js'),get location(){return current;},history:{state:null,replaceState(_state,_title,url){current=new URL(url);}},
     requestAnimationFrame:fn=>fn(),scrollTo(){},confirm:()=>true,addEventListener(name,cb){listeners['win:'+name]=cb;}};
   class Control{
     constructor(value=''){this.value=value;this.dataset={};this.hidden=false;this.disabled=false;this.textContent='';}
@@ -142,6 +142,7 @@ function surface(kind,seed=[],archive=null,url='https://unit.test/'+kind+'.html'
   const controller=require('../archive-media.js').mount({kind,storage,root,nav,getProjects:()=>seed,
     addProject:shelf=>actions.push(['add-project',shelf]),addTitle:id=>actions.push(['add-title',id]),
     manageProject:id=>actions.push(['manage-project',id]),openTitle:(id,i)=>actions.push(['open-title',id,i]),
+    readImage:file=>Promise.resolve(file.data),
     moveTitle:(id,from,to,expected)=>{const next=require('../archive-media.js').reorderTitles(seed,id,from,to,expected);seed.splice(0,seed.length,...next);actions.push(['move-title',id,from,to]);storage.setItem(kind+'_db',JSON.stringify(seed));controller.render();},
     renderFollow:()=>actions.push(['follow']),saveProjects:next=>{seed.splice(0,seed.length,...next);storage.setItem(kind+'_db',JSON.stringify(seed));},
     toast:message=>actions.push(['toast',message]),
@@ -428,7 +429,11 @@ test('Book and Cinema columns open inline, hide only the default all heading, ke
     const v=surface(kind,data,null,'https://unit.test/'+kind+'.html?tab=log&category=shelf%3ATV');
     v.dispatch('toggle-project','series',undefined,{timeStamp:1000});
     assert.match(v.root.innerHTML,/class="ma-child-list"><div class="ma-tools ma-column-actions"><button[^>]*data-ma-action="add-title"/);
-    assert.doesNotMatch(v.root.innerHTML,/data-ma-action="manage-project"|class="ma-section-label">all<\/div>/i);
+    assert.doesNotMatch(v.root.innerHTML,/class="ma-section-label">all<\/div>/i);
+    if(kind==='cinema'){
+      assert.match(v.root.innerHTML,/data-ma-action="manage-project"[^>]+aria-label="Edit list Series"/);
+      v.dispatch('manage-project','series');assert.deepEqual(v.actions.at(-1),['manage-project','series']);
+    }else assert.doesNotMatch(v.root.innerHTML,/data-ma-action="manage-project"/);
     assert.match(v.root.innerHTML,/class="ma-section-label">Specials<\/div>/);
     assert.match(v.root.innerHTML,/<strong>One<\/strong>[\s\S]*<strong>Two<\/strong>/);
     v.dispatch('toggle-project','series',undefined,{timeStamp:1200});
@@ -468,6 +473,36 @@ test('a series appears once in its list while a tracked season keeps its exact p
   assert.match(v.root.innerHTML,/EP 02 \/ 08/);
   v.dispatch('open-title','p','2');assert.deepEqual(v.actions.at(-1),['open-title','p',2]);
   assert.equal(v.writes.length,0);
+});
+
+test('editing a series cover updates its archive thumbnail and preserves the original seasons and events',async()=>{
+  const model=require('../cinema-series.js');
+  const items=[{id:'s1',name:'案件 S1',img:'https://example.test/s1.jpg',collected:true,checkinNote:'S1 review'},
+    {id:'s2',name:'案件 S2',img:'https://example.test/s2.jpg',watchProgress:{episode:2,total:8}}];
+  const source=[{id:'p',name:'TV',shelf:'Drama',items}];
+  const before=JSON.stringify(source),event={id:'e',name:'Screening',poster:'https://example.test/event.jpg'};
+  const v=surface('cinema',source,{events:[event]},'https://unit.test/cinema.html',model);
+  v.dispatch('toggle-project','p');
+  v.controller.editSeries('p',0);
+  assert.match(v.dialog().html,/src="https:\/\/example\.test\/s1\.jpg"/);
+  const file=v.dialog().querySelector('.ma-image-input');
+  file.files=[{data:'data:image/png;base64,AA=='}];
+  await file.onchange();
+  await v.submit({seriesName:'案件合集'});
+  assert.match(v.root.innerHTML,/data:image\/png;base64,AA==/);
+  assert.match(v.root.innerHTML,/<strong>案件合集<\/strong>/);
+  assert.deepEqual(v.meta().events,[event]);
+  assert.equal(JSON.stringify(source),before);
+  assert.deepEqual(v.writes,['cinema_archive_v1']);
+
+  source[0].items.shift();
+  v.controller.render();
+  assert.match(v.root.innerHTML,/data:image\/png;base64,AA==/,'the custom cover survives removal of the original lead season');
+  v.controller.editSeries('p',0);
+  v.dialog().querySelector('.ma-image-clear').onclick();
+  await v.submit({seriesName:'案件合集'});
+  assert.match(v.root.innerHTML,/src="https:\/\/example\.test\/s2\.jpg"/);
+  assert.equal(source[0].items[0].img,'https://example.test/s2.jpg');
 });
 
 test('long-press reorders titles within a full list without opening an editor and keeps sections and records',async()=>{

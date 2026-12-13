@@ -266,8 +266,8 @@
           '<div class="ma-fold"><button class="ma-fold-title" type="button" data-ma-action="toggle-memory" data-id="'+eid+'" aria-expanded="'+memo+'">RECORD &amp; MEMORY</button>'+
           (memo?'<div class="ma-memory"><div class="ma-notes">'+esc(event.notes||'—')+'</div><button class="ma-action" type="button" data-ma-action="edit-memory" data-id="'+eid+'">Edit</button></div>':'')+'</div></div>':'')+'</article>';
     }
-    function titleRow(project,row){
-      const item=row.item,title=options.getTitle?.(project,item,row.index)||item.name||'—';
+    function titleRow(project,row,series){
+      const item=row.item,title=series?.details?win.CinemaSeries.displayName(series):(options.getTitle?.(project,item,row.index)||item.name||'—');
       const info=cinema?[item.releaseDate,item.studio,item.duration]:[item.author,item.publisher,item.format];
       const inSummary=tracking()&&(category===CONTINUE||(!cinema&&category===FOLLOW));
       const detail=(tab==='log'&&item.collected?[item.collectedDate,...info]:inSummary?[project.name!==title?project.name:'',...info]:info).map(clean).filter(Boolean).join(' · ');
@@ -275,7 +275,7 @@
       const stateLabel=cinema?(item.collected?'Watched':'Unwatched'):(item.collected?'Read':'Unread');
       const watchState=fullList()?'<span class="ma-watch-state'+(item.collected?' is-watched':'')+'" role="img" title="'+stateLabel+'" aria-label="'+stateLabel+'">'+(item.collected?'✓':'')+'</span>':'';
       const main='<button class="ma-title-row" type="button" data-ma-action="open-title" data-id="'+esc(project.id)+'" data-index="'+row.index+'">'+
-        imageMarkup(item.img||item.checkinImg,'','ma-title-cover')+'<span class="ma-title-copy"><strong>'+esc(title)+'</strong>'+
+        imageMarkup((series?.details?win.CinemaSeries.cover(series):item.img)||item.checkinImg,'','ma-title-cover')+'<span class="ma-title-copy"><strong>'+esc(title)+'</strong>'+
         (detail?'<small>'+esc(detail)+'</small>':'')+(item.note?'<small class="ma-item-note">'+esc(item.note)+'</small>':'')+'</span>'+rating+watchState+'</button>';
       if(item.collected||!(tracking()||fullList())||!options.saveProgress)return main;
       const progress=progressReader(item[progressField]);
@@ -287,7 +287,7 @@
     function seriesRow(project,row,series){
       const total=series.seasons.length,watched=series.seasons.filter(season=>season.item.collected).length;
       return '<button type="button" class="ma-title-row" data-ma-action="open-title" data-id="'+esc(project.id)+'" data-index="'+row.index+'">'+
-        imageMarkup(win.CinemaSeries.cover(series),'','ma-title-cover')+'<span class="ma-title-copy"><strong>'+esc(series.title)+'</strong></span>'+
+        imageMarkup(win.CinemaSeries.cover(series),'','ma-title-cover')+'<span class="ma-title-copy"><strong>'+esc(win.CinemaSeries.displayName(series))+'</strong></span>'+
         '<span class="ma-total ma-series-count" aria-label="'+watched+' of '+total+' recorded seasons watched">'+watched+' / '+total+'</span></button>';
     }
     function collectionCard(group,seriesByItem){
@@ -300,14 +300,16 @@
           const series=seriesByItem?.get(row.item),multiple=series?.seasons.length>1;
           if(multiple&&shown.has(series))continue;
           if(row.section.index!==previous){previous=row.section.index;if(row.section.name&&row.section.name.toLocaleLowerCase()!=='all')contents+='<div class="ma-section-label">'+esc(row.section.name)+'</div>';}
-          contents+=multiple?seriesRow(project,row,series):titleRow(project,row);
+          contents+=multiple?seriesRow(project,row,series):titleRow(project,row,series);
           if(multiple)shown.add(series);
         }
       }
-      return '<article class="ma-entry ma-collection"><div class="project-row ma-row ma-collection-row" role="button" tabindex="0" data-ma-action="toggle-project" data-id="'+pid+'" title="Double-click to edit" aria-keyshortcuts="F2" aria-expanded="'+open+'">'+
+      return '<article class="ma-entry ma-collection">'+(cinema?'<div class="ma-editable-list-head">':'')+
+        '<div class="project-row ma-row ma-collection-row" role="button" tabindex="0" data-ma-action="toggle-project" data-id="'+pid+'" '+(cinema?'':'title="Double-click to edit" ')+'aria-keyshortcuts="F2" aria-expanded="'+open+'">'+
         imageMarkup(project.icon,clean(project.name).slice(0,1),'ma-collection-cover')+'<span class="ma-copy"><strong>'+esc(project.name||'—')+'</strong>'+
         (project.shelf?'<span>'+esc(project.shelf)+'</span>':'')+(project.note?'<small class="ma-item-note">'+esc(project.note)+'</small>':'')+'</span>'+countMarkup+
         '<button class="project-delete-x" type="button" data-ma-action="delete-project" data-id="'+pid+'" aria-label="Delete">×</button></div>'+
+        (cinema?'<button class="ma-action ma-list-edit" type="button" data-ma-action="manage-project" data-id="'+pid+'" aria-label="Edit list '+esc(project.name)+'">⋯</button></div>':'')+
         (open?'<div class="ma-expanded ma-collection-expanded"><div class="ma-child-list">'+
           (tab==='queue'||fullList()?'<div class="ma-tools ma-column-actions"><button type="button" class="ma-action ma-plus" aria-label="Add title" data-ma-action="add-title" data-id="'+pid+'">+</button></div>':'')+
           (contents||empty('—'))+'</div></div>':'')+'</article>';
@@ -341,7 +343,7 @@
           (rows.map(row=>titleRow(row.project,row)).join('')||empty(cinema?'暂无观看进度':'暂无阅读进度'))+'</div>';
       }else{
         const lists=getProjects(),rows=groups(lists,projection(),category),count=rows.reduce((n,g)=>n+g.rows.length,0);
-        const seriesByItem=cinema?win.CinemaSeries?.index(lists,options.getTitle):null;
+        const seriesByItem=cinema?win.CinemaSeries?.index(lists,options.getTitle,meta.seriesDetails):null;
         const done=rows.reduce((n,g)=>n+g.done,0),total=rows.reduce((n,g)=>n+g.total,0);
         const summary=fullList()?done+' / '+total+' '+(cinema?'部':'本')+' · '+Math.max(0,total-done)+' LEFT':count+' 本';
         inner=toolbar(title,summary,'new-project','+ List')+'<div class="ma-list">'+
@@ -373,6 +375,56 @@
       if(!dialog.open)dialog.showModal();win.requestAnimationFrame(()=>f.querySelector('input:not([type=hidden]):not([type=file]),textarea')?.focus());
     }
     const input=(name,label,value='',type='text',extra='')=>'<label>'+esc(label)+'<input name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+extra+'></label>';
+    function imageField(label,initial,clearLabel='Clear',fallback=''){
+      let image=initial,pending=false,generation=0;
+      const markup='<label>'+esc(label)+'</label><div class="ma-image-field"><img class="ma-preview" alt="" '+
+        (image||fallback?'src="'+esc(image||fallback)+'"':'hidden')+'><button type="button" class="ma-action ma-image-choose">Select image</button>'+
+        '<button type="button" class="ma-action ma-image-clear" '+(image?'':'hidden')+'>'+esc(clearLabel)+'</button><input type="file" accept="image/*" class="ma-image-input" hidden></div>';
+      function bind(f){
+        const file=f.querySelector('.ma-image-input'),picture=f.querySelector('.ma-preview'),clear=f.querySelector('.ma-image-clear');
+        function refresh(){
+          const src=image||fallback;
+          picture.hidden=!src;clear.hidden=!image;
+          if(src)picture.src=src;else picture.removeAttribute('src');
+        }
+        f.querySelector('.ma-image-choose').onclick=()=>file.click();
+        clear.onclick=()=>{generation++;pending=false;image='';file.value='';refresh();};
+        file.onchange=async()=>{
+          const selected=file.files?.[0];if(!selected)return;
+          const attempt=++generation;pending=true;
+          try{
+            const data=await options.readImage(selected);
+            if(attempt===generation){image=data;refresh();}
+          }catch{if(attempt===generation)f.querySelector('.ma-error').textContent='图片读取失败';}
+          finally{if(attempt===generation)pending=false;}
+        };
+      }
+      return {markup,bind,value:()=>{if(pending)throw Error('图片仍在读取，请稍等');return image;}};
+    }
+    function editSeries(projectId,index){
+      const model=win.CinemaSeries,link=win.CinemaFollow;if(!cinema||!model||!link||working)return;
+      const lists=getProjects(),project=lists.find(p=>p?.id===projectId),ref=link.sourceRef(project,index);
+      const series=model.index(lists,options.getTitle,fresh().seriesDetails).get(project?.items?.[index]);
+      if(!ref||!model.canEdit(series))return;
+      const original=series.details??null,shownName=model.displayName(series),shownCover=original?.cover||'';
+      const picker=imageField('Cover',shownCover,'Use Season Cover',model.seasonCover(series));
+      form('Edit Series',input('seriesName','Name',shownName,'text','required')+picker.markup,async f=>{
+        const name=clean(f.elements.seriesName.value),image=picker.value();
+        if(!name)throw Error('Enter a series name.');
+        if(name===shownName&&image===shownCover)return;
+        const cover=image!==shownCover&&image.startsWith('data:')&&options.uploadSeriesImage?
+          await options.uploadSeriesImage(image,id()):image;
+        const next=fresh(),latest=freshProjects(),found=link.locate(latest,ref);
+        const group=found&&model.index(latest,options.getTitle,next.seriesDetails).get(found.item);
+        if(!model.canEdit(group)||JSON.stringify(group.details??null)!==JSON.stringify(original)){
+          throw Error('Series changed. Reopen it to edit.');
+        }
+        const nameOverride=name===shownName?original?.name||'':name===model.defaultName(group)?'':name;
+        next.seriesDetails=model.updateDetails(next.seriesDetails,group,{name:nameOverride,cover});
+        saveMeta(next);options.seriesSaved?.();
+      });
+      picker.bind(dialog.querySelector('form'));
+    }
     function saveShelfChange(next,lists,from,to){
       const changed=lists.map(project=>project&&clean(project.shelf)===from?{...project,shelf:to}:project);
       if(changed.every((project,index)=>project===lists[index])){
@@ -463,14 +515,14 @@
     }
     function editEvent(eventId){
       const current=meta.events.find(e=>e.id===eventId),stable=eventId||id();
-      let poster=current?.poster||'',imagePending=false,draftGeneration=0;
+      const picker=imageField('海报',current?.poster||'');
       const categoryId=current?.categoryId||category;
       const tags=meta.eventCategories.map(c=>'<button class="ma-tag '+(c.id===categoryId?'active':'')+'" type="button" data-value="'+esc(c.id)+'" aria-pressed="'+(c.id===categoryId)+'">'+esc(c.label)+'</button>').join('');
       form(current?'Edit Event':'New Event',input('name','活动名称',current?.name||'','text','required maxlength="200"')+
         '<div class="ma-form-grid">'+input('date','参加日期',current?.date||today(),'date','required')+input('place','地点',current?.place||'')+'</div>'+
-        input('ticket','チケット',current?.ticket||'')+'<label>海报</label><div class="ma-image-field"><img class="ma-preview" alt="" '+(poster?'src="'+esc(poster)+'"':'hidden')+'><button type="button" class="ma-action ma-image-choose">Select image</button><button class="ma-action ma-image-clear" type="button" '+(poster?'':'hidden')+'>Clear</button><input type="file" accept="image/*" class="ma-image-input" hidden></div>'+
+        input('ticket','チケット',current?.ticket||'')+picker.markup+
         '<label>归属分类</label><input type="hidden" name="eventCategory" value="'+esc(categoryId)+'"><div class="ma-tags">'+tags+'</div>',async f=>{
-        if(imagePending)throw Error('图片仍在读取，请稍等');
+        const poster=picker.value();
         const name=clean(f.elements.name.value);if(!name)throw Error('请输入活动名称');
         let uploaded=poster;
         if(poster.startsWith('data:')&&options.uploadImage)uploaded=await options.uploadImage(poster,stable);
@@ -484,13 +536,7 @@
       },current?()=>{const next=fresh();next.events=next.events.filter(e=>e.id!==stable);saveMeta(next);expanded.delete('event:'+stable);memory.delete(stable);}:null);
       const f=dialog.querySelector('form');
       if(!f)return;
-      const file=f.querySelector('.ma-image-input'),pic=f.querySelector('.ma-preview'),clear=f.querySelector('.ma-image-clear');
-      const refresh=()=>{pic.hidden=!poster;clear.hidden=!poster;if(poster)pic.src=poster;else pic.removeAttribute('src');};
-      f.querySelector('.ma-image-choose').onclick=()=>file.click();
-      clear.onclick=()=>{draftGeneration++;imagePending=false;poster='';file.value='';refresh();};
-      file.onchange=async()=>{if(!file.files?.[0])return;const generation=++draftGeneration;imagePending=true;
-        try{const data=await options.readImage(file.files[0]);if(generation===draftGeneration){poster=data;refresh();}}
-        catch{f.querySelector('.ma-error').textContent='图片读取失败';}finally{if(generation===draftGeneration)imagePending=false;}};
+      picker.bind(f);
       f.querySelectorAll('.ma-tag').forEach(button=>{button.onclick=()=>{f.elements.eventCategory.value=button.dataset.value;f.querySelectorAll('.ma-tag').forEach(tag=>{tag.classList.toggle('active',tag===button);tag.setAttribute('aria-pressed',String(tag===button));});};});
     }
     function editMemory(eventId){
@@ -791,7 +837,7 @@
     dialog.addEventListener('cancel',e=>{if(working)e.preventDefault();});
     home?.classList.add('ma-enabled');
     render();remember();
-    return {render,navigate,editProgress,isFollowing:()=>tab==='queue'&&category===FOLLOW,
+    return {render,navigate,editProgress,editSeries,isFollowing:()=>tab==='queue'&&category===FOLLOW,
       afterNewProject:shelf=>{navigate('log',clean(shelf)?SHELF+clean(shelf):UNSORTED);},
       exportMetadata:()=>fresh()};
   }

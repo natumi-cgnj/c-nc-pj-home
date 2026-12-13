@@ -365,3 +365,26 @@ test('saving a viewing photo keeps an ID added by sync while the upload was pend
   assert.equal(saved.id,'assigned-by-sync');
   assert.match(saved.checkinImg,/_checkin_p_.*\.png$/);
 });
+
+test('a Cinema list can move categories or clear its own cover without changing the titles',async()=>{
+  const p={...project(),shelf:'English TV',icon:'cloud://cover/old'};
+  const r=runtime([p]),c=r.context;
+  c.ArchiveMedia=require('../archive-media.js');
+  vm.runInContext(`mediaArchive={render(){},exportMetadata(){return {shelves:['Finished','English TV']};},
+    afterNewProject(shelf){this.destination=shelf;}}`,c);
+  c.openArchiveProjectEditor('p');
+  assert.match(r.get('projectShelfTags').innerHTML,/data-shelf="English TV" aria-pressed="true"/);
+  assert.match(r.get('projectShelfTags').innerHTML,/data-shelf="Finished"/);
+  r.get('inputProjectShelf').value='Finished';
+  c.clearProjectIcon();
+  const remote=r.data();
+  remote[0].items[0].checkinNote='New review from another device';
+  r.values.set('cinema_db',JSON.stringify(remote));
+  await c.saveProject();
+  const result=r.data()[0];
+  assert.equal(result.shelf,'Finished');
+  assert.equal(result.icon,'');
+  assert.deepEqual(result.sections,p.sections);
+  assert.deepEqual(result.items,remote[0].items);
+  assert.equal(vm.runInContext('mediaArchive.destination',c),'Finished');
+});

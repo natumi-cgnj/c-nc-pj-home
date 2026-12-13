@@ -54,7 +54,32 @@
     const numbers = rows.map(row => row.number).filter(Boolean);
     return new Set(numbers).size < numbers.length;
   };
-  function index(projects, titleFor = (_project, item) => item.name) {
+  function memberKeys(row) {
+    const project = row.project.id;
+    if (!project) return [];
+    const legacy = JSON.stringify([project, 'title', row.name]);
+    return row.item.id ? [JSON.stringify([project, 'id', row.item.id]), legacy] : [legacy];
+  }
+  const seriesDetails = value => (Array.isArray(value) ? value : [])
+    .filter(record => Array.isArray(record?.members) && (clean(record.name) || clean(record.cover)));
+  const defaultName = group => group.seasons.length > 1 ? group.title : group.seasons[0].name;
+  const displayName = group => clean(group.details?.name) || defaultName(group);
+  const seasonCover = group => group.seasons.find(row => row.item.img)?.item.img || '';
+  const cover = group => clean(group.details?.cover) || seasonCover(group);
+  const canEdit = group => !!group && group.seasons.some(row => row.item.series !== false &&
+    (group.seasons.length > 1 || row.number || group.details) && memberKeys(row).length);
+  function updateDetails(records, group, {name, cover}) {
+    const members = [...new Set(group.seasons.map(row => memberKeys(row)[0]).filter(Boolean))];
+    if (!members.length) throw Error('Series changed. Reopen it to edit.');
+    const matching = new Set(group.seasons.flatMap(memberKeys));
+    const next = seriesDetails(records).flatMap(record => {
+      const remaining = record.members.filter(member => !matching.has(member));
+      return remaining.length ? [{...record, members: remaining}] : [];
+    });
+    if (name || cover) next.push({members, name, cover});
+    return next;
+  }
+  function index(projects, titleFor = (_project, item) => item.name, details) {
     const byItem = new Map(), records = [];
     function group(title, seasons) {
       const result = { title, seasons: seasons.slice().sort(compareSeasons) };
@@ -110,8 +135,22 @@
         group(seasons.find(row => row.explicit)?.explicit.title || previous.title, seasons);
       }
     }
+    const byMember = new Map();
+    seriesDetails(details).forEach((record, index) => {
+      for (const member of record.members) byMember.set(member, {record, index});
+    });
+    if (byMember.size) for (const series of new Set(byItem.values())) {
+      let newest = null;
+      for (const row of series.seasons) {
+        if (row.item.series === false) continue;
+        for (const member of memberKeys(row)) {
+          const match = byMember.get(member);
+          if (match && (!newest || match.index > newest.index)) newest = match;
+        }
+      }
+      if (newest) series.details = newest.record;
+    }
     return byItem;
   }
-  const cover = group => group.seasons.find(row => row.item.img)?.item.img || '';
-  return { index, cover, splitTitle, makeAssignment, readAssignment };
+  return { index, cover, seasonCover, canEdit, defaultName, displayName, updateDetails, splitTitle, makeAssignment, readAssignment };
 });
