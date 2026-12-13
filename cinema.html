@@ -244,7 +244,7 @@ button.file-label{background:none;font-family:inherit}
   .add-item-btn{max-width:600px;margin-left:auto;margin-right:auto;display:block}
 }
 </style>
-<link rel="stylesheet" href="archive-media.css?v=20261213-compact-rating">
+<link rel="stylesheet" href="archive-media.css?v=20261213-pending-list">
 <link rel="stylesheet" href="techo-tags.css?v=20261129-refinement1">
 <style>
 @media(min-width:760px){
@@ -624,7 +624,7 @@ button.file-label{background:none;font-family:inherit}
 <script src="app-back.js?v=20261010-home-return2"></script>
 <script src="cinema-follow.js?v=20261213-cinema-flow"></script>
 <script src="cinema-series.js?v=20261213-cinema-flow"></script>
-<script src="archive-media.js?v=20261213-compact-rating"></script>
+<script src="archive-media.js?v=20261213-pending-list"></script>
 <script>
 if(window.__LIMINAL_REDIRECTING) throw new Error('Redirecting to cloud login');
 
@@ -783,8 +783,9 @@ function saveCinemaViewing({title,date,review,eventId,ref,listId,shelf,pending=f
   }
   const found=ref&&CinemaFollow.locate(latest,ref);
   if(ref&&!found)throw Error('Title changed. Reopen it to add a viewing.');
-  const category=String(shelf||'').trim(),defaultList=category||'Viewings';
-  let project=found?.project||latest.find(list=>listId?list.id===listId:list.name===defaultList&&String(list.shelf||'').trim()===category);
+  const category=String(shelf||'').trim(),defaultList=ArchiveMedia.cinemaDefaultList;
+  let project=found?.project||latest.find(list=>listId?list?.id===listId:
+    String(list?.name||'').trim()===defaultList&&String(list.shelf||'').trim()===category);
   if(!project){
     if(listId)throw Error('List changed. Choose a destination again.');
     project={id:gid(),name:defaultList,shelf:category,sections:[],items:[],order:latest.length};

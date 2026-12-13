@@ -14,6 +14,7 @@
   const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');};
   const unique=values=>[...new Set(values.map(clean).filter(Boolean))];
   const SHELF='shelf:',ALL='all',FOLLOW='follow',CONTINUE='continue',UNSORTED='unsorted',SERIES='series',NONE='',DEFAULT='default';
+  const cinemaDefaultList='其他';
   const cinemaRatings=Object.freeze({love:'Love',like:'Like',fine:'Fine',dull:'Dull',hate:'Hate'});
   const defaults=()=>({version:1,eventCategories:[{id:DEFAULT,label:'LOG'}],shelves:[],headings:{},events:[]});
   function metadata(raw){
@@ -199,17 +200,17 @@
     if(tab==='queue'&&params.get('tab')!=='list'&&isListCategory(category))tab='log';
     const cinemaList=()=>cinema&&tab==='queue';
     const viewingTimeline=()=>cinema&&tab==='log'&&category===ALL;
-    const fullList=()=>tab==='log'||(cinemaList()&&category!==CONTINUE);
+    const fullList=()=>tab==='log'||cinemaList();
     const tracking=()=>!cinema&&tab==='queue';
-    const projection=()=>fullList()&&(!cinema||cinemaList())?'list':tab;
-    const editableCategories=()=>tab==='event'||fullList();
+    const projection=()=>!cinema&&fullList()?'list':tab;
+    const editableCategories=()=>tab==='event'||tab==='log';
     const progressField=cinema?'watchProgress':'readingProgress';
     const expanded=new Set(arr(options.folds?.expanded)),memory=new Set(arr(options.folds?.memory));
     let meta=read(storage,key);
     let lastProjectTap=null,lastCategoryTap=null,categoryPress=null,rowPress=null,pendingTitleTap=null;
     let categoryArranging=false,projectArranging=false,suppressCategoryClick=false,suppressRowClick=false;
     const selectedByTab={};
-    let lastEventView=cinemaList()?'queue':'event',lastListShelf=NONE;
+    let lastEventView=cinemaList()?'queue':'event';
     const filterKey=()=>tab+':'+category;
     const labels=cinema?{event:'EVENT',log:'WATCHED',favorites:'FAVORITES'}:{event:'EVENT',queue:'READ',log:'LIST'};
     const titles=cinema?{event:'Attended Events',queue:'List',log:'Watched',favorites:'Favorites'}:{event:'Attended Events',queue:'Read',log:'Lists'};
@@ -226,15 +227,16 @@
       return lists;
     }
     function categories(data=meta,lists=getProjects()){
+      if(cinemaList())return [];
       if(tab==='event')return data.eventCategories.map(c=>({id:c.id,label:c.label,editable:true}));
       if(tracking())return [{id:FOLLOW,label:'FOLLOW'},{id:CONTINUE,label:'CONTINUE'}];
       if(tab==='favorites')return [{id:SERIES,label:'SERIES'},{id:FOLLOW,label:'FOLLOW'}];
       return [...(cinema&&tab==='log'?[{id:ALL,label:'ALL',pinned:true}]:[]),
         ...shelves(lists,data.shelves).map(name=>({id:SHELF+name,label:name,editable:true})),
-        ...(lists.some(p=>p&&!clean(p.shelf))?[{id:UNSORTED,label:'UNSORTED'}]:[]),
-        ...(cinemaList()&&(category===CONTINUE||progressRows(lists,kind).length)?[{id:CONTINUE,label:'CONTINUE'}]:[])];
+        ...(lists.some(p=>p&&!clean(p.shelf))?[{id:UNSORTED,label:'UNSORTED'}]:[])];
     }
     function ensureCategory(){
+      if(cinemaList()){category=ALL;return;}
       const valid=categories();
       if(!valid.some(c=>c.id===category)){
         if(tab==='event')category=valid[0]?.id||DEFAULT;
@@ -245,12 +247,11 @@
         }
       }
       selectedByTab[tab]=category;
-      if(cinemaList()&&category!==CONTINUE)lastListShelf=category;
     }
     function remember(){
       const url=new URL(win.location.href);
       url.searchParams.set('tab',tab==='queue'?(cinema?'list':'stock'):tab);
-      if(!category||(tab==='event'&&category===meta.eventCategories[0]?.id))url.searchParams.delete('category');
+      if(cinemaList()||!category||(tab==='event'&&category===meta.eventCategories[0]?.id))url.searchParams.delete('category');
       else url.searchParams.set('category',category);
       win.history.replaceState(win.history.state,'',url.href);
     }
@@ -332,7 +333,6 @@
           eventSections(event)+'</div>':'')+'</article>';
     }
     function episodeControl(item,rowAttrs,name){
-      if(item.collected)return '<span class="ma-episode-space" role="img" aria-label="Watched"><span class="ma-episode-ring is-watched"></span></span>';
       const {episode,total,paused}=episodeProgress(item);
       const angle=total?Math.min(345,360*episode/total):episode?90:0;
       const progress=total?episode+' of '+total+' episodes watched':episode+' episodes watched';
@@ -354,8 +354,7 @@
       let displayed=row;
       if(grouped){
         const seasons=series.seasons.filter(season=>season.project===project);
-        const unfinished=cinemaList()&&seasons.find(season=>!season.item.collected);
-        displayed=unfinished||seasons.reduce((recent,season)=>
+        displayed=cinemaList()?seasons.find(season=>!season.item.collected)||row:seasons.reduce((recent,season)=>
           season.item.collected&&clean(season.item.collectedDate)>=clean(recent.item.collectedDate)?season:recent,row);
       }
       const item=displayed.item,itemName=options.getTitle?.(project,item,displayed.index)||item.name||'—';
@@ -366,7 +365,7 @@
       const info=grouped?[season?.number?'Season '+season.number:itemName]:
         cinema?[...(timeline?[]:[item.releaseDate]),
           assignment&&!win.CinemaSeries.splitTitle(itemName)?'Season '+assignment.number:'',item.studio,item.duration]:[item.author,item.publisher,item.format];
-      const inSummary=(tracking()||cinemaList())&&(category===CONTINUE||(!cinema&&category===FOLLOW));
+      const inSummary=tracking()&&(category===CONTINUE||category===FOLLOW);
       const detail=(tab==='log'&&item.collected&&!timeline?[item.collectedDate,...info]:
         inSummary?[project.name!==title?project.name:'',...info]:info).map(clean).filter(Boolean).join(' · ');
       const rating=!cinema&&tab==='log'&&item.collected&&item.rating?'<span class="ma-rating" data-rating="'+esc(item.rating)+'">'+esc(item.rating)+'</span>':'';
@@ -461,7 +460,9 @@
       nav.innerHTML=Object.entries(labels).map(([value,label])=>'<button type="button" data-ma-tab="'+value+'" '+(activeTab===value?'class="active" aria-current="page"':'aria-current="false"')+'>'+label+'</button>').join('');
       const cats=categories();
       const deletableGroup=cats.filter(c=>c.editable||c.id===UNSORTED);
-      const tabs=(cinema&&tab==='event'?listTab(false):'')+cats.map(c=>categoryMarkup(c,deletableGroup.length>1||
+      const tabs=cinemaList()?listTab(true)+meta.eventCategories.map(c=>
+        '<button type="button" class="ma-category" data-ma-action="event-category" data-id="'+esc(c.id)+'" aria-pressed="false">'+esc(c.label)+'</button>').join(''):
+        (cinema&&tab==='event'?listTab(false):'')+cats.map(c=>categoryMarkup(c,deletableGroup.length>1||
         (cinema&&fullList()&&listsOnShelf(getProjects(),c.label).every(emptyList)))).join('');
       const eventLabel=cats.find(c=>c.id===category)?.label;
       const eventHeading=category===DEFAULT&&eventLabel==='LOG'?titles.event:eventLabel||titles.event;
@@ -481,24 +482,22 @@
         const rows=readingFollowRows(getProjects());
         inner=toolbar(meta.headings[filterKey()]||'Follow',rows.length+' 本',null,'')+'<div class="ma-list ma-continue">'+
           (rows.map(row=>titleRow(row.project,row)).join('')||empty('暂无追踪书籍'))+'</div>';
-      }else if((tracking()||cinemaList())&&category===CONTINUE){
+      }else if(tracking()&&category===CONTINUE){
         const rows=progressRows(getProjects(),kind);
-        inner=toolbar(meta.headings[filterKey()]||'Continue',rows.length+' '+(cinema?'部':'本'),null,'')+'<div class="ma-list ma-continue">'+
-          (rows.map(row=>titleRow(row.project,row)).join('')||empty(cinema?'暂无观看进度':'暂无阅读进度'))+'</div>';
+        inner=toolbar(meta.headings[filterKey()]||'Continue',rows.length+' 本',null,'')+'<div class="ma-list ma-continue">'+
+          (rows.map(row=>titleRow(row.project,row)).join('')||empty('暂无阅读进度'))+'</div>';
       }else{
-        const lists=getProjects(),rows=groups(lists,projection(),category,fullList()),count=rows.reduce((n,g)=>n+g.rows.length,0);
+        const lists=getProjects(),rows=groups(lists,projection(),category,fullList()&&!cinemaList()),count=rows.reduce((n,g)=>n+g.rows.length,0);
         const seriesByItem=cinema?win.CinemaSeries?.index(lists,options.getTitle,meta.seriesDetails):null;
         const done=rows.reduce((n,g)=>n+g.done,0),total=rows.reduce((n,g)=>n+g.total,0);
         const summary=cinema?count+' 部':fullList()?done+' / '+total+' 本 · '+Math.max(0,total-done)+' LEFT':count+' 本';
         inner=toolbar(title,summary,'new-project','+ List')+'<div class="ma-list">'+
-          (rows.map(group=>collectionCard(group,seriesByItem)).join('')||empty(fullList()?(cinema?'暂无片单':'暂无书单'):tab==='log'?'暂无记录':'暂无待读'))+'</div>';
+          (rows.map(group=>collectionCard(group,seriesByItem)).join('')||
+          empty(cinemaList()?'暂无待看片目':fullList()?(cinema?'暂无片单':'暂无书单'):tab==='log'?'暂无记录':'暂无待读'))+'</div>';
       }
       const categoryNav='<div class="ma-subnav"><div class="ma-categories'+(categoryArranging?' arranging':'')+'" role="group">'+tabs+'</div>'+
         (editableCategories()?'<button type="button" class="ma-action" data-ma-action="new-category">+ Category</button>':'')+'</div>';
-      const navigation=cinemaList()?'<div class="ma-subnav-stack"><div class="ma-subnav"><div class="ma-event-links" role="group">'+
-        listTab(true)+meta.eventCategories.map(c=>'<button type="button" class="ma-category" data-ma-action="event-category" data-id="'+esc(c.id)+'" aria-pressed="false">'+esc(c.label)+'</button>').join('')+
-        '</div></div>'+categoryNav+'</div>':categoryNav;
-      root.innerHTML=navigation+'<div class="ma-shell">'+inner+'</div>';
+      root.innerHTML=categoryNav+'<div class="ma-shell">'+inner+'</div>';
       const strip=root.querySelector('.ma-categories');
       if(strip)strip.scrollLeft=scrollLeft;
       if(tab==='favorites'&&category===FOLLOW)options.renderFollow?.();
@@ -783,10 +782,9 @@
       if(!cinema||!options.saveViewing||!win.CinemaFollow||working)return;
       const event=eventId&&fresh().events.find(record=>record.id===eventId);
       if(eventId&&!event)return;
-      const lists=ordered(getProjects()),shelf=!eventId&&category.startsWith(SHELF)?category.slice(SHELF.length):'';
-      const local=lists.filter(list=>clean(list.shelf)===shelf);
-      const choices=lists.length?lists:[{id:'',name:shelf||'Viewings',shelf}];
-      let destination=listId||(local.length===1?local[0].id:lists.length===1?lists[0].id:'');
+      const lists=ordered(getProjects()),explicitList=lists.find(list=>list.id===listId);
+      let shelf=explicitList?clean(explicitList.shelf):!eventId&&category.startsWith(SHELF)?category.slice(SHELF.length):'';
+      let destination=explicitList?.id||'';
       let selected=null;
       const candidates=pending?[]:lists.flatMap(project=>arr(project.items).flatMap((item,index)=>{
         const name=clean(item?.name);
@@ -794,23 +792,42 @@
       }));
       const labelFor=list=>list.name+(list.shelf?' · '+list.shelf:'');
       const date=win.CinemaFollow.validDate('day',event?.date)?event.date:win.CinemaFollow.today();
-      const tags=choices.map((list,index)=>'<button type="button" class="techo-tag" data-view-list="'+index+'" aria-pressed="'+(list.id===destination)+'">'+esc(labelFor(list))+'</button>').join('');
       form(event?'Watched at Event':pending?'Add to List':'Log Viewing',input('viewTitle','Title','','text','required autocomplete="off"')+
         '<div class="techo-tags" role="group" aria-label="Existing titles" data-view-matches hidden></div>'+
-        '<div data-view-location><label>List</label><div class="techo-tags techo-tags-scroll" role="group" aria-label="List">'+tags+'</div></div>'+
+        '<div data-view-location><label>Category</label><div class="techo-tags techo-tags-scroll" role="group" aria-label="Category" data-view-categories></div>'+
+        '<label>List</label><div class="techo-tags techo-tags-scroll" role="group" aria-label="List" data-view-lists></div></div>'+
         '<div data-view-record>'+(pending?'':input('viewDate','Date',date,'date','required'))+
         '<label>'+(pending?'Notes':'Review')+'<textarea name="viewReview" rows="3" maxlength="500"></textarea></label></div>',f=>{
-        if(!selected&&!destination&&lists.length)throw Error('Choose a list.');
         const ref=selected&&win.CinemaFollow.sourceRef(selected.project,selected.index);
         const row=options.saveViewing({title:f.elements.viewTitle.value,date:f.elements.viewDate?.value,review:f.elements.viewReview.value,
           eventId,ref,listId:destination,shelf,pending});
         if(event)expanded.add(eventFoldKey(eventId,'watched'));
         else if(!viewingTimeline()){
-          category=clean(row.project.shelf)?SHELF+clean(row.project.shelf):UNSORTED;
+          if(!cinemaList())category=clean(row.project.shelf)?SHELF+clean(row.project.shelf):UNSORTED;
           expanded.add(tab+':'+row.project.id);
         }
       });
       const f=dialog.querySelector('form'),field=f.elements.viewTitle,matches=f.querySelector('[data-view-matches]');
+      function renderTags(container,choices,active,onSelect){
+        container.innerHTML=choices.map(({value,name})=>'<button type="button" class="techo-tag" aria-pressed="'+(value===active)+'">'+esc(name)+'</button>').join('');
+        const buttons=container.querySelectorAll('button');
+        buttons.forEach((button,index)=>{button.onclick=()=>{
+          if(button.getAttribute('aria-pressed')==='true')return;
+          buttons.forEach(tag=>tag.setAttribute('aria-pressed',String(tag===button)));
+          onSelect(choices[index].value);
+        };});
+      }
+      function renderLists(){
+        const local=listsOnShelf(lists,shelf),other=local.find(list=>clean(list.name)===cinemaDefaultList);
+        const choices=[{value:'',name:cinemaDefaultList},...local.filter(list=>list!==other).map(list=>({value:list.id,name:list.name}))];
+        renderTags(f.querySelector('[data-view-lists]'),choices,destination===other?.id?'':destination,value=>{destination=value;});
+      }
+      renderTags(f.querySelector('[data-view-categories]'),['',...shelves(lists,fresh().shelves)].map(value=>({value,name:value||'Unsorted'})),shelf,value=>{
+        shelf=value;
+        destination='';
+        renderLists();
+      });
+      renderLists();
       function renderMatches(){
         const query=field.value.trim().normalize('NFKC').toLowerCase();
         const found=selected?[selected]:query?candidates.filter(row=>row.name.normalize('NFKC').toLowerCase().includes(query)).slice(0,8):[];
@@ -825,11 +842,6 @@
         f.querySelector('[data-view-record]').hidden=!!selected?.item.collected;
       }
       field.oninput=()=>{selected=null;renderMatches();};
-      const buttons=f.querySelectorAll('[data-view-list]');
-      buttons.forEach(button=>{button.onclick=()=>{
-        destination=choices[Number(button.dataset.viewList)].id;
-        buttons.forEach(tag=>tag.setAttribute('aria-pressed',String(tag===button)));
-      };});
     }
     function editProgress(projectId,index){
       if(!options.progressRef||!options.saveProgress)return;
@@ -870,13 +882,18 @@
           button.dataset.id===projectId&&Number(button.dataset.index)===index&&button.dataset.rating===rating);
         const row=title&&[...root.querySelectorAll('.ma-title-row')].find(button=>
           button.dataset.id===projectId&&button.dataset.index===title.dataset.index);
-        (next||row)?.focus({preventScroll:true});
+        const target=next||row;
+        if(target)target.focus({preventScroll:true});
+        else if(action==='add-episode'){
+          const list=[...root.querySelectorAll('[data-ma-action="toggle-project"]')].find(button=>button.dataset.id===projectId);
+          (list||root.querySelector('[data-ma-action="add-pending"]'))?.focus({preventScroll:true});
+        }
       }
     }
     function toggle(set,key){if(set.has(key))set.delete(key);else set.add(key);render();}
     function doAction(action,value,index,event){
       if(action==='category'){category=value;render();remember();win.scrollTo(0,0);}
-      else if(action==='watch-list')navigate('queue',cinemaList()&&category===CONTINUE?lastListShelf:undefined);
+      else if(action==='watch-list')navigate('queue');
       else if(action==='event-category')navigate('event',value);
       else if(action==='new-category')editCategory();
       else if(action==='delete-category')deleteCategory(value);
@@ -1081,7 +1098,7 @@
     }
     function scrollHeldRow(press){
       if(rowPress!==press||!press.held)return;
-      const y=press.lastY,height=win.innerHeight,nav=root.querySelector('.ma-subnav-stack')||root.querySelector('.ma-subnav');
+      const y=press.lastY,height=win.innerHeight,nav=root.querySelector('.ma-subnav');
       const top=Math.max(58,(nav?.getBoundingClientRect().bottom||0)+12),bottom=height-64;
       if(press.moved&&(y<top||y>bottom)){
         const delta=y<top?y-top:y-bottom;
@@ -1255,5 +1272,5 @@
       readFolds:()=>({expanded:[...expanded],memory:[...memory]}),
       exportMetadata:()=>fresh()};
   }
-  return {mount,defaults,metadata,groups,shelves,eventRows,sectionAt,reorderTitles,tabFrom,makeProgress,readProgress,episodeProgress,progressText,progressRows,cinemaRatings,makeReadingProgress,readReadingProgress,readingProgressText,readingFollowRows,readingRef,updateReadingTracking};
+  return {mount,defaults,metadata,groups,shelves,eventRows,sectionAt,reorderTitles,tabFrom,makeProgress,readProgress,episodeProgress,progressText,progressRows,cinemaDefaultList,cinemaRatings,makeReadingProgress,readReadingProgress,readingProgressText,readingFollowRows,readingRef,updateReadingTracking};
 });

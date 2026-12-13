@@ -1822,3 +1822,10 @@ Keep each head and torso about the SAME SIZE as its reference counterpart. Prese
 - Codex 基于 `955c906` 在 `fix/cinema-compact-ratings` 更新 WATCHED 的评分显示与交互。提交见本条所在提交。
 - ALL 时间轴和分类页各行只显示已选标签。点选中的标签可展开五项，展开后可改选或再次点当前标签清除。按 Escape 或离开标签组会收起选项。
 - 61 项相关检查通过。全量 769 项通过，14 项既有失败与改动前相同。桌面和手机浏览器验证了单标签、展开改选、取消评分和刷新后的显示。
+
+## 2026-12-13｜Cinema 片单只展示待看栏目
+
+- Codex 基于 `78b0d03` 在 `fix/cinema-pending-list` 更新 `archive-media.js`、`archive-media.css`、`cinema.html` 及 `tests/archive-media.test.js`、`tests/cinema-follow.test.js`。提交见本条所在提交。
+- 按用户确认的规则，EVENT 顶部用一行放 LIST 与活动分类。LIST 汇总各分类中仍有未看片目的栏目，展开只显示未看片目，进度条按整个栏目计算。最后一部登记已看后，该栏目退出 LIST。旧 LIST 分类和 CONTINUE 链接打开统一的 LIST。
+- 新片目的分类与片单用标签选择。只选分类时，保存会在该分类创建或复用「其他」。显式选择片单或关联已有作品时使用所选记录。沿用现有影视存档键和数据格式。
+- 62 项相关检查通过。全量 770 项通过，14 项既有失败与改动前相同。1280px 桌面和 393px 手机浏览器用隔离记录验证了跨分类汇总、末集完成、同分类复用「其他」、手动选片单、活动关联和刷新。

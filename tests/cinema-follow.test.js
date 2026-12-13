@@ -539,3 +539,27 @@ test('an event marks a title watched once and retains an existing review when it
   assert.ok(r.writes.every(key=>key==='cinema_db'));
   assert.throws(()=>c.saveCinemaViewing({title:'Never watched',date:event.date,eventId:'deleted',listId:p.id}),/Event changed/);
 });
+
+test('a title without a named list uses one Other list in its selected category',()=>{
+  const named={...project(),name:'TV Show',shelf:'美剧'};
+  const r=runtime([named]),c=r.context;
+  c.ArchiveMedia=require('../archive-media.js');
+  const one=c.saveCinemaViewing({title:'Series premiere',shelf:'美剧',pending:true,review:'A trailer'});
+  const two=c.saveCinemaViewing({title:'Finished series',shelf:' 美剧 ',date:'2026-12-13',review:'My review'});
+  const film=c.saveCinemaViewing({title:'A film',shelf:'电影',pending:true});
+  const unsorted=c.saveCinemaViewing({title:'A special',pending:true});
+  assert.equal(one.project.name,'其他');
+  assert.equal(two.project.id,one.project.id);
+  assert.notEqual(film.project.id,one.project.id);
+  assert.notEqual(unsorted.project.id,one.project.id);
+  assert.deepEqual(r.data()[0],named);
+  assert.deepEqual(r.data().slice(1).map(list=>[list.name,list.shelf,list.items.length]),[
+    ['其他','美剧',2],['其他','电影',1],['其他','',1]
+  ]);
+  assert.equal(one.item.note,'A trailer');
+  assert.equal(two.item.collectedDate,'2026-12-13');
+  assert.equal(two.item.checkinNote,'My review');
+  const intentional=c.saveCinemaViewing({title:'Explicitly filed series',listId:named.id,pending:true});
+  assert.equal(intentional.project.id,named.id);
+  assert.equal(r.data().length,4);
+});
