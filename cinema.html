@@ -145,9 +145,15 @@ body:has(#viewItem.active){padding-bottom:0;background:#fff}
 .cinema-checkin-date{display:flex;gap:8px;align-items:center}
 .cinema-checkin-date input{flex:1;min-width:0}
 .cinema-checkin-date button{white-space:nowrap}
+.cinema-checkin-fields{display:grid;gap:12px}
 .cinema-checkin-fields .rating-row{flex-wrap:wrap}
-.cinema-checkin-thoughts{margin-top:12px}
-#checkinThoughts{min-height:120px;resize:vertical}
+.cinema-checkin-destination{display:flex;flex-wrap:wrap;column-gap:12px}
+.cinema-checkin-destination>div{flex:1 1 8rem;min-width:0}
+.cinema-checkin-image{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:10px}
+.modal-bg .cinema-editor .cinema-checkin-image label{margin:0}
+.cinema-checkin-writing{margin-top:16px;padding-top:6px;border-top:1px solid var(--ma-line)}
+.cinema-checkin-writing textarea{display:block;line-height:1.6;field-sizing:content}
+#checkinNote,#checkinThoughts{min-height:clamp(128px,20vh,172px)}
 @media(max-width:390px){.cinema-facts>div{grid-template-columns:53px minmax(0,1fr);gap:5px}.cinema-facts{gap:5px;margin-top:10px}.cinema-seasons{margin-top:10px}}
 @media(max-width:359px){.cinema-record-ratings.rating-row{gap:4px}.cinema-record-ratings .rating-btn{padding-inline:5px}}
 .rating-row{display:flex;gap:6px;margin-top:8px;margin-bottom:4px}
@@ -309,7 +315,6 @@ button.file-label{background:none;font-family:inherit}
   .modal-bg .modal input,.modal-bg .modal textarea{padding:8px 10px}
   .modal-bg .btn-row{justify-content:flex-end;margin-top:16px}
   .modal-bg .btn-row>.btn{flex:0 0 auto;min-width:88px;padding:9px 14px;border-radius:6px;font-size:13px}
-  #checkinNote{height:clamp(132px,22vh,220px);resize:vertical}
 }
 .modal-bg .cinema-editor{
   --editor-inset:20px;
@@ -351,15 +356,14 @@ button.file-label{background:none;font-family:inherit}
 .color-swatch[aria-pressed="true"],.color-swatch:hover{border-color:#d8c29b}
 #inputProjectNewShelf{margin-top:4px}
 #checkinImgLabel{padding:6px 0}
-#checkinImgPreview{width:auto;max-width:100%;max-height:96px}
+#checkinImgPreview{width:auto;max-width:100%;max-height:96px;margin:0}
 @media(min-width:760px){
   .modal-bg .cinema-editor{--editor-inset:24px;max-height:calc(100dvh - 48px);max-width:none}
   #projectModal .cinema-editor{width:min(752px,100%)}
   #checkinModal .cinema-editor{width:min(820px,100%)}
   #itemModal .cinema-editor{width:min(820px,100%)}
-  .cinema-list-form,.cinema-checkin-fields{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:28px}
-  .cinema-checkin-fields{grid-template-columns:minmax(0,2fr) minmax(0,3fr);row-gap:12px}
-  .cinema-checkin-thoughts{grid-column:1/-1;margin-top:0}
+  .cinema-list-form{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:28px}
+  .cinema-checkin-fields{grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:28px}
   .modal-bg .cinema-editor .btn-row{padding-block:12px}
 }
 @media(max-width:599px){
@@ -576,50 +580,58 @@ button.file-label{background:none;font-family:inherit}
 <div class="modal-bg" id="checkinModal">
   <div class="modal cinema-editor" role="dialog" aria-modal="true" aria-labelledby="checkinModalTitle">
     <h2 id="checkinModalTitle">Check In</h2>
-    <div class="cinema-editor-body cinema-checkin-fields" id="checkinEditorFields">
-      <div>
-        <label class="cinema-panel-start" for="checkinItemName">Title</label>
-        <input type="text" id="checkinItemName">
-        <label for="checkinDate">Date</label>
-        <div class="cinema-checkin-date">
-          <input type="date" id="checkinDate">
-          <button class="btn-s" type="button" id="monthOnlyBtn" onclick="toggleMonthOnly()" title="Month only">≈ Month</button>
+    <div class="cinema-editor-body" id="checkinEditorFields">
+      <div class="cinema-checkin-fields">
+        <div>
+          <label class="cinema-panel-start" for="checkinItemName">Title</label>
+          <input type="text" id="checkinItemName">
+          <label for="checkinDate">Date</label>
+          <div class="cinema-checkin-date">
+            <input type="date" id="checkinDate">
+            <button class="btn-s" type="button" id="monthOnlyBtn" onclick="toggleMonthOnly()" title="Month only">≈ Month</button>
+          </div>
+          <input type="hidden" id="monthOnlyFlag" value="0">
+          <label for="checkinPlace">Viewing Place</label>
+          <input type="text" id="checkinPlace" maxlength="200">
+          <div class="cinema-checkin-image">
+            <label for="checkinImgLabel">Image</label>
+            <button type="button" class="ma-action" id="checkinImgLabel">Select image</button>
+            <input type="file" accept="image/*" id="checkinImgInput" onchange="previewCheckinImg(this)" hidden>
+            <img id="checkinImgPreview" class="img-preview" style="display:none" alt="">
+          </div>
         </div>
-        <input type="hidden" id="monthOnlyFlag" value="0">
-        <label for="checkinPlace">Viewing Place</label>
-        <input type="text" id="checkinPlace" maxlength="200">
-        <label>Rating</label>
-        <div class="rating-row" id="ratingRow">
-          <button type="button" class="rating-btn r-love" onclick="pickRating('love')">Love</button>
-          <button type="button" class="rating-btn r-like" onclick="pickRating('like')">Like</button>
-          <button type="button" class="rating-btn r-fine" onclick="pickRating('fine')">Fine</button>
-          <button type="button" class="rating-btn r-dull" onclick="pickRating('dull')">Dull</button>
-          <button type="button" class="rating-btn r-hate" onclick="pickRating('hate')">Hate</button>
-        </div>
-        <input type="hidden" id="ratingValue" value="">
-        <label id="checkinCategoryLabel">Category</label>
-        <div class="techo-tags" id="checkinDestinationCategories" role="group" aria-labelledby="checkinCategoryLabel"></div>
-        <label id="checkinListLabel">List</label>
-        <div class="techo-tags" id="checkinDestinationLists" role="group" aria-labelledby="checkinListLabel"></div>
-        <div id="checkinSectionField" hidden>
-          <label id="checkinSectionLabel">Section</label>
-          <select id="inputCheckinSection" hidden></select>
-          <div class="techo-tags" id="inputCheckinSectionTags" role="group" aria-labelledby="checkinSectionLabel"></div>
+        <div>
+          <label class="cinema-panel-start" id="checkinRatingLabel">Rating</label>
+          <div class="rating-row" id="ratingRow" role="group" aria-labelledby="checkinRatingLabel">
+            <button type="button" class="rating-btn r-love" onclick="pickRating('love')">Love</button>
+            <button type="button" class="rating-btn r-like" onclick="pickRating('like')">Like</button>
+            <button type="button" class="rating-btn r-fine" onclick="pickRating('fine')">Fine</button>
+            <button type="button" class="rating-btn r-dull" onclick="pickRating('dull')">Dull</button>
+            <button type="button" class="rating-btn r-hate" onclick="pickRating('hate')">Hate</button>
+          </div>
+          <input type="hidden" id="ratingValue" value="">
+          <label id="checkinCategoryLabel">Category</label>
+          <div class="techo-tags" id="checkinDestinationCategories" role="group" aria-labelledby="checkinCategoryLabel"></div>
+          <div class="cinema-checkin-destination">
+            <div>
+              <label id="checkinListLabel">List</label>
+              <div class="techo-tags" id="checkinDestinationLists" role="group" aria-labelledby="checkinListLabel"></div>
+            </div>
+            <div id="checkinSectionField" hidden>
+              <label id="checkinSectionLabel">Section</label>
+              <select id="inputCheckinSection" hidden></select>
+              <div class="techo-tags" id="inputCheckinSectionTags" role="group" aria-labelledby="checkinSectionLabel"></div>
+            </div>
+          </div>
         </div>
       </div>
-      <div>
-        <label class="cinema-panel-start" for="checkinNote">Review</label>
-        <textarea id="checkinNote" maxlength="500"></textarea>
+      <div class="cinema-checkin-writing">
         <label for="checkinTitleNote">Notes</label>
         <textarea id="checkinTitleNote" rows="2"></textarea>
-        <label for="checkinImgLabel">Image</label>
-        <button type="button" class="ma-action" id="checkinImgLabel">Select image</button>
-        <input type="file" accept="image/*" id="checkinImgInput" onchange="previewCheckinImg(this)" hidden>
-        <img id="checkinImgPreview" class="img-preview" style="display:none" alt="">
-      </div>
-      <div class="cinema-checkin-thoughts">
+        <label for="checkinNote">Review</label>
+        <textarea id="checkinNote" rows="6" maxlength="500"></textarea>
         <label for="checkinThoughts">Thoughts</label>
-        <textarea id="checkinThoughts" rows="5"></textarea>
+        <textarea id="checkinThoughts" rows="6"></textarea>
       </div>
     </div>
     <div class="btn-row">
