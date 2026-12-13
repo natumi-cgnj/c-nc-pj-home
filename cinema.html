@@ -1217,7 +1217,14 @@ function prepareCheckinModal(){
   document.getElementById('checkinImgInput').value='';
   openModal('checkinModal');
 }
-function previewCheckinImg(input){if(!input.files||!input.files[0])return;optimizedImageDataUrl(input.files[0],1000).then(d=>{const p=document.getElementById('checkinImgPreview');p.dataset.source=d;p.src=d;p.style.display='block';}).catch(()=>showToast((globalThis.AppLanguage?.ui('图片读取失败') ?? ('图片读取失败'))));}
+function previewCheckinImg(input){
+  const file=input.files?.[0],draft=checkinDraft;if(!file||!draft)return;
+  optimizedImageDataUrl(file,1000).then(data=>{
+    if(checkinDraft!==draft||input.files?.[0]!==file)return;
+    const preview=document.getElementById('checkinImgPreview');
+    preview.dataset.source=data;preview.src=data;preview.style.display='block';
+  }).catch(()=>{if(checkinDraft===draft)showToast(followUi('图片读取失败'));});
+}
 function checkinSnapshot(item){
   return JSON.stringify([item.name,item.collected,item.collectedDate,item.checkinNote,item.checkinImg,item.rating]);
 }
@@ -1235,14 +1242,14 @@ async function saveCheckin(){
   try{
     const stableId=draft.ref.itemId||gid();
     if(cImg.startsWith('data:')&&window.CloudSync){
-      try{cImg=await CloudSync.uploadDataUrl(cImg,`cinema/${draft.ref.projectId}_${stableId}_checkin.${imagePathExt(cImg)}`);}catch(e){}
+      try{cImg=await CloudSync.uploadDataUrl(cImg,`cinema/${draft.ref.projectId}_${stableId}_checkin_${gid()}.${imagePathExt(cImg)}`);}catch(e){}
     }
     if(checkinDraft!==draft||!document.getElementById('checkinModal').classList.contains('show'))return;
     const latest=latestCinema(),found=CinemaFollow.locate(latest,draft.ref);
     if(!found||checkinSnapshot(found.item)!==draft.before)throw Error('Viewing record changed. Reopen it to edit.');
     const {project,index,item}=found;
     if(checkinName)item.name=checkinName;
-    Object.assign(item,{id:stableId,collected:true,collectedDate:dateVal,checkinNote:noteVal,rating});
+    Object.assign(item,{id:item.id||stableId,collected:true,collectedDate:dateVal,checkinNote:noteVal,rating});
     if(editing||cImg)item.checkinImg=cImg;
     localStorage.setItem(SK,JSON.stringify(latest));projects=latest;
     curProjectId=project.id;curItemIdx=index;checkinDraft=null;
@@ -1365,7 +1372,14 @@ function openEditItem(){
   document.getElementById('itemDeleteBtn').style.display='';
   renderItemSectionSelect(p,getItemSectionIndex(p,curItemIdx));renderCinemaSeriesFields(item);openModal('itemModal');
 }
-function previewItemImg(input){if(!input.files||!input.files[0])return;optimizedImageDataUrl(input.files[0],1000).then(d=>{const p=document.getElementById('itemImgPreview');p.dataset.source=d;p.src=d;p.style.display='block';}).catch(()=>showToast((globalThis.AppLanguage?.ui('图片读取失败') ?? ('图片读取失败'))));}
+function previewItemImg(input){
+  const file=input.files?.[0],draft=itemEditDraft;if(!file||!draft)return;
+  optimizedImageDataUrl(file,1000).then(data=>{
+    if(itemEditDraft!==draft||input.files?.[0]!==file)return;
+    const preview=document.getElementById('itemImgPreview');
+    preview.dataset.source=data;preview.src=data;preview.style.display='block';
+  }).catch(()=>{if(itemEditDraft===draft)showToast(followUi('图片读取失败'));});
+}
 async function saveItem(){
   const draft=itemEditDraft,original=getProject(draft?.projectId);if(!draft||!original||savingItem)return;
   const selectedSection=getSelectedItemSection(original);
@@ -1378,7 +1392,7 @@ async function saveItem(){
       document.getElementById('inputSeasonNumber').value,document.getElementById('inputStandalone').checked);
     const stableId=draft.ref?.itemId||gid();
     if(img.startsWith('data:')&&window.CloudSync){
-      try{img=await CloudSync.uploadDataUrl(img,`cinema/${draft.projectId}_${stableId}.${imagePathExt(img)}`);}catch(e){}
+      try{img=await CloudSync.uploadDataUrl(img,`cinema/${draft.projectId}_${stableId}_${gid()}.${imagePathExt(img)}`);}catch(e){}
     }
     if(itemEditDraft!==draft||!document.getElementById('itemModal').classList.contains('show'))return;
     const latest=latestCinema(),project=latest.find(list=>list.id===draft.projectId);
@@ -1388,7 +1402,7 @@ async function saveItem(){
     }
     const item=found?.item||{collected:false,collectedDate:null,checkinNote:'',checkinImg:''};
     const oldSection=found?getItemSectionIndex(project,found.index):-1;
-    Object.assign(item,fields,{id:stableId});
+    Object.assign(item,fields,{id:item.id||stableId});
     if(!found&&!fields.name)item.name='Title '+(project.items.length+1);
     if(img||!found)item.img=img;
     if(series===undefined)delete item.series;

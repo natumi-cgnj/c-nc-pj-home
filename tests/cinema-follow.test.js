@@ -346,3 +346,22 @@ test('Cinema opens a series detail and edits only the chosen season across lists
   r.get('itemBackBtn').onclick();
   assert.equal(r.get('viewHome').classList.contains('active'),true);
 });
+
+test('saving a viewing photo keeps an ID added by sync while the upload was pending',async()=>{
+  const p=project();delete p.items[0].id;
+  const r=runtime([p]),c=r.context;
+  let finishUpload;
+  c.CloudSync={uploadDataUrl:(_data,path)=>new Promise(resolve=>{finishUpload=()=>resolve('cloud://fixture/'+path);})};
+  c.openProject('p');c.openItem(0);c.openEditCheckin();
+  const preview=r.get('checkinImgPreview');
+  preview.style.display='block';
+  preview.dataset.source='data:image/png;base64,AA==';
+  const saving=c.saveCheckin();
+  const synced=r.data();
+  synced[0].items[0].id='assigned-by-sync';
+  r.values.set('cinema_db',JSON.stringify(synced));
+  finishUpload();await saving;
+  const saved=r.data()[0].items[0];
+  assert.equal(saved.id,'assigned-by-sync');
+  assert.match(saved.checkinImg,/_checkin_p_.*\.png$/);
+});
