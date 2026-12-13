@@ -190,6 +190,9 @@ test('Cinema keeps complete lists under Events, ratings in Watched, and Follow u
  assert.match(s.root.innerHTML,/<strong>A1<\/strong>[\s\S]*<strong>B2<\/strong>/);
  assert.doesNotMatch(s.root.innerHTML,/<strong>A2<\/strong>|<strong>Title 3<\/strong>/);
  assert.equal((s.root.innerHTML.match(/class="ma-rating-options"/g)||[]).length,2);
+ assert.match(s.root.innerHTML,/class="ma-rating-options" role="group" aria-label="Rating — A1"/);
+ assert.match(s.root.innerHTML,/class="ma-rating-options" data-rating-collapsed role="group" aria-label="Rating — B2"/);
+ assert.match(s.root.innerHTML,/data-rating="love" aria-pressed="true" aria-expanded="false">Love/);
  assert.doesNotMatch(s.root.innerHTML,/ma-episode-ring|ma-watch-state/);
  s.controller.navigate('event');
  assert.match(s.root.innerHTML,/>LIST<\/button>[\s\S]*>LOG<\/button>/);

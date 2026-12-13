@@ -342,10 +342,11 @@
         (episode&&total===null?'<span class="ma-episode-number">'+episode+'</span>':'')+'</span></button>';
     }
     function ratingControls(item,rowAttrs,name){
-      return '<div class="ma-rating-options" role="group" aria-label="'+esc('Rating — '+name)+'">'+Object.entries(cinemaRatings).map(([rating,label])=>{
+      const collapsed=Object.hasOwn(cinemaRatings,item.rating)?' data-rating-collapsed':'';
+      return '<div class="ma-rating-options"'+collapsed+' role="group" aria-label="'+esc('Rating — '+name)+'">'+Object.entries(cinemaRatings).map(([rating,label])=>{
         const selected=item.rating===rating;
         return '<button type="button" class="rating-btn r-'+rating+(selected?' active':'')+'" data-ma-action="rate-title"'+rowAttrs+
-          ' data-rating="'+rating+'" aria-pressed="'+selected+'">'+label+'</button>';
+          ' data-rating="'+rating+'" aria-pressed="'+selected+'"'+(selected?' aria-expanded="false"':'')+'>'+label+'</button>';
       }).join('')+'</div>';
     }
     function titleRow(project,row,series){
@@ -848,6 +849,10 @@
       f.querySelectorAll('.ma-tag').forEach(button=>{button.onclick=()=>{f.elements.paused.value=button.dataset.value;
         f.querySelectorAll('.ma-tag').forEach(tag=>{tag.classList.toggle('active',tag===button);tag.setAttribute('aria-pressed',String(tag===button));});};});
     }
+    function setRatingExpanded(button,expanded){
+      button.closest('.ma-rating-options').toggleAttribute('data-rating-collapsed',!expanded);
+      button.setAttribute('aria-expanded',String(expanded));
+    }
     function updateCinemaRow(projectId,index,control){
       const project=getProjects().find(entry=>entry?.id===projectId),item=project?.items?.[index];
       const ref=item&&options.progressRef?.(project,index);
@@ -1185,6 +1190,11 @@
         suppressCategoryClick=false;suppressRowClick=false;event.preventDefault();return;
       }
       if(action==='category'&&element.dataset.maEditable){categoryTap(value,event);return;}
+      if(action==='rate-title'&&element.getAttribute('aria-expanded')==='false'){
+        setRatingExpanded(element,true);
+        element.focus({preventScroll:true});
+        return;
+      }
       if(action==='add-episode'||action==='rate-title'){updateCinemaRow(value,Number(index),element);return;}
       doAction(action,value,element.dataset.openIndex??index,event);
     });
@@ -1200,7 +1210,22 @@
       }
       else if(event.target.closest('[data-ma-heading]'))editHeading();
     });
+    root.addEventListener('focusout',event=>{
+      const group=event.target.closest('.ma-rating-options');
+      if(!group||group.contains(event.relatedTarget))return;
+      const button=group.querySelector('[aria-expanded="true"]');
+      if(button)setRatingExpanded(button,false);
+    });
     root.addEventListener('keydown',event=>{
+      if(event.key==='Escape'){
+        const button=event.target.closest('.ma-rating-options')?.querySelector('[aria-expanded="true"]');
+        if(button){
+          event.preventDefault();
+          setRatingExpanded(button,false);
+          button.focus({preventScroll:true});
+          return;
+        }
+      }
       if(event.key==='F2'){
         if(event.target.matches('[data-ma-editable]')){event.preventDefault();editCategory(event.target.dataset.id);return;}
         if(event.target.matches('[data-ma-heading]')){event.preventDefault();editHeading();return;}

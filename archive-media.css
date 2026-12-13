@@ -193,6 +193,7 @@ body #viewHome.ma-enabled.active{background:#fff;min-height:calc(100dvh - 62px);
 .ma-rating-options{display:flex;justify-content:flex-end;align-items:center;flex:0 0 auto;gap:5px;max-width:52%;flex-wrap:wrap;padding:8px 0}
 .ma-rating-options .rating-btn{min-height:29px;padding:4px 7px;letter-spacing:0}
 .ma-rating-options .rating-btn:not(.active){color:#847b70}
+.ma-rating-options[data-rating-collapsed] .rating-btn[aria-pressed="false"]{display:none}
 .ma-progress-action{display:flex;flex:0 0 auto;flex-direction:column;align-items:flex-end;justify-content:center;gap:4px;min-height:44px;max-width:42%;padding:8px 0 8px 8px;border:0;background:none;color:var(--ma-faint);font:inherit;font-size:11px;line-height:1.4;letter-spacing:.35px;text-align:right;cursor:pointer;touch-action:manipulation}
 .ma-progress-action.tracked{color:var(--ma-accent);font-variant-numeric:tabular-nums}
 .ma-progress-action.paused{color:var(--ma-muted)}
