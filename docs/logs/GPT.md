@@ -1753,3 +1753,10 @@ Keep each head and torso about the SAME SIZE as its reference counterpart. Prese
 - Codex 基于 `c19e426` 在 `fix/techo-rename-hover` 更新 `stationery-events.js`、`techo-inventory.js`、`techo.html` 和现有的交互检查。提交见本条所在提交。
 - 去掉 EVENT 的 SHOPPING 子分组、STOCK 和 SYSTEM 栏目以及旧图鉴分栏上的双击提示。双击标题进入编辑，SHOPPING 子分组和库存栏目也支持 F2。变更限于 Techo 的改名提示。
 - 128 项相关检查通过，验证了渲染后的标题和双击改名。全量 14 项基线失败与改动前相同。
+
+## 2026-12-13｜Cinema 剧集详情与分季记录
+
+- Codex 基于 `539e8eb` 更新 `main` 的 `cinema.html`、`cinema-series.js`、`archive-media.js` 和对应检查。提交见本条所在提交。
+- 影视片单为同一剧集显示一个入口，电影和单条记录也可打开详情。封面在左，剧名、资料和季选择在右。切季只更新下方的观影进度、打卡、评价、感想、图片与备注。追更继续沿用各季的记录。
+- 常见季名和已有追更关联在读取时组合展示。编辑片目可补填剧名与季数，也可指定为独立条目。详情菜单可添加一季。原片目 ID、打卡、进度和存档键继续沿用，打开列表或切换季度时不写入存档。
+- 47 项影视、读书与手机返回检查通过。全量 755 项通过，14 项既有失败与改动前相同。用隔离记录在 1280px 和 393px 浏览器视口验证封面布局、切季、分季保存、新增季度与返回片单。

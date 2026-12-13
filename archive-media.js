@@ -38,21 +38,27 @@
   }
   // Preserve the original section membership and title order without a
   // separate management page. A stale drag never overwrites cloud changes.
-  function reorderTitles(projects,projectId,from,to,expected){
+  function reorderTitles(projects,projectId,from,to,expected,moving=[from]){
     if(!Array.isArray(projects))throw Error('列表无法读取，请刷新');
     const next=copy(projects),project=next.find(p=>p?.id===projectId);
     if(!project||!Array.isArray(project.items)||JSON.stringify(project.items)!==expected)throw Error('列表已更新，请重新打开');
     const items=project.items;
     if(!Number.isInteger(from)||!Number.isInteger(to)||!items[from]||!items[to])throw Error('列表已更新，请重新打开');
-    if(from===to)return next;
-    const fromSection=sectionAt(project,from).index,toSection=sectionAt(project,to).index;
-    if(fromSection>=0&&toSection>=0&&fromSection!==toSection){
-      project.sections[fromSection].count=Math.max(0,(parseInt(project.sections[fromSection].count,10)||0)-1);
-      project.sections[toSection].count=(parseInt(project.sections[toSection].count,10)||0)+1;
+    const sources=new Set(moving);
+    if(!sources.has(from)||[...sources].some(index=>!Number.isInteger(index)||!items[index]))throw Error('列表已更新，请重新打开');
+    if(from===to||sources.has(to))return next;
+    const toSection=sectionAt(project,to).index;
+    const sourceSections=[...sources].map(index=>sectionAt(project,index).index);
+    for(const fromSection of sourceSections){
+      if(fromSection===toSection)continue;
+      if(fromSection>=0)project.sections[fromSection].count=Math.max(0,(parseInt(project.sections[fromSection].count,10)||0)-1);
+      if(toSection>=0)project.sections[toSection].count=(parseInt(project.sections[toSection].count,10)||0)+1;
     }
-    items.splice(to,0,items.splice(from,1)[0]);
-    items.forEach((item,index)=>{if(item&&(!clean(item.name)||/^(?:Title \d+|影片\d+)$/.test(clean(item.name))))item.name='Title '+(index+1);});
-    project.count=items.length;return next;
+    const insertion=to-[...sources].filter(index=>index<to).length+(from<to?1:0);
+    project.items=items.filter((_item,index)=>!sources.has(index));
+    project.items.splice(insertion,0,...items.filter((_item,index)=>sources.has(index)));
+    project.items.forEach((item,index)=>{if(item&&(!clean(item.name)||/^(?:Title \d+|影片\d+)$/.test(clean(item.name))))item.name='Title '+(index+1);});
+    project.count=project.items.length;return next;
   }
   function groups(projects,tab,category=ALL){
     const shelf=String(category??'').startsWith(SHELF)?String(category).slice(SHELF.length):null;
@@ -278,14 +284,24 @@
         '<span>'+esc(progress?progressFormatter(progress):cinema?'EP +':'P. +')+'</span>'+(progress?.paused?'<small>ON HOLD</small>':'')+'</button>';
       return '<div class="ma-title-line">'+main+marker+'</div>';
     }
-    function collectionCard(group){
+    function seriesRow(project,row,series){
+      const total=series.seasons.length,watched=series.seasons.filter(season=>season.item.collected).length;
+      return '<button type="button" class="ma-title-row" data-ma-action="open-title" data-id="'+esc(project.id)+'" data-index="'+row.index+'">'+
+        imageMarkup(win.CinemaSeries.cover(series),'','ma-title-cover')+'<span class="ma-title-copy"><strong>'+esc(series.title)+'</strong></span>'+
+        '<span class="ma-total ma-series-count" aria-label="'+watched+' of '+total+' recorded seasons watched">'+watched+' / '+total+'</span></button>';
+    }
+    function collectionCard(group,seriesByItem){
       const {project,rows,total,done}=group,pid=esc(project.id),open=expanded.has(tab+':'+project.id),count=tab==='log'?done:total-done;
       const countMarkup=fullList()?'<span class="ma-total ma-list-progress"><span>'+done+' / '+total+'</span><small>'+Math.max(0,total-done)+' LEFT</small></span>':'<span class="ma-total">'+esc(count)+'</span>';
       let contents='',previous=-2;
       if(open){
+        const shown=new Set();
         for(const row of rows){
+          const series=seriesByItem?.get(row.item),multiple=series?.seasons.length>1;
+          if(multiple&&shown.has(series))continue;
           if(row.section.index!==previous){previous=row.section.index;if(row.section.name&&row.section.name.toLocaleLowerCase()!=='all')contents+='<div class="ma-section-label">'+esc(row.section.name)+'</div>';}
-          contents+=titleRow(project,row);
+          contents+=multiple?seriesRow(project,row,series):titleRow(project,row);
+          if(multiple)shown.add(series);
         }
       }
       return '<article class="ma-entry ma-collection"><div class="project-row ma-row ma-collection-row" role="button" tabindex="0" data-ma-action="toggle-project" data-id="'+pid+'" title="Double-click to edit" aria-keyshortcuts="F2" aria-expanded="'+open+'">'+
@@ -324,11 +340,12 @@
         inner=toolbar(meta.headings[filterKey()]||'Continue',rows.length+' '+(cinema?'部':'本'),null,'')+'<div class="ma-list ma-continue">'+
           (rows.map(row=>titleRow(row.project,row)).join('')||empty(cinema?'暂无观看进度':'暂无阅读进度'))+'</div>';
       }else{
-        const rows=groups(getProjects(),projection(),category),count=rows.reduce((n,g)=>n+g.rows.length,0);
+        const lists=getProjects(),rows=groups(lists,projection(),category),count=rows.reduce((n,g)=>n+g.rows.length,0);
+        const seriesByItem=cinema?win.CinemaSeries?.index(lists,options.getTitle):null;
         const done=rows.reduce((n,g)=>n+g.done,0),total=rows.reduce((n,g)=>n+g.total,0);
         const summary=fullList()?done+' / '+total+' '+(cinema?'部':'本')+' · '+Math.max(0,total-done)+' LEFT':count+' 本';
         inner=toolbar(title,summary,'new-project','+ List')+'<div class="ma-list">'+
-          (rows.map(collectionCard).join('')||empty(fullList()?(cinema?'暂无片单':'暂无书单'):tab==='log'?'暂无记录':'暂无待读'))+'</div>';
+          (rows.map(group=>collectionCard(group,seriesByItem)).join('')||empty(fullList()?(cinema?'暂无片单':'暂无书单'):tab==='log'?'暂无记录':'暂无待读'))+'</div>';
       }
       root.innerHTML='<div class="ma-subnav"><div class="ma-categories'+(categoryArranging?' arranging':'')+'" role="group">'+tabs+'</div>'+
         (tracking()?'':'<button type="button" class="ma-action" data-ma-action="new-category">+ Category</button>')+'</div><div class="ma-shell">'+inner+'</div>';

@@ -58,7 +58,7 @@ test('Book and Cinema share the new three-tab layout and their cloud/backup stat
   assert.match(html,/id="mediaArchiveNav"/);
   assert.match(html,new RegExp("const SK='"+key+"_db'"));
   assert.match(html,/ArchiveMedia\.mount/);
-  assert.match(html,/archiveItemOrigin\?goHome:returnToDetail/);
+  assert.match(html,page==='cinema'?/if\(archiveItemOrigin\|\|archiveHomeActive\(\)\)\{goHome\(\);return;\}/:/archiveItemOrigin\?goHome:returnToDetail/);
   assert.match(html,/JSON\.stringify\(mediaArchive\?\{version:1,projects,archive:mediaArchive\.exportMetadata\(\)\}/);
  }
  const sync=fs.readFileSync(path.join(root,'cloud-sync.js'),'utf8');
@@ -80,7 +80,7 @@ test('Archive vertical pairs retain Book above Cinema, Doll above Techo and Etc.
 
 // Exercise the real shared renderer and event handlers, without a logged-in
 // browser, live data, or a dependency on a platform-specific display server.
-function surface(kind,seed=[],archive=null,url='https://unit.test/'+kind+'.html'){
+function surface(kind,seed=[],archive=null,url='https://unit.test/'+kind+'.html',CinemaSeries){
   const writes=[],values=new Map(),actions=[],listeners={};
   if(archive)values.set(kind+'_archive_v1',JSON.stringify(archive));
   let current=new URL(url),dialog,dropTarget=null,html='',strip;
@@ -90,7 +90,7 @@ function surface(kind,seed=[],archive=null,url='https://unit.test/'+kind+'.html'
       contains:name=>names.has(name),toggle:(name,on)=>on?names.add(name):names.delete(name)};
   };
   const home={classList:classes()};
-  const win={get location(){return current;},history:{state:null,replaceState(_state,_title,url){current=new URL(url);}},
+  const win={CinemaSeries,get location(){return current;},history:{state:null,replaceState(_state,_title,url){current=new URL(url);}},
     requestAnimationFrame:fn=>fn(),scrollTo(){},confirm:()=>true,addEventListener(name,cb){listeners['win:'+name]=cb;}};
   class Control{
     constructor(value=''){this.value=value;this.dataset={};this.hidden=false;this.disabled=false;this.textContent='';}
@@ -439,11 +439,35 @@ test('Book and Cinema columns open inline, hide only the default all heading, ke
     assert.equal(v.writes.length,0);
     const html=fs.readFileSync(path.join(root,kind+'.html'),'utf8');
     assert.match(html,/manageProject:openArchiveProjectEditor/);
-    assert.match(html,/openTitle:openArchiveTitleEditor/);
-    assert.match(html,/id="archiveTitleTools"/);
+    if(kind==='cinema'){
+      assert.match(html,/openTitle:openArchiveTitle,/);
+      assert.match(html,/id="cinemaSeasonRecord"/);
+    }else{
+      assert.match(html,/openTitle:openArchiveTitleEditor/);
+      assert.match(html,/id="archiveTitleTools"/);
+    }
   }
   const css=fs.readFileSync(path.join(root,'archive-media.css'),'utf8');
   assert.match(css,/\.ma-child-list\{border-left:1px solid var\(--ma-rule\)/);
+});
+
+test('a series appears once in its list while a tracked season keeps its exact progress entry',()=>{
+  const items=[{id:'first',name:'案件 第一季',collected:true},
+    {id:'movie',name:'A film',collected:true},
+    {id:'second',name:'案件 S2',watchProgress:{episode:2,total:8}}];
+  const source=[{id:'p',name:'TV',shelf:'Drama',items}];
+  const v=surface('cinema',source,null,'https://unit.test/cinema.html',require('../cinema-series.js'));
+  v.dispatch('toggle-project','p');
+  assert.equal((v.root.innerHTML.match(/data-ma-action="open-title"/g)||[]).length,2);
+  assert.match(v.root.innerHTML,/<strong>案件<\/strong>/);
+  assert.match(v.root.innerHTML,/1 \/ 2/);
+  const result=require('../archive-media.js').reorderTitles(source,'p',0,1,JSON.stringify(items),[0,2]);
+  assert.deepEqual(result[0].items.map(item=>item.id),['movie','first','second']);
+  v.controller.navigate('queue','continue');
+  assert.match(v.root.innerHTML,/<strong>案件 S2<\/strong>/);
+  assert.match(v.root.innerHTML,/EP 02 \/ 08/);
+  v.dispatch('open-title','p','2');assert.deepEqual(v.actions.at(-1),['open-title','p',2]);
+  assert.equal(v.writes.length,0);
 });
 
 test('long-press reorders titles within a full list without opening an editor and keeps sections and records',async()=>{

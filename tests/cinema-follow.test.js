@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const test = require('node:test');
 const model = require('../cinema-follow.js');
+const seriesModel = require('../cinema-series.js');
 const html = fs.readFileSync(require.resolve('../cinema.html'), 'utf8');
 const clone = value => JSON.parse(JSON.stringify(value));
 function item(id, name, collected = true) {
@@ -113,7 +114,7 @@ function runtime(seed=[project()],page='cinema') {
     querySelectorAll:selector=>selector==='.view'?[...els.values()].filter(e=>e.classList.contains('view')):[],
     querySelector:selector=> selector.includes('.show')?[...els.values()].find(e=>e.classList.contains('show')&&(/Modal|Sheet|confirmBg/.test(e.id)))||null:null };
   const localStorage={getItem:k=>values.get(k)||null,setItem:(k,v)=>{writes.push(k);values.set(k,v);}};
-  const context=vm.createContext({console,document,localStorage,CinemaFollow:model,scrollY:0,scrollTo(){},
+  const context=vm.createContext({console,document,localStorage,CinemaFollow:model,CinemaSeries:seriesModel,scrollY:0,scrollTo(){},
     requestAnimationFrame:fn=>fn(),setTimeout:()=>1,clearTimeout(){},navigator:{},
     addEventListener:(name,fn)=>events[name]=fn, AppLanguage:{ui:s=>s,setText:(node,s)=>{node.textContent=s;}}});
   context.window=context;
@@ -127,7 +128,7 @@ test('actual page: watched title -> track next season -> overview -> watchlist -
   assert.equal(r.writes.length,0,'opening old records does not write or migrate them');
   assert.equal(r.get('cinemaFollowSummary').textContent,'暂无追更记录');
   c.openProject('p');c.openItem(0);
-  assert.match(r.get('itemContent').innerHTML,/追踪下一季/);
+  assert.match(r.get('cinemaSeasonRecord').innerHTML,/追踪下一季/);
   c.openCurrentFollow();
   assert.ok(r.get('followModal').classList.contains('show'));
   assert.equal(r.get('followTitle').value,'Example Season 2');
@@ -139,7 +140,7 @@ test('actual page: watched title -> track next season -> overview -> watchlist -
   assert.equal(r.data()[0].items[0].nextSeason.value,'2099-05');
   assert.equal(r.data()[0].items.length,3);
   assert.equal(r.data()[0].items[0].checkinNote,'original review');
-  assert.match(r.get('itemContent').innerHTML,/Example Season 2/);
+  assert.match(r.get('cinemaSeasonRecord').innerHTML,/Example Season 2/);
   c.goHome();assert.match(r.get('cinemaFollowSummary').textContent,/追更 1 项/);
   c.openFollowView();assert.ok(r.get('viewFollow').classList.contains('active'));
   assert.match(r.get('cinemaFollowList').innerHTML,/2099-05/);
@@ -198,7 +199,7 @@ test('production episode-progress writes merge against latest cinema data, not a
   seed.items[1].nextSeason=plan('Another S2','year','2028');
   const r=runtime([seed]),c=r.context;c.ArchiveMedia=require('../archive-media.js');
   c.openProject('p');c.openItem(1);
-  assert.match(r.get('itemContent').innerHTML,/\+ Episode/);
+  assert.match(r.get('cinemaSeasonRecord').innerHTML,/\+ Episode/);
   const ref=model.sourceRef(seed,1);
   const remote=r.data();remote[0].items[2].note='other device edit';remote[0].items[1].note='new note';
   r.values.set('cinema_db',JSON.stringify(remote));
@@ -208,7 +209,7 @@ test('production episode-progress writes merge against latest cinema data, not a
   assert.equal(saved.items[1].note,'new note');assert.equal(saved.items[2].note,'other device edit');
   assert.deepEqual(saved.items[1].nextSeason,seed.items[1].nextSeason);
   assert.equal(saved.items[1].collected,false);
-  assert.match(r.get('itemContent').innerHTML,/EP 04 \/ 10/);assert.match(r.get('itemContent').innerHTML,/ON HOLD/);
+  assert.match(r.get('cinemaSeasonRecord').innerHTML,/EP 04 \/ 10/);assert.match(r.get('cinemaSeasonRecord').innerHTML,/ON HOLD/);
   assert.throws(()=>c.commitWatchProgress(ref,'null',{episode:5,total:10,paused:false}),/其他设备更新/);
   c.commitWatchProgress(ref,JSON.stringify(saved.items[1].watchProgress),{episode:10,total:10,paused:false});
   assert.equal(r.data()[0].items[1].collected,false,'the last episode does not replace manual check-in');
@@ -218,11 +219,11 @@ test('production episode-progress writes merge against latest cinema data, not a
   assert.ok(r.writes.every(key=>key==='cinema_db'));
 });
 
-test('actual Cinema and Book editors open directly on the archive and keep metadata, progress and check-ins together',async()=>{
+test('the Book editor keeps metadata, progress and check-ins together on the archive',async()=>{
   const archiveModel=require('../archive-media.js');
-  for(const page of ['cinema','reading']){
+  for(const page of ['reading']){
     const p=project();p.shelf='TV';p.items[1].collected=false;p.items[1].collectedDate=null;
-    if(page==='reading')for(const i of p.items){i.author='Author';i.publisher='Publisher';i.format='Paper';}
+    for(const i of p.items){i.author='Author';i.publisher='Publisher';i.format='Paper';}
     const r=runtime([p],page),c=r.context,key=page+'_db';
     c.ArchiveMedia=archiveModel;
     vm.runInContext('mediaArchive={render(){},isFollowing(){return false;},afterNewProject(){},editProgress(){}}',c);
@@ -238,20 +239,19 @@ test('actual Cinema and Book editors open directly on the archive and keep metad
     assert.equal(r.get('viewHome').classList.contains('active'),true);
     assert.equal(r.get('viewItem').classList.contains('active'),false);
     assert.equal(r.get('inputItemName').value,'Another');
-    assert.match(r.get('archiveTitleTools').innerHTML,page==='cinema'?/\+ Episode/:/\+ Page/);
+    assert.match(r.get('archiveTitleTools').innerHTML,/\+ Page/);
     assert.match(r.get('archiveTitleTools').innerHTML,/Check In/);
     r.get('inputItemNote').value='Draft not saved yet';
     const latest=r.data();latest[0].items[2].note='Remote note';
-    if(page==='cinema')latest[0].items[1].studio='Remote studio';else latest[0].items[1].publisher='Remote publisher';
+    latest[0].items[1].publisher='Remote publisher';
     r.values.set(key,JSON.stringify(latest));
-    if(page==='cinema')c.commitWatchProgress(model.sourceRef(p,1),'null',{episode:3,total:8,paused:true});
-    else c.commitReadingProgress(archiveModel.readingRef(p,1),'null',{page:30,total:100,paused:true});
+    c.commitReadingProgress(archiveModel.readingRef(p,1),'null',{page:30,total:100,paused:true});
     assert.equal(r.get('inputItemNote').value,'Draft not saved yet','nested progress does not discard unsaved fields');
-    assert.match(r.get('archiveTitleTools').innerHTML,page==='cinema'?/EP 03 \/ 08/:/P\. 30 \/ 100/);
-    assert.equal(r.get('inputItemStudio').value,page==='cinema'?'Remote studio':'Remote publisher');
+    assert.match(r.get('archiveTitleTools').innerHTML,/P\. 30 \/ 100/);
+    assert.equal(r.get('inputItemStudio').value,'Remote publisher');
     await c.saveItem();
     let saved=r.data()[0];assert.equal(saved.items[1].note,'Draft not saved yet');assert.equal(saved.items[2].note,'Remote note');
-    assert.equal(page==='cinema'?saved.items[1].watchProgress.episode:saved.items[1].readingProgress.page,page==='cinema'?3:30);
+    assert.equal(saved.items[1].readingProgress.page,30);
     assert.equal(r.get('itemModal').classList.contains('show'),false);
     assert.equal(r.get('viewHome').classList.contains('active'),true);
     c.openArchiveTitleEditor('p',1);c.openCheckin();
@@ -274,26 +274,75 @@ test('actual Cinema and Book editors open directly on the archive and keep metad
   }
 });
 
-test('next-season tracking from the direct Cinema editor stays on the list and preserves a pending title draft',()=>{
-  const p=project(),r=runtime([p]),c=r.context;
+test('legacy season labels and follow links group only compatible records',()=>{
+  const first=item('1','档案 第一季'),second=item('2','档案（第二季）',false);
+  const different=item('3','另一部'),traditional=item('4','Drama シーズン３');
+  const alias=item('5','Christmas Special',false),standalone={...item('6','档案 S3'),series:false};
+  const p={id:'one',items:[second,first,different,traditional,alias,standalone]};
+  first.nextSeason={...plan('Christmas Special','unknown',''),linkedItemId:alias.id};
+  const snapshot=clone(p);
+  const catalog=seriesModel.index([p]);
+  assert.deepEqual(catalog.get(second).seasons.map(row=>[row.item.id,row.number]),[['1',1],['2',2],['5',null]]);
+  assert.equal(catalog.get(second).title,'档案');
+  assert.equal(catalog.get(standalone).seasons.length,1);
+  assert.equal(catalog.get(different).seasons.length,1);
+  assert.equal(catalog.get(traditional).seasons[0].number,3);
+  assert.deepEqual(p,snapshot,'grouping never writes or renames original titles');
+
+  const copyFirst=item('another-first','档案 S1');
+  const copySecond={...item('another-second','不同译名'),series:seriesModel.makeAssignment('档案',2)};
+  const duplicates=seriesModel.index([p,{id:'other',items:[copyFirst,copySecond]}]);
+  assert.deepEqual(duplicates.get(copyFirst).seasons.map(row=>row.item.id),['another-first','another-second']);
+  assert.ok(!duplicates.get(first).seasons.some(row=>row.item.id==='another-first'));
+});
+
+test('Cinema opens a series detail and edits only the chosen season across lists',async()=>{
+  const p=project(),first=p.items[0];
+  const second={...item('next','Example S02',false),note:'Second note',studio:'Original studio',watchProgress:{episode:4,total:10}};
+  const q={id:'q',name:'Other list',items:[second]};
+  const r=runtime([p,q]),c=r.context;
   c.ArchiveMedia=require('../archive-media.js');
-  vm.runInContext('mediaArchive={render(){},isFollowing(){return false;},afterNewProject(){},editProgress(){}}',c);
-  c.openArchiveTitleEditor('p',0);
-  assert.match(r.get('archiveTitleTools').innerHTML,/追踪下一季/);
-  r.get('inputItemNote').value='Pending metadata edit';
-  c.openCurrentFollow();r.get('followTitle').value='Example Season 2';r.get('followPrecision').value='month';r.get('followDate').value='2099-05';
-  c.saveNextSeason();
-  assert.equal(r.data()[0].items[0].nextSeason.title,'Example Season 2');
-  assert.equal(r.get('itemModal').classList.contains('show'),true);
-  assert.equal(r.get('inputItemNote').value,'Pending metadata edit');
-  assert.equal(r.get('viewHome').classList.contains('active'),true);
-  c.continueCurrentFollow();assert.equal(r.data()[0].items.length,3,'do not discard the pending title draft while opening its linked season');
-  assert.match(r.get('toast').textContent,/先保存/);
-  r.get('inputItemNote').value=p.items[0].note;
-  c.continueCurrentFollow();
-  assert.equal(r.data()[0].items.length,4);
-  assert.equal(r.get('inputItemName').value,'Example Season 2');
-  assert.equal(r.get('itemModal').classList.contains('show'),true);
-  assert.equal(r.get('viewItem').classList.contains('active'),false);
+  vm.runInContext('mediaArchive={render(){},isFollowing(){return false;},editProgress(){}}',c);
+  c.openArchiveTitle('p',0);
+  assert.equal(r.get('viewItem').classList.contains('active'),true);
+  assert.equal(r.get('itemModal').classList.contains('show'),false);
+  const overview=r.get('cinemaTitleOverview').innerHTML;
+  assert.match(overview,/cloud:\/\/example\/a/);
+  assert.match(overview,/Season 1[\s\S]*Season 2/);
+  assert.match(r.get('cinemaSeasonRecord').innerHTML,/original review/);
+  c.selectCinemaSeason(1);
+  assert.equal(r.get('cinemaTitleOverview').innerHTML,overview,'season tabs leave the overview mounted');
+  assert.match(r.get('cinemaSeasonRecord').innerHTML,/Second note/);
+  assert.match(r.get('cinemaSeasonRecord').innerHTML,/EP 04 \/ 10/);
+  assert.doesNotMatch(r.get('cinemaSeasonRecord').innerHTML,/original review/);
+  assert.equal(r.writes.length,0);
+
+  c.openCheckin();
+  r.get('checkinNote').value='Second review';r.get('checkinDate').value='2026-12-12';r.get('ratingValue').value='love';
+  const remote=r.data();
+  remote[0].items[2].note='Synced during the edit';
+  r.values.set('cinema_db',JSON.stringify(remote));
+  await c.saveCheckin();
+  let saved=r.data();
+  assert.deepEqual(saved[0].items[0],first);
+  assert.equal(saved[0].items[2].note,'Synced during the edit');
+  assert.equal(saved[1].items[0].checkinNote,'Second review');
+  assert.match(r.get('cinemaSeasonRecord').innerHTML,/Second review/);
+  c.closeCheckinPopup();
+  c.selectCinemaSeason(0);
+  assert.match(r.get('cinemaSeasonRecord').innerHTML,/original review/);
+
+  c.selectCinemaSeason(1);c.openEditItem();r.get('inputItemStudio').value='Updated studio';
+  await c.saveItem();
+  assert.equal(r.data()[1].items[0].studio,'Updated studio');
+  assert.equal(r.data()[1].items[0].checkinNote,'Second review');
+  c.openAddCinemaSeason();
+  assert.equal(r.get('inputItemName').value,'Example · Season 3');
+  await c.saveItem();
+  saved=r.data();
+  assert.equal(saved[1].items[1].series.number,3);
+  assert.match(r.get('cinemaTitleOverview').innerHTML,/Season 3/);
+  assert.match(r.get('cinemaSeasonRecord').innerHTML,/Unwatched/);
+  r.get('itemBackBtn').onclick();
   assert.equal(r.get('viewHome').classList.contains('active'),true);
 });
