@@ -2,7 +2,7 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
-const {groups,metadata,defaults,shelves,eventRows,sectionAt,tabFrom,makeProgress,readProgress,progressText,progressRows,makeReadingProgress,readReadingProgress,readingProgressText,readingFollowRows,readingRef,updateReadingTracking}=require('../archive-media.js');
+const {groups,metadata,defaults,shelves,eventRows,sectionAt,tabFrom,makeProgress,readProgress,episodeProgress,progressText,progressRows,makeReadingProgress,readReadingProgress,readingProgressText,readingFollowRows,readingRef,updateReadingTracking}=require('../archive-media.js');
 const root=path.join(__dirname,'..');
 
 const projects=[
@@ -182,22 +182,25 @@ function surface(kind,seed=[],archive=null,url='https://unit.test/'+kind+'.html'
     dialog:()=>dialog,url:()=>current.href,meta:()=>JSON.parse(storage.getItem(kind+'_archive_v1'))};
 }
 
-test('Cinema shows its pending list under Events, watched titles in the middle, and Follow under Favorites',()=>{
+test('Cinema keeps complete lists under Events, ratings in Watched, and Follow under Favorites',()=>{
  const s=surface('cinema',projects,null,'https://unit.test/cinema.html?tab=log&category=shelf%3ATV');
  assert.match(s.nav.innerHTML,/>EVENT<\/button>[\s\S]*>WATCHED<\/button>[\s\S]*>FAVORITES<\/button>/);
  assert.equal(s.writes.length,0);
  s.dispatch('toggle-project','series');
  assert.match(s.root.innerHTML,/<strong>A1<\/strong>[\s\S]*<strong>B2<\/strong>/);
  assert.doesNotMatch(s.root.innerHTML,/<strong>A2<\/strong>|<strong>Title 3<\/strong>/);
- assert.equal((s.root.innerHTML.match(/aria-label="Watched"/g)||[]).length,2);
+ assert.equal((s.root.innerHTML.match(/class="ma-rating-options"/g)||[]).length,2);
+ assert.doesNotMatch(s.root.innerHTML,/ma-episode-ring|ma-watch-state/);
  s.controller.navigate('event');
  assert.match(s.root.innerHTML,/>LIST<\/button>[\s\S]*>LOG<\/button>/);
  s.dispatch('watch-list');s.controller.navigate('queue','shelf:TV');
  assert.match(s.nav.innerHTML,/data-ma-tab="event" class="active"/);
  s.dispatch('toggle-project','series');
- assert.match(s.root.innerHTML,/<strong>A2<\/strong>[\s\S]*<strong>Title 3<\/strong>/);
- assert.doesNotMatch(s.root.innerHTML,/<strong>A1<\/strong>|<strong>B2<\/strong>/);
- assert.equal((s.root.innerHTML.match(/aria-label="Unwatched"/g)||[]).length,2);
+ assert.match(s.root.innerHTML,/<strong>A1<\/strong>[\s\S]*<strong>A2<\/strong>[\s\S]*<strong>Title 3<\/strong>[\s\S]*<strong>B2<\/strong>/);
+ assert.match(s.root.innerHTML,/>2 \/ 4<\/span><progress value="2" max="4"/);
+ assert.equal((s.root.innerHTML.match(/class="ma-episode-ring is-watched"/g)||[]).length,2);
+ assert.equal((s.root.innerHTML.match(/data-ma-action="add-episode"/g)||[]).length,2);
+ assert.doesNotMatch(s.root.innerHTML,/ma-rating-options|EP \+/);
  s.dispatch('open-title','series','1');assert.deepEqual(s.actions.at(-1),['open-title','series',1]);
  s.dispatch('add-title','series');assert.deepEqual(s.actions.at(-1),['add-title','series']);
  assert.match(s.root.innerHTML,/data-ma-action="add-title"/);
@@ -271,27 +274,35 @@ test('episode progress supports optional total and paused state without implicit
  item.collected=false;assert.equal(progressRows(p)[0].progress.paused,true);
 });
 
-test('actual archive renderer edits progress in place and CONTINUE includes paused titles only once',async()=>{
+test('an explicit episode count in duration is used when a saved total is absent',()=>{
+ assert.deepEqual(episodeProgress({duration:'S1 · 8集（官方）'}),{episode:0,total:8,paused:false});
+ assert.equal(episodeProgress({duration:'全6話',watchProgress:{episode:3,total:null,paused:true}}).total,6);
+ assert.equal(episodeProgress({duration:'8 episodes',watchProgress:{episode:2,total:10}}).total,10);
+ assert.equal(episodeProgress({duration:'3集',watchProgress:{episode:5,total:null}}).total,null);
+ for(const duration of ['48 min','第8集','1–8集','8集 · 10集'])assert.equal(episodeProgress({duration}).total,null);
+});
+
+test('episode editing is available from details and CONTINUE shows the same circle for paused titles',async()=>{
  const seed=JSON.parse(JSON.stringify(projects)),s=surface('cinema',seed,null,'https://unit.test/cinema.html?tab=list&category=shelf%3ATV');
  s.dispatch('toggle-project','series');
- assert.match(s.root.innerHTML,/data-ma-action="edit-progress" data-id="series" data-index="1"/);
- assert.match(s.root.innerHTML,/EP \+/);
- s.dispatch('edit-progress','series','1');
+ assert.match(s.root.innerHTML,/data-ma-action="add-episode" data-id="series" data-index="1"/);
+ assert.doesNotMatch(s.root.innerHTML,/data-ma-action="edit-progress"|EP \+/);
+ s.controller.editProgress('series',1);
  assert.ok(s.dialog().open);
  await s.submit({episode:'4',total:'12',paused:'1'});
  assert.deepEqual(seed[0].items[1].watchProgress,{episode:4,total:12,paused:true});
- assert.match(s.root.innerHTML,/EP 04 \/ 12/);assert.match(s.root.innerHTML,/ON HOLD/);
+ assert.match(s.root.innerHTML,/A2 · 4 of 12 episodes watched · On hold/);
  assert.equal(seed[0].items[1].collected,false);assert.equal(seed[0].items[1].note,'keep note');
  s.controller.navigate('queue','continue');
  assert.match(s.root.innerHTML,/data-id="continue"/);
  assert.equal((s.root.innerHTML.match(/<strong>A2<\/strong>/g)||[]).length,1);
  assert.doesNotMatch(s.root.innerHTML,/<strong>A1<\/strong>/);
  assert.doesNotMatch(s.root.innerHTML,/<strong>Title 3<\/strong>/);
- s.dispatch('edit-progress','series','1');await s.submit({episode:'5',total:'12',paused:'0'});
- assert.match(s.root.innerHTML,/EP 05 \/ 12/);assert.doesNotMatch(s.root.innerHTML,/ON HOLD/);
+ s.controller.editProgress('series',1);await s.submit({episode:'5',total:'12',paused:'0'});
+ assert.match(s.root.innerHTML,/A2 · 5 of 12 episodes watched/);assert.doesNotMatch(s.root.innerHTML,/On hold/);
  const reopened=surface('cinema',seed,null,s.url());
- assert.match(reopened.root.innerHTML,/EP 05 \/ 12/);
- seed[0].items[1].collected=true;s.controller.render();assert.doesNotMatch(s.root.innerHTML,/EP 05/);
+ assert.match(reopened.root.innerHTML,/A2 · 5 of 12 episodes watched/);
+ seed[0].items[1].collected=true;s.controller.render();assert.doesNotMatch(s.root.innerHTML,/A2 · 5 of 12/);
  assert.equal(seed[0].items[1].watchProgress.episode,5);
  assert.ok(s.writes.every(key=>key==='cinema_db'));
 });
@@ -306,24 +317,27 @@ test('Cinema full-list projection retains every title, section, poster, note and
  assert.equal(series.rows[0].item,projects[0].items[0]);
  assert.equal(JSON.stringify(projects),before);
 });
-test('checking in projects the same Cinema title from List to Watched and undo returns it',()=>{
+test('checking in fills the List circle and adds ratings in Watched without removing the title from List',()=>{
  const seed=JSON.parse(JSON.stringify(projects));
  const s=surface('cinema',seed,null,'https://unit.test/cinema.html?tab=log&category=shelf%3ATV');
  s.dispatch('toggle-project','series');
  const rowOrder=()=>Array.from(s.root.innerHTML.matchAll(/data-ma-action="open-title" data-id="series" data-index="(\d+)"/g),m=>m[1]);
  assert.deepEqual(rowOrder(),['0','3']);
  s.controller.navigate('queue','shelf:TV');s.dispatch('toggle-project','series');
- assert.deepEqual(rowOrder(),['1','2']);
+ assert.deepEqual(rowOrder(),['0','1','2','3']);
  const item=seed[0].items[1];item.collected=true;item.collectedDate='2026-12-01';item.rating='love';
  s.controller.render();
- assert.deepEqual(rowOrder(),['2']);
+ assert.deepEqual(rowOrder(),['0','1','2','3']);
+ assert.match(s.root.innerHTML,/>3 \/ 4<\/span><progress value="3" max="4"/);
  s.controller.navigate('log','shelf:TV');
  assert.deepEqual(rowOrder(),['0','1','3']);
  assert.match(s.root.innerHTML,/2026-12-01/);assert.match(s.root.innerHTML,/data-rating="love"/);
- assert.equal((s.root.innerHTML.match(/aria-label="Watched"/g)||[]).length,3);
+ assert.equal((s.root.innerHTML.match(/class="ma-rating-options"/g)||[]).length,3);
+ assert.match(s.root.innerHTML,/data-index="1" data-rating="love" aria-pressed="true"/);
  item.collected=false;s.controller.render();
  assert.deepEqual(rowOrder(),['0','3']);
- s.controller.navigate('queue','shelf:TV');assert.deepEqual(rowOrder(),['1','2']);
+ s.controller.navigate('queue','shelf:TV');assert.deepEqual(rowOrder(),['0','1','2','3']);
+ assert.match(s.root.innerHTML,/>2 \/ 4<\/span><progress value="2" max="4"/);
  assert.equal(s.writes.length,0);
 });
 test('new and empty Cinema lists belong on LIST and legacy shelf links retain the exact category and custom heading',()=>{
@@ -475,12 +489,17 @@ test('a series appears once in its list while a tracked season keeps its exact p
   v.dispatch('toggle-project','p');
   assert.equal((v.root.innerHTML.match(/data-ma-action="open-title"/g)||[]).length,2);
   assert.match(v.root.innerHTML,/<strong>案件<\/strong>/);
-  assert.match(v.root.innerHTML,/1 \/ 2/);
+  assert.match(v.root.innerHTML,/data-ma-action="rate-title" data-id="p" data-index="0"/);
+  v.controller.navigate('queue','shelf:Drama');
+  v.dispatch('toggle-project','p');
+  assert.match(v.root.innerHTML,/>2 \/ 3<\/span><progress value="2" max="3"/);
+  assert.match(v.root.innerHTML,/data-ma-action="open-title" data-id="p" data-index="0" data-open-index="2"/);
+  assert.match(v.root.innerHTML,/data-ma-action="add-episode" data-id="p" data-index="2"/);
   const result=require('../archive-media.js').reorderTitles(source,'p',0,1,JSON.stringify(items),[0,2]);
   assert.deepEqual(result[0].items.map(item=>item.id),['movie','first','second']);
   v.controller.navigate('queue','continue');
   assert.match(v.root.innerHTML,/<strong>案件 S2<\/strong>/);
-  assert.match(v.root.innerHTML,/EP 02 \/ 08/);
+  assert.match(v.root.innerHTML,/案件 S2 · 2 of 8 episodes watched/);
   v.dispatch('open-title','p','2');assert.deepEqual(v.actions.at(-1),['open-title','p',2]);
   assert.equal(v.writes.length,0);
 });

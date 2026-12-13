@@ -244,7 +244,7 @@ button.file-label{background:none;font-family:inherit}
   .add-item-btn{max-width:600px;margin-left:auto;margin-right:auto;display:block}
 }
 </style>
-<link rel="stylesheet" href="archive-media.css?v=20261213-cinema-flow">
+<link rel="stylesheet" href="archive-media.css?v=20261213-cinema-progress">
 <link rel="stylesheet" href="techo-tags.css?v=20261129-refinement1">
 <style>
 @media(min-width:760px){
@@ -624,7 +624,7 @@ button.file-label{background:none;font-family:inherit}
 <script src="app-back.js?v=20261010-home-return2"></script>
 <script src="cinema-follow.js?v=20261213-cinema-flow"></script>
 <script src="cinema-series.js?v=20261213-cinema-flow"></script>
-<script src="archive-media.js?v=20261213-cinema-flow"></script>
+<script src="archive-media.js?v=20261213-cinema-progress"></script>
 <script>
 if(window.__LIMINAL_REDIRECTING) throw new Error('Redirecting to cloud login');
 
@@ -692,7 +692,7 @@ function followItemBadge(p,item,index){
 }
 function renderEpisodeProgress(item){
   if(item?.collected||!window.ArchiveMedia?.readProgress)return '';
-  const progress=ArchiveMedia.readProgress(item.watchProgress);
+  const progress=ArchiveMedia.readProgress(item.watchProgress)&&ArchiveMedia.episodeProgress(item);
   return '<div class="ma-detail-progress"><div><span class="ma-detail-progress-label">PROGRESS</span>'+
     (progress?'<strong>'+esc(ArchiveMedia.progressText(progress))+'</strong>'+(progress.paused?'<small>ON HOLD</small>':''):'')+
     '</div><button type="button" class="ma-action" onclick="openCurrentProgress()">'+(progress?'Edit':'+ Episode')+'</button></div>';
@@ -704,8 +704,7 @@ function commitWatchProgress(ref,before,record){
   const latest=latestCinema(),found=model.locate(latest,ref);
   if(!found||found.item.collected)throw Error('该记录已更新或已看完，请重新打开');
   if(JSON.stringify(found.item.watchProgress??null)!==before)throw Error('观看进度已在其他设备更新，请重新打开');
-  // Merge only the progress field, keeping notes, ratings, follow plans, and
-  // every other title intact. Reaching the total never marks a title watched.
+  // Editing the recorded episode does not perform a check-in.
   if(record===null)delete found.item.watchProgress;
   else found.item.watchProgress=ArchiveMedia.makeProgress(record);
   localStorage.setItem(SK,JSON.stringify(latest));projects=latest;
@@ -713,6 +712,29 @@ function commitWatchProgress(ref,before,record){
   else if(document.getElementById('viewItem').classList.contains('active')){
     curProjectId=found.project.id;openItem(found.index);
   }
+}
+function addCinemaEpisode(ref){
+  const latest=latestCinema(),found=CinemaFollow.locate(latest,ref);
+  if(!found)throw Error('Title changed. Reopen the list.');
+  const {item}=found;
+  if(item.collected){projects=latest;return;}
+  const progress=ArchiveMedia.episodeProgress(item);
+  if(progress.total===null&&progress.episode===9999)throw Error('Episode count has reached 9999.');
+  const episode=Math.min(progress.episode+1,progress.total??9999);
+  item.watchProgress=ArchiveMedia.makeProgress({...progress,episode});
+  if(!item.id)item.id=gid();
+  if(episode===progress.total){
+    item.collected=true;
+    item.collectedDate=item.collectedDate||CinemaFollow.today();
+  }
+  saveCinemaItemChanges(latest,null);
+}
+function rateCinemaTitle(ref,before,rating){
+  if(!Object.hasOwn(ArchiveMedia.cinemaRatings,rating))throw Error('Choose a rating.');
+  const latest=latestCinema(),found=CinemaFollow.locate(latest,ref);
+  if(!found?.item.collected||(found.item.rating??null)!==before)throw Error('Viewing record changed. Reopen the list.');
+  found.item.rating=before===rating?null:rating;
+  saveCinemaItemChanges(latest,null);
 }
 function renderNextSeasonCard(p,index){
   const model=window.CinemaFollow,item=p?.items?.[index];if(!model||!item)return '';
@@ -1478,7 +1500,7 @@ function openEditCheckin(){
   if(mb){if(isMonthOnly){mb.style.borderColor='#9B8AE8';mb.style.color='#9B8AE8';}else{mb.style.borderColor='#ddd';mb.style.color='#999';}}
   document.getElementById('checkinDate').value=isMonthOnly?(item.collectedDate+'-01'):(item.collectedDate||CinemaFollow.today());
   document.getElementById('ratingValue').value=item.rating||'';
-  document.querySelectorAll('.rating-btn').forEach(b=>b.classList.toggle('active',!!item.rating&&b.classList.contains('r-'+item.rating)));
+  document.querySelectorAll('#ratingRow .rating-btn').forEach(b=>b.classList.toggle('active',!!item.rating&&b.classList.contains('r-'+item.rating)));
   document.getElementById('checkinNote').value=item.checkinNote||'';
   const preview=document.getElementById('checkinImgPreview');
   if(item.checkinImg){preview.src=item.checkinImg;preview.dataset.source=item.checkinImg;preview.style.display='block';}
@@ -1497,7 +1519,7 @@ function prepareCheckinModal(){
   document.getElementById('checkinDate').value=CinemaFollow.today();
   document.getElementById('checkinNote').value='';
   document.getElementById('ratingValue').value='';
-  document.querySelectorAll('.rating-btn').forEach(b=>b.classList.remove('active'));
+  document.querySelectorAll('#ratingRow .rating-btn').forEach(b=>b.classList.remove('active'));
   document.getElementById('monthOnlyFlag').value='0';
   const mb=document.getElementById('monthOnlyBtn');if(mb){mb.style.borderColor='#ddd';mb.style.color='#999';}
   document.getElementById('checkinImgPreview').style.display='none';
@@ -1579,7 +1601,7 @@ function toggleMonthOnly(){
 function pickRating(val){
   const cur=document.getElementById('ratingValue');
   cur.value=cur.value===val?'':val;
-  document.querySelectorAll('.rating-btn').forEach(b=>{b.classList.toggle('active',b.classList.contains('r-'+cur.value));});
+  document.querySelectorAll('#ratingRow .rating-btn').forEach(b=>{b.classList.toggle('active',b.classList.contains('r-'+cur.value));});
 }
 function uncollect(){
   const item=getProject(curProjectId)?.items?.[curItemIdx];if(!item)return;
@@ -1996,7 +2018,8 @@ if(window.ArchiveMedia){
     seriesSaved:()=>{if(itemViewActive())openItem(curItemIdx);},
     renderFollow:()=>renderFollowView(),
     progressRef:(project,index)=>window.CinemaFollow?.sourceRef(project,index),
-    saveProgress:commitWatchProgress
+    saveProgress:commitWatchProgress,
+    addEpisode:addCinemaEpisode,rateTitle:rateCinemaTitle
   });
   const updateArchiveHeader=()=>document.documentElement.style.setProperty('--ma-top',(document.querySelector('#viewHome .top-bar')?.offsetHeight||42)+'px');
   updateArchiveHeader();window.addEventListener('resize',updateArchiveHeader);

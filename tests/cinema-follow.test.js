@@ -248,6 +248,47 @@ test('production episode-progress writes merge against latest cinema data, not a
   assert.ok(r.writes.every(key=>key==='cinema_db'));
 });
 
+test('quick episode counts merge against current storage and finish only when the total is known',()=>{
+  const seed=project();
+  seed.items[1]={...item('b','Another S1',false),duration:'S1 · 3集（官方）',checkinNote:'Keep this review'};
+  seed.items[2]={...item('c','Another film',false),duration:'81min'};
+  const r=runtime([seed]),c=r.context;c.ArchiveMedia=require('../archive-media.js');
+  const ref=model.sourceRef(seed,1);
+  c.addCinemaEpisode(ref);
+  assert.deepEqual(r.data()[0].items[1].watchProgress,{episode:1,total:3,paused:false});
+  assert.equal(r.data()[0].items[1].collected,false);
+
+  const remote=r.data();
+  remote[0].items[1].watchProgress.episode=2;
+  remote[0].items[1].studio='Updated elsewhere';
+  r.values.set('cinema_db',JSON.stringify(remote));
+  c.addCinemaEpisode(ref);
+  const saved=r.data()[0].items[1];
+  assert.equal(saved.collected,true);
+  assert.equal(saved.collectedDate,model.today());
+  assert.equal(saved.watchProgress.episode,3);
+  assert.equal(saved.studio,'Updated elsewhere');
+  assert.equal(saved.checkinNote,'Keep this review');
+  c.addCinemaEpisode(ref);
+  assert.deepEqual(r.data()[0].items[1],saved);
+
+  const unknown=model.sourceRef(seed,2);
+  c.addCinemaEpisode(unknown);
+  c.addCinemaEpisode(unknown);
+  assert.deepEqual(r.data()[0].items[2].watchProgress,{episode:2,total:null,paused:false});
+  assert.equal(r.data()[0].items[2].collected,false);
+});
+
+test('quick ratings toggle one watched record without modifying its date or review',()=>{
+  const seed=project(),r=runtime([seed]),c=r.context;c.ArchiveMedia=require('../archive-media.js');
+  const ref=model.sourceRef(seed,0);
+  c.rateCinemaTitle(ref,'like','love');
+  assert.deepEqual(r.data()[0].items[0],{...seed.items[0],rating:'love'});
+  assert.throws(()=>c.rateCinemaTitle(ref,'like','hate'),/Viewing record changed/);
+  c.rateCinemaTitle(ref,'love','love');
+  assert.deepEqual(r.data()[0].items[0],{...seed.items[0],rating:null});
+});
+
 test('the Book editor keeps metadata, progress and check-ins together on the archive',async()=>{
   const archiveModel=require('../archive-media.js');
   for(const page of ['reading']){

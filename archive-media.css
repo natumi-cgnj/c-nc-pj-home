@@ -163,6 +163,20 @@ body #viewHome.ma-enabled.active{background:#fff;min-height:calc(100dvh - 62px);
 .ma-title-line{display:flex;align-items:center;gap:14px;border-bottom:1px solid var(--ma-line);min-width:0}
 .ma-title-line:last-child{border-bottom:0}
 .ma-title-line>.ma-title-row{flex:1;min-width:0;width:auto;border-bottom:0}
+.ma-episode-space{display:grid;place-items:center;flex:0 0 44px;min-height:44px}
+.ma-episode-button{border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation}
+.ma-episode-ring{position:relative;display:grid;place-items:center;width:19px;height:19px;border-radius:50%;background:conic-gradient(var(--episode-color,var(--ma-gold)) var(--ma-episode-angle,0deg),#e8e2d9 0)}
+.ma-episode-ring::before{content:"";position:absolute;inset:2px;border-radius:inherit;background:#fff}
+.ma-episode-ring.is-watched{background:var(--ma-gold)}
+.ma-episode-ring.is-watched::before{content:none}
+.ma-episode-button.is-paused{--episode-color:#a79a85}
+.ma-episode-button:active .ma-episode-ring{transform:scale(.88)}
+.ma-episode-button:focus-visible{outline:none}
+.ma-episode-button:focus-visible .ma-episode-ring,.ma-rating-options .rating-btn:focus-visible{outline:1px solid var(--ma-accent);outline-offset:2px}
+.ma-episode-number{position:relative;color:#716047;font-size:8px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.28px;line-height:1}
+.ma-rating-options{display:flex;justify-content:flex-end;align-items:center;flex:0 0 auto;gap:5px;max-width:52%;flex-wrap:wrap;padding:8px 0}
+.ma-rating-options .rating-btn{min-height:29px;padding:4px 7px;letter-spacing:0}
+.ma-rating-options .rating-btn:not(.active){color:#847b70}
 .ma-progress-action{display:flex;flex:0 0 auto;flex-direction:column;align-items:flex-end;justify-content:center;gap:4px;min-height:44px;max-width:42%;padding:8px 0 8px 8px;border:0;background:none;color:var(--ma-faint);font:inherit;font-size:11px;line-height:1.4;letter-spacing:.35px;text-align:right;cursor:pointer;touch-action:manipulation}
 .ma-progress-action.tracked{color:var(--ma-accent);font-variant-numeric:tabular-nums}
 .ma-progress-action.paused{color:var(--ma-muted)}
@@ -180,10 +194,15 @@ body #viewHome.ma-enabled.active{background:#fff;min-height:calc(100dvh - 62px);
 /* Cinema lists retain their full membership and make completion legible at a glance. */
 .ma-list-progress{display:flex;flex:0 0 auto;flex-direction:column;align-items:flex-end;gap:4px;text-align:right;white-space:nowrap}
 .ma-list-progress>small{font-size:10px;letter-spacing:.65px;color:var(--ma-faint);font-variant-numeric:tabular-nums}
+.ma-collection-completion progress{appearance:none;-webkit-appearance:none;width:clamp(58px,8vw,88px);height:3px;overflow:hidden;border:0;border-radius:3px;background:#efebe5;color:var(--ma-gold)}
+.ma-collection-completion progress::-webkit-progress-bar{background:#efebe5}
+.ma-collection-completion progress::-webkit-progress-value{background:var(--ma-gold);border-radius:3px}
+.ma-collection-completion progress::-moz-progress-bar{background:var(--ma-gold);border-radius:3px}
 .ma-watch-state{display:grid;place-items:center;flex:0 0 16px;width:16px;height:16px;box-sizing:border-box;border:1px solid #ded9d1;border-radius:50%;font-size:10px;line-height:1;color:transparent}
 .ma-watch-state.is-watched{border-color:var(--ma-gold);background:var(--ma-gold);color:#fff}
 .ma-list-count{white-space:normal;line-height:1.4}
 @media(max-width:480px){.ma-list-progress{font-size:12px}.ma-list-progress>small{font-size:9px}.ma-watch-state{flex-basis:14px;width:14px;height:14px;font-size:9px}}
+@media(max-width:480px){.ma-rating-options{gap:3px}.ma-rating-options .rating-btn{min-height:28px;padding-inline:5px}}
 
 .ma-detail-actions{display:flex;align-items:center;justify-content:flex-end;gap:14px;flex-wrap:wrap}
 .ma-reading-follow-action[aria-pressed=true]{color:var(--ma-accent)}
