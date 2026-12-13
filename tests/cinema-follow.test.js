@@ -90,7 +90,7 @@ test('source reference is stable across moves and rejects removed sources',()=>{
   assert.equal(model.locate([p],ref),null);
 });
 
-function runtime(seed=[project()],page='cinema') {
+function runtime(seed=[project()],page='cinema',{session=new Map(),navigation='navigate'}={}) {
   const pageHtml=page==='cinema'?html:fs.readFileSync(require.resolve('../reading.html'),'utf8'),key=page+'_db';
   const values=new Map([[key,JSON.stringify(seed)]]),writes=[],events={},els=new Map();
   class Element {
@@ -114,7 +114,9 @@ function runtime(seed=[project()],page='cinema') {
     querySelectorAll:selector=>selector==='.view'?[...els.values()].filter(e=>e.classList.contains('view')):[],
     querySelector:selector=> selector.includes('.show')?[...els.values()].find(e=>e.classList.contains('show')&&(/Modal|Sheet|confirmBg/.test(e.id)))||null:null };
   const localStorage={getItem:k=>values.get(k)||null,setItem:(k,v)=>{writes.push(k);values.set(k,v);}};
-  const context=vm.createContext({console,document,localStorage,CinemaFollow:model,CinemaSeries:seriesModel,scrollY:0,scrollTo(){},
+  const sessionStorage={getItem:k=>session.get(k)??null,setItem:(k,v)=>session.set(k,v)};
+  const context=vm.createContext({console,document,localStorage,sessionStorage,performance:{getEntriesByType:()=>[{type:navigation}]},
+    CinemaFollow:model,CinemaSeries:seriesModel,scrollY:0,scrollTo(){},
     requestAnimationFrame:fn=>fn(),setTimeout:()=>1,clearTimeout(){},navigator:{},
     addEventListener:(name,fn)=>events[name]=fn, AppLanguage:{ui:s=>s,setText:(node,s)=>{node.textContent=s;}}});
   context.window=context;
@@ -122,6 +124,33 @@ function runtime(seed=[project()],page='cinema') {
   vm.runInContext(source,context,{filename:page+'.html'});
   return {context,get,values,writes,events,data:()=>JSON.parse(values.get(key))};
 }
+
+test('refresh reopens the selected season even if its position changed, and Back clears the detail',()=>{
+  const p=project(),q={id:'q',name:'Other list',items:[item('season-2','Example S2',false)]};
+  q.items[0].note='Second season note';
+  const session=new Map(),before=runtime([p,q],'cinema',{session});
+  before.context.openArchiveTitle(p.id,0);
+  before.context.selectCinemaSeason(1);
+  before.context.scrollY=146;
+  before.events.pagehide();
+  assert.deepEqual(before.writes,[]);
+
+  q.items.unshift(item('unrelated','Another show'));
+  const reopened=runtime([p,q],'cinema',{session,navigation:'reload'});
+  assert.ok(reopened.get('viewItem').classList.contains('active'));
+  assert.match(reopened.get('cinemaSeasonRecord').innerHTML,/Second season note/);
+  assert.equal(vm.runInContext('curProjectId',reopened.context),q.id);
+  assert.equal(vm.runInContext('curItemIdx',reopened.context),1);
+  assert.deepEqual(reopened.writes,[]);
+
+  const fresh=runtime([p,q],'cinema',{session,navigation:'navigate'});
+  assert.ok(fresh.get('viewHome').classList.contains('active'));
+  reopened.get('itemBackBtn').onclick();
+  reopened.events.pagehide();
+  const afterBack=runtime([p,q],'cinema',{session,navigation:'reload'});
+  assert.ok(afterBack.get('viewHome').classList.contains('active'));
+  assert.equal(afterBack.get('viewItem').classList.contains('active'),false);
+});
 
 test('actual page: watched title -> track next season -> overview -> watchlist -> normal check-in',async()=>{
   const r=runtime(),c=r.context;

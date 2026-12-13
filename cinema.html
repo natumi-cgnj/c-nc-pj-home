@@ -574,7 +574,7 @@ button.file-label{background:none;font-family:inherit}
 <script src="app-back.js?v=20261010-home-return2"></script>
 <script src="cinema-follow.js?v=20261126-cinema-follow1"></script>
 <script src="cinema-series.js?v=20261213-cinema-move"></script>
-<script src="archive-media.js?v=20261213-cinema-move"></script>
+<script src="archive-media.js?v=20261213-cinema-refresh"></script>
 <script>
 if(window.__LIMINAL_REDIRECTING) throw new Error('Redirecting to cloud login');
 
@@ -823,11 +823,49 @@ function restoreDetailScroll(y){const t=Math.max(0,Number(y)||0);requestAnimatio
 function returnToDetail(){
   if(archiveItemOrigin||archiveHomeActive()){goHome();return;}
   if(itemViewActive()&&detailItemOrigin)curProjectId=detailItemOrigin;
-  const p=getProject(curProjectId);if(!p)return;
+  const p=getProject(curProjectId);if(!p){goHome();return;}
   const active=document.getElementById('viewDetail').classList.contains('active');
   const target=active?currentScrollY():(detailScrollByProject[curProjectId]||0);
   detailScrollByProject[curProjectId]=target;
   renderDetail(p);switchView('viewDetail');restoreDetailScroll(target);
+}
+
+const CINEMA_VIEW_KEY='cinema_view_v1';
+let pendingCinemaView=null;
+function readCinemaReload(){
+  try{
+    const navigation=window.performance?.getEntriesByType?.('navigation')?.[0];
+    const reloading=navigation?navigation.type==='reload':window.performance?.navigation?.type===1;
+    return reloading?JSON.parse(window.sessionStorage.getItem(CINEMA_VIEW_KEY)||'null'):null;
+  }catch(error){return null;}
+}
+function saveCinemaView(){
+  const view=[...document.querySelectorAll('.view')].find(element=>element.classList.contains('active'))?.id;
+  const title=view==='viewItem'?currentFollowRef():null;
+  const state=pendingCinemaView||{
+    view,title,projectId:curProjectId,scroll:currentScrollY(),folds:mediaArchive?.readFolds?.(),
+    archiveOrigin:archiveItemOrigin,detailOrigin:detailItemOrigin,
+    backScroll:archiveItemOrigin?archiveItemScroll:detailScrollByProject[detailItemOrigin]||0
+  };
+  try{window.sessionStorage.setItem(CINEMA_VIEW_KEY,JSON.stringify(state));}catch(error){}
+}
+function restoreCinemaView(state){
+  if(state.view==='viewItem'){
+    const found=CinemaFollow.locate(projects,state.title);
+    if(!found)return false;
+    archiveItemOrigin=state.archiveOrigin===true;
+    archiveItemScroll=state.backScroll;
+    detailItemOrigin=state.detailOrigin;
+    if(detailItemOrigin)detailScrollByProject[detailItemOrigin]=state.backScroll;
+    curProjectId=found.project.id;openItem(found.index);
+  }else if(state.view==='viewDetail'){
+    if(!getProject(state.projectId))return false;
+    openProject(state.projectId);
+  }else if(state.view==='viewFollow'){
+    openFollowView();
+  }else if(state.view!=='viewHome')return false;
+  restoreDetailScroll(state.scroll);
+  return true;
 }
 
 /* ═══ DUTY ═══ */
@@ -1796,9 +1834,11 @@ async function migrateLocalImages(){
 }
 
 /* ═══ INIT ═══ */
+const reloadedCinemaView=readCinemaReload();
 if(window.ArchiveMedia){
   mediaArchive=ArchiveMedia.mount({
     kind:'cinema',storage:localStorage,root:document.getElementById('projectList'),nav:document.getElementById('mediaArchiveNav'),
+    folds:reloadedCinemaView?.folds,
     getProjects:()=>projects,getTitle:getItemDisplayName,
     saveProjects:next=>{localStorage.setItem(SK,JSON.stringify(next));projects=next;},
     toast:showToast,
@@ -1829,10 +1869,34 @@ if(window.ArchiveMedia){
 }
 renderProjects();
 setupItemArrangeGestures();
+if(reloadedCinemaView){
+  // App Back must capture the archive as its root before a detail is reopened.
+  window.LiminalMobileBack?.initialize();
+  if(!restoreCinemaView(reloadedCinemaView)&&window.CloudSync?.whenReady){
+    pendingCinemaView=reloadedCinemaView;
+    const cancel=()=>{pendingCinemaView=null;};
+    document.addEventListener('pointerdown',cancel,{capture:true,once:true});
+    document.addEventListener('keydown',cancel,{capture:true,once:true});
+    window.CloudSync.whenReady().then(()=>{
+      const pending=pendingCinemaView;
+      if(!pending)return;
+      cancel();
+      try{projects=latestCinema();}catch(error){return;}
+      if(!restoreCinemaView(pending))renderProjects();
+    },cancel).finally(()=>{
+      document.removeEventListener('pointerdown',cancel,true);
+      document.removeEventListener('keydown',cancel,true);
+    });
+  }
+}
+window.addEventListener('pagehide',saveCinemaView);
 migrateLocalImages();
 window.addEventListener('omniverse:languagechange',refreshFollowSurface);
 window.addEventListener('pageshow',refreshFollowSurface);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshFollowSurface();});
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)saveCinemaView();
+  else refreshFollowSurface();
+});
 window.addEventListener('storage',event=>{
   if(event.key!==SK||document.querySelector('.modal-bg.show,.action-sheet-bg.show,.confirm-bg.show,.ma-dialog[open]'))return;
   const ref=itemViewActive()?currentFollowRef():null;

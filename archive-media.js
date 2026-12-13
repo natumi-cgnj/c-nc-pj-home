@@ -188,7 +188,8 @@
     const progressField=cinema?'watchProgress':'readingProgress';
     const progressReader=cinema?readProgress:readReadingProgress;
     const progressFormatter=cinema?progressText:readingProgressText;
-    let expanded=new Set(),memory=new Set(),meta=read(storage,key);
+    const expanded=new Set(arr(options.folds?.expanded)),memory=new Set(arr(options.folds?.memory));
+    let meta=read(storage,key);
     let lastProjectTap=null,lastCategoryTap=null,categoryPress=null,rowPress=null,pendingTitleTap=null;
     let categoryArranging=false,projectArranging=false,suppressCategoryClick=false,suppressRowClick=false;
     const selectedByTab={};
@@ -898,6 +899,7 @@
     return {render,navigate,editProgress,editSeries,isFollowing:()=>tab==='queue'&&category===FOLLOW,
       afterNewProject:shelf=>{navigate('log',clean(shelf)?SHELF+clean(shelf):UNSORTED);},
       showList:(id,shelf)=>{expanded.add('log:'+id);navigate('log',clean(shelf)?SHELF+clean(shelf):UNSORTED);},
+      readFolds:()=>({expanded:[...expanded],memory:[...memory]}),
       exportMetadata:()=>fresh()};
   }
   return {mount,defaults,metadata,groups,shelves,eventRows,sectionAt,reorderTitles,tabFrom,makeProgress,readProgress,progressText,progressRows,makeReadingProgress,readReadingProgress,readingProgressText,readingFollowRows,readingRef,updateReadingTracking};
