@@ -79,6 +79,20 @@
     if (name || cover) next.push({members, name, cover});
     return next;
   }
+  function relocateDetails(details, moves) {
+    const renamed = new Map();
+    for (const {from, to} of moves) {
+      const [target] = memberKeys(to);
+      if (target) for (const member of memberKeys(from)) renamed.set(member, target);
+    }
+    let changed = false;
+    const result = seriesDetails(details).map(record => {
+      if (!record.members.some(member => renamed.has(member))) return record;
+      changed = true;
+      return {...record, members: [...new Set(record.members.map(member => renamed.get(member) || member))]};
+    });
+    return changed ? result : details;
+  }
   function index(projects, titleFor = (_project, item) => item.name, details) {
     const byItem = new Map(), records = [];
     function group(title, seasons) {
@@ -152,5 +166,5 @@
     }
     return byItem;
   }
-  return { index, cover, seasonCover, canEdit, defaultName, displayName, updateDetails, splitTitle, makeAssignment, readAssignment };
+  return { index, cover, seasonCover, canEdit, defaultName, displayName, updateDetails, relocateDetails, splitTitle, makeAssignment, readAssignment };
 });

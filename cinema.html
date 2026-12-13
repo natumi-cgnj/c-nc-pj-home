@@ -96,15 +96,16 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
 .section-divider-label:hover{color:#6B5ACD;border-bottom-color:#9B8AE8}
 
 /* ── Title and viewing record ── */
-#viewItem .cinema-title-header>.btn-s{grid-column:3;font-size:16px;padding:6px 0 6px 12px}
+body:has(#viewItem.active){padding-bottom:0;background:#fff}
+#viewItem .cinema-title-header{display:flex;align-items:center;justify-content:flex-start}
 .cinema-title-page{max-width:760px;margin:auto;padding:clamp(24px,5vw,46px) clamp(16px,5vw,36px) 36px}
-.cinema-overview{display:grid;grid-template-columns:clamp(92px,25vw,158px) minmax(0,1fr);align-items:start;gap:clamp(14px,5vw,36px);padding-bottom:clamp(22px,4vw,34px)}
+.cinema-overview{display:grid;grid-template-columns:clamp(74px,22vw,108px) minmax(0,1fr);align-items:start;gap:clamp(14px,4vw,24px);padding-bottom:22px}
 .cinema-poster{display:grid;place-items:center;overflow:hidden;aspect-ratio:2/3;border-radius:5px;background:#f5f3ef;border:1px solid var(--ma-line);color:var(--ma-muted);font-size:11px}
 .cinema-poster img{display:block;width:100%;height:100%;object-fit:contain}
 .cinema-poster-edit{cursor:pointer;position:relative}
 .cinema-poster-edit:focus-visible{outline:2px solid var(--ma-gold);outline-offset:3px}
 .cinema-poster-edit:hover{border-color:var(--ma-gold)}
-.cinema-overview h1{color:#37332d;font-size:clamp(19px,4vw,30px);font-weight:550;line-height:1.3;overflow-wrap:anywhere}
+.cinema-overview h1{color:#37332d;font-size:clamp(19px,3vw,25px);font-weight:550;line-height:1.3;overflow-wrap:anywhere;user-select:none}
 .cinema-facts{display:grid;gap:7px;margin-top:14px}
 .cinema-facts>div{display:grid;grid-template-columns:64px minmax(0,1fr);align-items:baseline;gap:8px;font-size:12px;line-height:1.45}
 .cinema-facts dt{color:var(--ma-muted)}
@@ -121,15 +122,19 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
 .cinema-record-entry p{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.7}
 .cinema-record-entry img{display:block;max-width:100%;max-height:440px;object-fit:contain;border-radius:5px}
 .cinema-season-record .cinema-follow-card{width:auto;max-width:none;margin:18px 0 0}
+.cinema-season-record .follow-add{width:auto;border:0;padding:4px 0;color:var(--ma-accent)}
 .cinema-season-fields{margin-top:14px;border-top:1px solid var(--ma-line);padding-top:10px}
 .cinema-season-fields summary{font-size:12px;color:var(--ma-accent);cursor:pointer}
 .cinema-season-fields .cinema-standalone{display:flex;align-items:center;gap:7px;margin:12px 0 0}
 .cinema-season-fields .cinema-standalone input{width:auto;margin:0;accent-color:var(--ma-accent)}
-#itemModal [hidden],#itemMenuSheet [hidden],#projectModal [hidden]{display:none!important}
-#viewHome .ma-editable-list-head{position:relative}
-#viewHome .ma-editable-list-head>.ma-collection-row{padding-right:40px}
-#viewHome .ma-list-edit{position:absolute;top:50%;right:-6px;transform:translateY(-50%);width:36px;height:44px;padding:0;border-radius:5px;font-size:18px;line-height:1;text-align:center}
-#viewHome.project-arrange-mode .ma-list-edit{display:none}
+#viewHome .ma-drop-after{box-shadow:inset 0 -2px var(--ma-rule)}
+.cinema-location{border-top:1px solid var(--ma-line);margin-top:12px;padding:8px 0 0}
+.cinema-location summary{cursor:pointer;font-size:12px;color:var(--ma-muted)}
+.cinema-location summary span{margin-left:6px;color:var(--ma-ink)}
+.cinema-checkin-date{display:flex;gap:8px;align-items:center}
+.cinema-checkin-date input{flex:1;min-width:0}
+.cinema-checkin-date button{white-space:nowrap}
+.cinema-checkin-fields .rating-row{flex-wrap:wrap}
 .cinema-list-image{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;min-height:42px}
 .cinema-list-image #projectIconPreview{width:62px;height:62px;object-fit:contain;margin:0;background:#f5f3ef;border-radius:4px}
 .cinema-list-image .ma-action{padding-inline:4px}
@@ -192,6 +197,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
 .btn-cancel{background:#f0f0f0;color:#666}
 .btn-del{background:#fff;color:#D85A30;border:1px solid #f0d0c0}
 .file-label{display:block;padding:10px 12px;border:1px dashed #ddd;border-radius:8px;text-align:center;color:#aaa;font-size:12px;cursor:pointer;margin-top:4px}
+button.file-label{background:none;font-family:inherit}
 .img-preview{width:100%;border-radius:8px;margin-top:8px;max-height:240px;object-fit:contain;background:#f7f7f7}
 .duty-row{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
 .duty-opt{padding:4px 10px;border-radius:6px;border:1.5px solid #e0e0e0;font-size:12px;cursor:pointer;font-family:inherit;background:#fff;transition:all 0.15s}
@@ -245,6 +251,32 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
 }
 </style>
 <link rel="stylesheet" href="archive-media.css?v=20261202-archive-sort1">
+<style>
+@media(min-width:760px){
+  #viewItem .cinema-title-header{min-height:44px;padding:10px max(24px,calc((100% - 768px)/2))}
+  .cinema-title-page{max-width:820px;padding:30px 26px 42px}
+  .cinema-overview{grid-template-columns:94px minmax(0,1fr);align-items:center;gap:24px}
+  .cinema-overview h1{font-size:24px}
+  .cinema-facts{gap:4px;margin-top:10px}
+  .cinema-seasons{margin-top:10px}
+  .cinema-seasons button{min-height:28px;padding:4px 9px}
+  .cinema-record-entry{padding:12px 0;margin-top:12px}
+  .modal-bg,.action-sheet-bg{align-items:center;padding:24px}
+  .modal-bg .modal,.action-sheet{border-radius:10px;max-height:calc(100dvh - 48px);animation:none}
+  .modal-bg .modal{padding:22px 24px}
+  .modal-bg .modal h2{font-size:16px;margin-bottom:14px}
+  .modal-bg .modal label{margin-top:10px}
+  .modal-bg .modal input,.modal-bg .modal textarea{padding:8px 10px}
+  .modal-bg .btn-row{justify-content:flex-end;margin-top:16px}
+  .modal-bg .btn-row>.btn{flex:0 0 auto;min-width:88px;padding:9px 14px;border-radius:6px;font-size:13px}
+  #checkinModal .modal{width:min(650px,100%);max-width:none}
+  .cinema-checkin-fields{display:grid;grid-template-columns:minmax(0,248px) minmax(0,1fr);gap:24px}
+  #checkinModal .cinema-checkin-fields>div>label:first-child{margin-top:0}
+  #checkinNote{height:116px;resize:vertical}
+  #checkinImgLabel{display:inline-block;border:0;padding:4px 0;margin-top:0;color:var(--ma-accent)}
+  #checkinImgPreview{width:auto;max-width:100%;max-height:96px}
+}
+</style>
 </head>
 <body>
 
@@ -276,8 +308,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
 <div id="viewDetail" class="view">
   <div class="detail-header">
     <button class="back-btn" onclick="goHome()">← Back</button>
-    <h2 id="detailTitle"></h2>
-    <button class="btn-s" id="projectHeaderBtn" onclick="handleProjectHeaderButton()">⋯</button>
+    <h2 id="detailTitle" tabindex="0" aria-keyshortcuts="F2" ondblclick="openEditProject()" onkeydown="if(event.key==='F2'||event.key==='Enter')openEditProject()"></h2>
+    <button class="btn-s" id="projectHeaderBtn" onclick="handleProjectHeaderButton()" hidden>Done</button>
   </div>
   <div class="detail-overall" id="detailOverall"></div>
   <div class="item-list" id="itemList"></div>
@@ -289,7 +321,6 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
 <div id="viewItem" class="view">
   <div class="detail-header cinema-title-header">
     <button type="button" class="back-btn" id="itemBackBtn">← Back</button>
-    <button type="button" class="btn-s" aria-label="Title options" onclick="openItemMenu()">⋯</button>
   </div>
   <main id="itemContent" class="cinema-title-page">
     <header id="cinemaTitleOverview" class="cinema-overview"></header>
@@ -326,6 +357,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
     </div>
     <div class="btn-row">
       <button class="btn btn-cancel" onclick="closeModal('projectModal')">Cancel</button>
+      <button class="btn btn-del" id="projectDeleteBtn" onclick="deleteEditingProject()" hidden>Delete</button>
       <button class="btn btn-primary" onclick="saveProject()">Save</button>
     </div>
   </div>
@@ -335,11 +367,20 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
 <div class="modal-bg" id="itemModal">
   <div class="modal">
     <h2 id="itemModalTitle">New Title</h2>
-    <div id="itemSectionField" style="display:none">
-      <label>Section</label>
-      <select id="inputItemSection" hidden></select>
-      <div class="ma-tags" id="inputItemSectionTags" role="group" aria-label="Section"></div>
-    </div>
+    <details class="cinema-location" id="itemLocation">
+      <summary>Location <span id="itemLocationName"></span></summary>
+      <div id="itemListField">
+        <label>Category</label>
+        <div class="ma-tags" id="itemDestinationCategories" role="group" aria-label="Category"></div>
+        <label>List</label>
+        <div class="ma-tags" id="itemDestinationLists" role="group" aria-label="List"></div>
+      </div>
+      <div id="itemSectionField" style="display:none">
+        <label>Section</label>
+        <select id="inputItemSection" hidden></select>
+        <div class="ma-tags" id="inputItemSectionTags" role="group" aria-label="Section"></div>
+      </div>
+    </details>
     <label>Title</label>
     <input type="text" id="inputItemName">
     <label>Cover</label>
@@ -363,6 +404,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
         <input type="number" id="inputSeasonNumber" inputmode="numeric" min="1" max="999" step="1">
       </div>
       <label class="cinema-standalone"><input type="checkbox" id="inputStandalone" onchange="toggleCinemaStandalone()"> Standalone Title</label>
+      <button type="button" class="ma-action" id="itemAddSeasonBtn" onclick="closeModal('itemModal');openAddCinemaSeason()">Add Season</button>
     </details>
     <div class="btn-row">
       <button class="btn btn-cancel" onclick="closeModal('itemModal')">Cancel</button>
@@ -404,13 +446,14 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
 
 <!-- Check-in modal -->
 <div class="modal-bg" id="checkinModal">
-  <div class="modal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="checkinModalTitle">
     <h2 id="checkinModalTitle">Check In</h2>
-    <label>Title</label>
+    <div class="cinema-checkin-fields"><div>
+    <label for="checkinItemName">Title</label>
     <input type="text" id="checkinItemName">
-    <label>Date</label>
-    <div style="display:flex;gap:6px;align-items:center">
-      <input type="date" id="checkinDate" style="flex:1">
+    <label for="checkinDate">Date</label>
+    <div class="cinema-checkin-date">
+      <input type="date" id="checkinDate">
       <button class="btn-s" type="button" id="monthOnlyBtn" onclick="toggleMonthOnly()" title="Month only" style="white-space:nowrap;font-size:10px">≈ Month</button>
     </div>
     <input type="hidden" id="monthOnlyFlag" value="0">
@@ -423,13 +466,16 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
       <button type="button" class="rating-btn r-hate" onclick="pickRating('hate')">Hate</button>
     </div>
     <input type="hidden" id="ratingValue" value="">
-    <label>Notes</label>
-    <textarea id="checkinNote" maxlength="500" style="min-height:60px"></textarea>
+    </div><div>
+    <label for="checkinNote">Review</label>
+    <textarea id="checkinNote" maxlength="500"></textarea>
     <label>Image</label>
-    <label class="file-label" id="checkinImgLabel">Select</label>
-    <input type="file" accept="image/*" id="checkinImgInput" onchange="previewCheckinImg(this)" style="display:none">
+    <button type="button" class="file-label" id="checkinImgLabel">Select image</button>
+    <input type="file" accept="image/*" id="checkinImgInput" onchange="previewCheckinImg(this)" hidden>
     <img id="checkinImgPreview" class="img-preview" style="display:none">
+    </div></div>
     <div class="btn-row">
+      <button type="button" class="ma-action" id="checkinUndoBtn" onclick="undoCinemaCheckin()" hidden>Undo Check In</button>
       <button class="btn btn-cancel" onclick="closeModal('checkinModal')">Cancel</button>
       <button class="btn btn-primary" id="checkinSubmitBtn" onclick="saveCheckin()">Check In</button>
     </div>
@@ -494,24 +540,11 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
     <button class="cancel-as" onclick="closeSheet('projectMenuSheet')">Cancel</button>
   </div>
 </div>
-<div class="action-sheet-bg" id="itemMenuSheet">
-  <div class="action-sheet" id="itemMenuSheetInner">
-    <button onclick="closeSheet('itemMenuSheet');openEditItem()">Edit Title</button>
-    <button id="itemMenuEditSeriesBtn" onclick="closeSheet('itemMenuSheet');editCurrentCinemaSeries()">Edit Series</button>
-    <button id="itemMenuAddSeasonBtn" onclick="closeSheet('itemMenuSheet');openAddCinemaSeason()">Add Season</button>
-    <button id="itemMenuCheckinBtn" onclick="closeSheet('itemMenuSheet');openCheckin();">Check In</button>
-    <button id="itemMenuEditCheckinBtn" style="display:none" onclick="closeSheet('itemMenuSheet');openEditCheckin();">Edit Check In</button>
-    <button id="itemMenuUndoBtn" style="display:none" onclick="closeSheet('itemMenuSheet');uncollect();">Undo Check In</button>
-    <button class="del-as" onclick="closeSheet('itemMenuSheet');deleteItem()">Delete Title</button>
-    <button class="cancel-as" onclick="closeSheet('itemMenuSheet')">Cancel</button>
-  </div>
-</div>
-
 <script src="cloud-sync.js?v=20261130-media-archive1"></script>
 <script src="app-back.js?v=20261010-home-return2"></script>
 <script src="cinema-follow.js?v=20261126-cinema-follow1"></script>
-<script src="cinema-series.js?v=20261213-series-cover"></script>
-<script src="archive-media.js?v=20261213-series-cover"></script>
+<script src="cinema-series.js?v=20261213-cinema-move"></script>
+<script src="archive-media.js?v=20261213-cinema-move"></script>
 <script>
 if(window.__LIMINAL_REDIRECTING) throw new Error('Redirecting to cloud login');
 
@@ -1005,6 +1038,7 @@ function openProjectEditor(project,shelf=project?.shelf||''){
   document.getElementById('inputProjectName').value=project?.name||'';
   document.getElementById('inputProjectNote').value=project?.note||'';
   document.getElementById('projectIconInput').value='';
+  document.getElementById('projectDeleteBtn').hidden=!project;
   _dutyState=project?.duty?{...project.duty}:{type:'custom',color:'#9B8AE8',name:''};
   renderProjectCover();renderProjectCategoryTags(shelf);
   renderSectionList();renderDutyRow(_dutyState);openModal('projectModal');
@@ -1067,6 +1101,10 @@ async function saveProject(){
   finally{draft.saving=false;}
 }
 function deleteProject(){deleteProjectById(curProjectId);}
+function deleteEditingProject(){
+  const id=projectDraft?.id;if(!id)return;
+  closeModal('projectModal');deleteProjectById(id);
+}
 
 /* ═══ DETAIL VIEW ═══ */
 function openProject(id){archiveItemOrigin=false;detailItemOrigin=id;setItemArrangeMode(false);curProjectId=id;const p=getProject(id);if(!p)return;renderDetail(p);switchView('viewDetail');}
@@ -1116,7 +1154,7 @@ function renderItemRows(items,globalOffset){
 
 /* ── Item arrange mode ── */
 function handleProjectHeaderButton(){if(itemArrangeMode){setItemArrangeMode(false);return;}openProjectMenu();}
-function setItemArrangeMode(a){itemArrangeMode=!!a;const v=document.getElementById('viewDetail'),b=document.getElementById('projectHeaderBtn');if(v)v.classList.toggle('arrange-mode',a);if(b){(globalThis.AppLanguage ? AppLanguage.setText(b, a?'完成':'⋯') : (b.textContent=a?'完成':'⋯'));}if(!a)clearItemArrangeGesture();}
+function setItemArrangeMode(a){itemArrangeMode=!!a;document.getElementById('viewDetail').classList.toggle('arrange-mode',a);document.getElementById('projectHeaderBtn').hidden=!a;if(!a)clearItemArrangeGesture();}
 function moveGridItem(fromIdx,toIdx){
   const p=getProject(curProjectId);if(!p||fromIdx===toIdx||!p.items[fromIdx]||!p.items[toIdx])return false;
   const fromSec=getItemSectionIndex(p,fromIdx),toSec=getItemSectionIndex(p,toIdx);
@@ -1225,14 +1263,16 @@ function renderCinemaOverview(selected){
     const label=row.number?`Season ${row.number}`:row.name;
     return `<button type="button" class="ma-tag" data-cinema-season="${index}" aria-pressed="${row.item===selected}" aria-controls="cinemaSeasonRecord" onclick="selectCinemaSeason(${index})">${esc(label)}</button>`;
   }).join(''):'';
+  const addSeason=CinemaSeries.canEdit(activeSeries)?
+    '<button type="button" class="ma-tag" aria-label="Add Season" onclick="openAddCinemaSeason()">+</button>':'';
   const poster=cinemaImage(CinemaSeries.cover(activeSeries),'')||'<span>Cover</span>';
   const cover=mediaArchive&&CinemaSeries.canEdit(activeSeries)?
     `<button type="button" class="cinema-poster cinema-poster-edit" aria-label="Edit series cover" onclick="editCurrentCinemaSeries()">${poster}</button>`:
     `<div class="cinema-poster">${poster}</div>`;
   document.getElementById('cinemaTitleOverview').innerHTML=
-    `${cover}<div><h1 id="cinemaTitleName" tabindex="-1">${esc(CinemaSeries.displayName(activeSeries))||'—'}</h1>
+    `${cover}<div><h1 id="cinemaTitleName" tabindex="0" aria-keyshortcuts="F2" ondblclick="openEditItem()" onkeydown="if(event.key==='F2'||event.key==='Enter')openEditItem()">${esc(CinemaSeries.displayName(activeSeries))||'—'}</h1>
     ${facts?`<dl class="cinema-facts">${facts}</dl>`:''}
-    ${chips?`<div class="ma-tags cinema-seasons" role="group" aria-label="Seasons">${chips}</div>`:''}</div>`;
+    ${chips||addSeason?`<div class="ma-tags cinema-seasons" role="group" aria-label="Seasons">${chips}${addSeason}</div>`:''}</div>`;
 }
 function editCurrentCinemaSeries(){mediaArchive?.editSeries(curProjectId,curItemIdx);}
 function selectCinemaSeason(position){
@@ -1267,6 +1307,7 @@ function openEditCheckin(){
   const p=getProject(curProjectId);if(!p||curItemIdx===null)return;
   const item=p.items[curItemIdx];if(!item||!item.collected)return;
   checkinEditMode=true;
+  document.getElementById('checkinUndoBtn').hidden=false;
   checkinDraft={ref:currentFollowRef(),before:checkinSnapshot(item)};
   document.getElementById('checkinModalTitle').textContent='Edit Check In';
   document.getElementById('checkinSubmitBtn').textContent='Save';
@@ -1287,6 +1328,7 @@ function openEditCheckin(){
 }
 function prepareCheckinModal(){
   checkinEditMode=false;
+  document.getElementById('checkinUndoBtn').hidden=true;
   document.getElementById('checkinModalTitle').textContent='Check In';
   document.getElementById('checkinSubmitBtn').textContent='Check In';
   const p=getProject(curProjectId);const item=p&&curItemIdx!==null?p.items[curItemIdx]:null;if(!item)return;
@@ -1366,21 +1408,56 @@ function uncollect(){
     if(archiveHomeActive())renderProjects();else openItem(found.index);
   }catch(error){showToast(error.message||'Could not update the viewing record.');}
 }
+function undoCinemaCheckin(){
+  closeModal('checkinModal');
+  customConfirm('Undo this check-in and clear its review?',uncollect,{yes:'Undo',danger:true});
+}
 
 /* ═══ ITEM MODAL ═══ */
 function renderItemSectionSelect(p,selectedIdx){
   const field=document.getElementById('itemSectionField'),select=document.getElementById('inputItemSection');
   if(!p.sections||!p.sections.length){field.style.display='none';select.innerHTML='';return;}
-  const fb=selectedIdx>=0&&selectedIdx<p.sections.length?selectedIdx:0;
-  select.innerHTML=p.sections.map((sec,i)=>`<option value="${i}">${esc(sec.name||('Section '+(i+1)))}</option>`).join('');
+  const choices=p.sections.map((section,index)=>({index,name:section.name||('Section '+(index+1))}));
+  if(selectedIdx===-1||getSectionEndIndex(p,p.sections.length-1)<p.items.length)choices.push({index:-1,name:'Unsectioned'});
+  const fb=choices.some(choice=>choice.index===selectedIdx)?selectedIdx:0;
+  select.innerHTML=choices.map(({index,name})=>`<option value="${index}">${esc(name)}</option>`).join('');
   select.value=String(fb);field.style.display='block';
   const tags=document.getElementById('inputItemSectionTags');
   if(tags){
-    tags.innerHTML=p.sections.map((sec,i)=>'<button type="button" class="ma-tag '+(i===fb?'active':'')+'" data-value="'+i+'" aria-pressed="'+(i===fb)+'">'+esc(sec.name||('Section '+(i+1)))+'</button>').join('');
+    tags.innerHTML=choices.map(({index,name})=>'<button type="button" class="ma-tag '+(index===fb?'active':'')+'" data-value="'+index+'" aria-pressed="'+(index===fb)+'">'+esc(name)+'</button>').join('');
     if(tags.querySelectorAll)tags.querySelectorAll('button').forEach(btn=>{btn.onclick=()=>{select.value=btn.dataset.value;tags.querySelectorAll('button').forEach(b=>{b.classList.toggle('active',b===btn);b.setAttribute('aria-pressed',String(b===btn));});};});
   }
 }
-function getSelectedItemSection(p){if(!p.sections||!p.sections.length)return -1;const idx=parseInt(document.getElementById('inputItemSection').value);return Number.isInteger(idx)&&idx>=0&&idx<p.sections.length?idx:0;}
+function getSelectedItemSection(p){if(!p.sections||!p.sections.length)return -1;const idx=parseInt(document.getElementById('inputItemSection').value);return Number.isInteger(idx)&&idx>=-1&&idx<p.sections.length?idx:0;}
+function renderItemLocation(project,section,editing){
+  const location=document.getElementById('itemLocation');
+  location.open=false;location.hidden=!editing&&!project.sections?.length;
+  document.getElementById('itemListField').hidden=!editing;
+  if(!editing){document.getElementById('itemLocationName').textContent='';renderItemSectionSelect(project,section);return;}
+  const shelf=String(project.shelf||'').trim();
+  const categories=[...new Set(projects.map(list=>String(list.shelf||'').trim()))];
+  const categoryTags=document.getElementById('itemDestinationCategories');
+  const listTags=document.getElementById('itemDestinationLists');
+  function setTags(element,choices,selected,onSelect){
+    element.innerHTML=choices.map(({id,name},index)=>`<button type="button" class="ma-tag ${id===selected?'active':''}" data-choice="${index}" aria-pressed="${id===selected}">${esc(name)}</button>`).join('');
+    element.querySelectorAll?.('button').forEach(button=>{button.onclick=()=>onSelect(choices[Number(button.dataset.choice)].id);});
+  }
+  function setDestination(destination,index){
+    itemEditDraft.destinationId=destination?.id||'';
+    itemEditDraft.destinationSections=destination?sectionNames(destination):null;
+    document.getElementById('itemLocationName').textContent=destination?.name||'';
+    if(destination)renderItemSectionSelect(destination,index);
+    else document.getElementById('itemSectionField').style.display='none';
+  }
+  function chooseCategory(category,selected,index=0){
+    const candidates=projects.filter(list=>String(list.shelf||'').trim()===category).sort((a,b)=>(a.order||0)-(b.order||0));
+    if(!selected&&candidates.length===1)selected=candidates[0];
+    setTags(categoryTags,categories.map(id=>({id,name:id||'Unsorted'})),category,value=>chooseCategory(value));
+    setTags(listTags,candidates.map(list=>({id:list.id,name:list.name})),selected?.id,id=>chooseCategory(category,getProject(id)));
+    setDestination(selected,index);
+  }
+  chooseCategory(shelf,project,section);
+}
 function archiveHomeActive(){return !!mediaArchive&&document.getElementById('viewHome').classList.contains('active');}
 const titleInputs={name:'inputItemName',note:'inputItemNote',releaseDate:'inputItemRelease',studio:'inputItemStudio',duration:'inputItemDuration'};
 function sectionNames(project){return JSON.stringify((project.sections||[]).map(section=>section.name));}
@@ -1396,6 +1473,10 @@ function openArchiveTitle(projectId,index){
 function openArchiveProjectEditor(projectId){
   if(!getProject(projectId))return;curProjectId=projectId;archiveItemOrigin=false;openEditProject();
 }
+function openArchiveItemEditor(projectId,index){
+  if(!getProject(projectId)?.items?.[index])return;
+  curProjectId=projectId;curItemIdx=index;openEditItem();
+}
 function commitArchiveTitleOrder(projectId,from,to,expected){
   try{
     const latest=latestCinema(),project=latest.find(list=>list.id===projectId);
@@ -1406,15 +1487,17 @@ function commitArchiveTitleOrder(projectId,from,to,expected){
   }catch(error){showToast(error.message||'列表已更新，请重新打开');renderProjects();}
 }
 function toggleCinemaStandalone(){
-  document.getElementById('cinemaSeriesInputs').hidden=document.getElementById('inputStandalone').checked;
+  const standalone=document.getElementById('inputStandalone').checked;
+  document.getElementById('cinemaSeriesInputs').hidden=standalone;
+  document.getElementById('itemAddSeasonBtn').hidden=standalone||!itemEditDraft?.ref;
 }
 function renderCinemaSeriesFields(item){
   const assignment=CinemaSeries.readAssignment(item?.series);
-  const inferred=activeSeries?.seasons.find(row=>row.item===item);
+  const group=item&&CinemaSeries.index(projects,getItemDisplayName).get(item),inferred=group?.seasons.find(row=>row.item===item);
   const title=document.getElementById('inputSeriesTitle'),number=document.getElementById('inputSeasonNumber');
   title.value=assignment?.title||'';
   number.value=assignment?.number??'';
-  title.placeholder=inferred?.number?activeSeries.title:'';
+  title.placeholder=inferred?.number?group.title:'';
   number.placeholder=inferred?.number??'';
   document.getElementById('inputStandalone').checked=item?.series===false;
   document.getElementById('cinemaSeasonFields').open=Boolean(assignment)||item?.series===false;
@@ -1429,21 +1512,22 @@ function openAddItem(){
   preview.style.display='none';delete preview.dataset.source;
   document.getElementById('itemImgInput').value='';
   document.getElementById('itemDeleteBtn').style.display='none';
-  renderItemSectionSelect(p,0);renderCinemaSeriesFields();openModal('itemModal');
+  renderItemLocation(p,0,false);renderCinemaSeriesFields();openModal('itemModal');
 }
 function openAddCinemaSeason(){
   const p=getProject(curProjectId),item=p?.items?.[curItemIdx];
-  if(!item||item.series===false||!activeSeries?.title)return;
-  const number=Math.max(1,...activeSeries.seasons.map(season=>season.number||0))+1;
+  const group=item&&CinemaSeries.index(projects,getItemDisplayName).get(item);
+  if(!group?.title||item.series===false)return;
+  const number=Math.max(1,...group.seasons.map(season=>season.number||0))+1;
   if(number>999){showToast('Season number must be 999 or below.');return;}
   openAddItem();
   itemEditDraft.newSeason=true;
   document.getElementById('itemModalTitle').textContent='Add Season';
-  document.getElementById('inputItemName').value=activeSeries.title+' · Season '+number;
-  document.getElementById('inputSeriesTitle').value=activeSeries.title;
+  document.getElementById('inputItemName').value=group.title+' · Season '+number;
+  document.getElementById('inputSeriesTitle').value=group.title;
   document.getElementById('inputSeasonNumber').value=number;
   document.getElementById('cinemaSeasonFields').open=true;
-  renderItemSectionSelect(p,getItemSectionIndex(p,curItemIdx));
+  renderItemLocation(p,getItemSectionIndex(p,curItemIdx),false);
 }
 function openEditItem(){
   const p=getProject(curProjectId),item=p?.items?.[curItemIdx];if(!item)return;
@@ -1456,7 +1540,7 @@ function openEditItem(){
   else{preview.style.display='none';delete preview.dataset.source;}
   document.getElementById('itemImgInput').value='';
   document.getElementById('itemDeleteBtn').style.display='';
-  renderItemSectionSelect(p,getItemSectionIndex(p,curItemIdx));renderCinemaSeriesFields(item);openModal('itemModal');
+  renderItemLocation(p,getItemSectionIndex(p,curItemIdx),true);renderCinemaSeriesFields(item);openModal('itemModal');
 }
 function previewItemImg(input){
   const file=input.files?.[0],draft=itemEditDraft;if(!file||!draft)return;
@@ -1466,9 +1550,44 @@ function previewItemImg(input){
     preview.dataset.source=data;preview.src=data;preview.style.display='block';
   }).catch(()=>{if(itemEditDraft===draft)showToast(followUi('图片读取失败'));});
 }
+function transferCinemaItems(source,destination,section,rows){
+  const indices=new Set(rows.map(row=>row.index));
+  const oldSections=rows.map(row=>getItemSectionIndex(source,row.index));
+  const usedIds=new Set(destination.items.filter(item=>!rows.some(row=>row.item===item)).map(item=>item.id));
+  const changedIds=new Map();
+  for(const row of rows){
+    const previous=row.from.item.id;
+    if(!row.item.id||usedIds.has(row.item.id))row.item.id=gid();
+    usedIds.add(row.item.id);
+    if(previous&&previous!==row.item.id)changedIds.set(previous,row.item.id);
+  }
+  for(const row of rows){
+    const linkedId=changedIds.get(row.item.nextSeason?.linkedItemId);
+    if(linkedId)row.item.nextSeason={...row.item.nextSeason,linkedItemId:linkedId};
+  }
+  for(const index of oldSections)if(index>=0)source.sections[index].count=Math.max(0,(parseInt(source.sections[index].count)||0)-1);
+  source.items=source.items.filter((_item,index)=>!indices.has(index));
+  const at=section<0?destination.items.length:getSectionEndIndex(destination,section);
+  destination.items.splice(at,0,...rows.map(row=>row.item));
+  if(section>=0)destination.sections[section].count=(parseInt(destination.sections[section].count)||0)+rows.length;
+  source.count=source.items.length;destination.count=destination.items.length;
+  return rows.map(row=>({from:row.from,to:{...row,project:destination}}));
+}
+function saveCinemaItemChanges(latest,moves){
+  const raw=moves?.length?localStorage.getItem(ARCHIVE_KEY):null;
+  const archive=raw?JSON.parse(raw):null;
+  const details=archive?.seriesDetails,updated=moves?CinemaSeries.relocateDetails(details,moves):details;
+  const changeArchive=updated!==details;
+  if(changeArchive)localStorage.setItem(ARCHIVE_KEY,JSON.stringify({...archive,seriesDetails:updated}));
+  try{localStorage.setItem(SK,JSON.stringify(latest));}
+  catch(error){if(changeArchive)localStorage.setItem(ARCHIVE_KEY,raw);throw error;}
+  projects=latest;
+}
 async function saveItem(){
   const draft=itemEditDraft,original=getProject(draft?.projectId);if(!draft||!original||savingItem)return;
-  const selectedSection=getSelectedItemSection(original);
+  const selectedList=draft.ref?getProject(draft.destinationId):original;
+  if(!selectedList){showToast('Choose a destination list.');return;}
+  const selectedSection=getSelectedItemSection(selectedList);
   const fields=Object.fromEntries(Object.entries(titleInputs).map(([field,input])=>[field,document.getElementById(input).value.trim()]));
   const preview=document.getElementById('itemImgPreview');
   let img=preview.style.display!=='none'?(preview.dataset.source||''):'';
@@ -1482,33 +1601,47 @@ async function saveItem(){
     }
     if(itemEditDraft!==draft||!document.getElementById('itemModal').classList.contains('show'))return;
     const latest=latestCinema(),project=latest.find(list=>list.id===draft.projectId);
+    const destination=latest.find(list=>list.id===selectedList.id);
     const found=draft.ref?CinemaFollow.locate(latest,draft.ref):null;
-    if(!project||sectionNames(project)!==draft.sections||(draft.ref&&(!found||itemEditSnapshot(project,found.index)!==draft.before))){
+    if(!project||!destination||sectionNames(project)!==draft.sections||
+      (draft.ref&&(!found||sectionNames(destination)!==draft.destinationSections||itemEditSnapshot(project,found.index)!==draft.before))){
       throw Error('Title or list changed. Reopen it to edit.');
     }
     const item=found?.item||{collected:false,collectedDate:null,checkinNote:'',checkinImg:''};
     const oldSection=found?getItemSectionIndex(project,found.index):-1;
-    Object.assign(item,fields,{id:item.id||stableId});
+    const changedList=project!==destination;
+    let moving=null;
+    if(found&&(changedList||oldSection!==selectedSection)){
+      const group=CinemaSeries.index(latest,getItemDisplayName).get(item);
+      const rows=series===false?[group.seasons.find(row=>row.item===item)]:group.seasons.filter(row=>row.project===project);
+      moving=rows.slice().sort((a,b)=>a.index-b.index).map(row=>({...row,from:{...row,item:{...row.item}}}));
+    }
+    for(const [field,value] of Object.entries(fields)){
+      if(!found||String(item[field]??'').trim()!==value)item[field]=value;
+    }
+    item.id=item.id||stableId;
     if(!found&&!fields.name)item.name='Title '+(project.items.length+1);
     if(img||!found)item.img=img;
     if(series===undefined)delete item.series;
     else item.series=series;
-    if(found&&oldSection!==selectedSection){
-      project.items.splice(found.index,1);
-      if(oldSection>=0)project.sections[oldSection].count=Math.max(0,(parseInt(project.sections[oldSection].count)||0)-1);
+    const moves=moving?transferCinemaItems(project,destination,selectedSection,moving):null;
+    if(!found){
+      const at=selectedSection<0?destination.items.length:getSectionEndIndex(destination,selectedSection);
+      destination.items.splice(at,0,item);
+      if(selectedSection>=0)destination.sections[selectedSection].count=(parseInt(destination.sections[selectedSection].count)||0)+1;
     }
-    if(!found||oldSection!==selectedSection){
-      const at=selectedSection<0?project.items.length:getSectionEndIndex(project,selectedSection);
-      project.items.splice(at,0,item);
-      if(selectedSection>=0)project.sections[selectedSection].count=(parseInt(project.sections[selectedSection].count)||0)+1;
-    }
-    project.count=project.items.length;
-    localStorage.setItem(SK,JSON.stringify(latest));projects=latest;
-    curProjectId=project.id;curItemIdx=project.items.indexOf(item);
+    destination.count=destination.items.length;
+    saveCinemaItemChanges(latest,changedList?moves:null);
+    curProjectId=destination.id;curItemIdx=destination.items.indexOf(item);
     itemEditDraft=null;closeModal('itemModal');
+    if(changedList&&mediaArchive){
+      if(itemViewActive()){archiveItemOrigin=true;archiveItemScroll=0;}
+      else switchView('viewHome');
+      mediaArchive.showList(destination.id,destination.shelf);
+    }
     if(itemViewActive()&&(found||draft.newSeason))openItem(curItemIdx);
     else if(archiveHomeActive())renderProjects();
-    else renderDetail(project);
+    else renderDetail(destination);
   }catch(error){showToast(error.message||'Could not save the title.');}
   finally{savingItem=false;}
 }
@@ -1592,16 +1725,6 @@ async function checkOrphanedCinemaAssets(){
 
 /* ═══ MENUS / MODALS / BACKUP ═══ */
 function openProjectMenu(){document.getElementById('projectMenuSheet').classList.add('show');}
-function openItemMenu(){
-  const p=getProject(curProjectId);const item=p&&curItemIdx!==null?p.items[curItemIdx]:null;
-  const collected=item&&item.collected;
-  document.getElementById('itemMenuEditSeriesBtn').hidden=!mediaArchive||!CinemaSeries.canEdit(activeSeries);
-  document.getElementById('itemMenuAddSeasonBtn').hidden=!item||item.series===false||!activeSeries?.title;
-  document.getElementById('itemMenuCheckinBtn').style.display=collected?'none':'';
-  document.getElementById('itemMenuEditCheckinBtn').style.display=collected?'':'none';
-  document.getElementById('itemMenuUndoBtn').style.display=collected?'':'none';
-  document.getElementById('itemMenuSheet').classList.add('show');
-}
 function closeSheet(id){document.getElementById(id).classList.remove('show');}
 function openModal(id){document.getElementById(id).classList.add('show');}
 function closeModal(id){const m=document.getElementById(id);if(m)m.classList.remove('show');}
@@ -1652,7 +1775,7 @@ if(window.ArchiveMedia){
     addProject:openAddProject,
     manageProject:openArchiveProjectEditor,
     addTitle:id=>{if(!getProject(id))return;curProjectId=id;openAddItem();},
-    openTitle:openArchiveTitle,moveTitle:commitArchiveTitleOrder,
+    openTitle:openArchiveTitle,manageTitle:openArchiveItemEditor,moveTitle:commitArchiveTitleOrder,
     deleteProject:(_event,id)=>deleteProjectById(id),
     readImage:file=>optimizedImageDataUrl(file,1000),
     uploadImage:(data,id)=>window.CloudSync?CloudSync.uploadDataUrl(data,'archive-media/cinema/event_'+id+'.'+imagePathExt(data)):Promise.resolve(data),

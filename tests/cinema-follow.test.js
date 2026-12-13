@@ -388,3 +388,30 @@ test('a Cinema list can move categories or clear its own cover without changing 
   assert.deepEqual(result.items,remote[0].items);
   assert.equal(vm.runInContext('mediaArchive.destination',c),'Finished');
 });
+
+test('moving a series to another list keeps its cover, progress and existing next-season link',async()=>{
+  const p=project();
+  const second={...item('second','Example S2',false),watchProgress:{episode:2,total:8}};
+  p.items.splice(1,0,second);p.sections[0].count++;p.count++;
+  p.items[0].nextSeason={...plan('Example S2','year','2027'),linkedItemId:second.id};
+  const q={id:'target',name:'In progress',shelf:'Ongoing',items:[],sections:[{name:'Favorites',count:0}]};
+  const r=runtime([p,q]),c=r.context;
+  const members=[p.items[0],second].map(season=>JSON.stringify([p.id,'id',season.id]));
+  r.values.set('cinema_archive_v1',JSON.stringify({shelves:['Ongoing'],seriesDetails:[{members,name:'Shared name',cover:'cloud://fixture/cover'}]}));
+  c.ArchiveMedia=require('../archive-media.js');
+  vm.runInContext('mediaArchive={render(){},showList(id,shelf){this.moved=[id,shelf];}}',c);
+  c.openArchiveItemEditor(p.id,0);
+  vm.runInContext("itemEditDraft.destinationId='target';itemEditDraft.destinationSections=sectionNames(getProject('target'));",c);
+  r.get('inputItemSection').value='0';
+  await c.saveItem();
+  const [source,destination]=r.data();
+  assert.deepEqual(source.items,p.items.slice(2));
+  assert.deepEqual(source.sections.map(section=>section.count),[1,1]);
+  assert.deepEqual(destination.items,p.items.slice(0,2));
+  assert.equal(destination.sections[0].count,2);
+  const meta=JSON.parse(r.values.get('cinema_archive_v1'));
+  const movedGroup=seriesModel.index([source,destination],undefined,meta.seriesDetails).get(destination.items[0]);
+  assert.equal(seriesModel.cover(movedGroup),'cloud://fixture/cover');
+  assert.equal(model.linkedIndex(destination,0,model.read(destination.items[0].nextSeason)),1);
+  assert.equal(vm.runInContext('JSON.stringify(mediaArchive.moved)',c),JSON.stringify([q.id,q.shelf]));
+});

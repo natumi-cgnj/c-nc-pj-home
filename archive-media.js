@@ -189,7 +189,7 @@
     const progressReader=cinema?readProgress:readReadingProgress;
     const progressFormatter=cinema?progressText:readingProgressText;
     let expanded=new Set(),memory=new Set(),meta=read(storage,key);
-    let lastProjectTap=null,lastCategoryTap=null,categoryPress=null,rowPress=null;
+    let lastProjectTap=null,lastCategoryTap=null,categoryPress=null,rowPress=null,pendingTitleTap=null;
     let categoryArranging=false,projectArranging=false,suppressCategoryClick=false,suppressRowClick=false;
     const selectedByTab={};
     const filterKey=()=>tab+':'+category;
@@ -236,6 +236,7 @@
       if(next==='queue'&&isListCategory(selected))next='log';
       finishCategoryPress(true);
       clearRowPress();
+      clearTitleTap();
       setCategoryArranging(false);
       setProjectArranging(false);
       if(tab!==next){tab=next;category=selected||selectedByTab[next]||(next==='event'?(meta.eventCategories[0]?.id||DEFAULT):NONE);}
@@ -245,7 +246,7 @@
     function categoryMarkup(c,canDelete){
       const selected=category===c.id;
       const button='<button type="button" class="'+(selected?'active ':'')+'ma-category" data-ma-action="category" data-id="'+esc(c.id)+'" '+
-        (c.editable?'data-ma-editable="true" title="Double-click to edit" aria-keyshortcuts="F2" ':'data-ma-fixed ')+
+        (c.editable?(cinema?'data-ma-editable="true" aria-keyshortcuts="F2" ':'data-ma-editable="true" title="Double-click to edit" aria-keyshortcuts="F2" '):'data-ma-fixed ')+
         'aria-pressed="'+selected+'">'+esc(c.label)+'</button>';
       if(!c.editable)return button;
       const remove=canDelete?'<button type="button" class="ma-category-delete" data-ma-action="delete-category" data-id="'+esc(c.id)+
@@ -253,7 +254,7 @@
       return '<span class="ma-category-wrap" data-ma-category="'+esc(c.id)+'">'+button+remove+'</span>';
     }
     function toolbar(title,count,action,label){
-      return '<div class="ma-toolbar"><div class="ma-heading"><h2 tabindex="0" title="Double-click to edit" data-ma-heading>'+esc(title)+'</h2><span class="ma-count'+(fullList()?' ma-list-count':'')+'">'+esc(count)+'</span></div>'+
+      return '<div class="ma-toolbar"><div class="ma-heading"><h2 tabindex="0" '+(cinema?'':'title="Double-click to edit" ')+'data-ma-heading>'+esc(title)+'</h2><span class="ma-count'+(fullList()?' ma-list-count':'')+'">'+esc(count)+'</span></div>'+
         (action?'<button type="button" class="ma-action" data-ma-action="'+action+'">'+esc(label)+'</button>':'')+'</div>';
     }
     function empty(text){return '<div class="ma-empty">'+esc(text)+'</div>';}
@@ -304,18 +305,18 @@
           if(multiple)shown.add(series);
         }
       }
-      return '<article class="ma-entry ma-collection">'+(cinema?'<div class="ma-editable-list-head">':'')+
+      return '<article class="ma-entry ma-collection">'+
         '<div class="project-row ma-row ma-collection-row" role="button" tabindex="0" data-ma-action="toggle-project" data-id="'+pid+'" '+(cinema?'':'title="Double-click to edit" ')+'aria-keyshortcuts="F2" aria-expanded="'+open+'">'+
         imageMarkup(project.icon,clean(project.name).slice(0,1),'ma-collection-cover')+'<span class="ma-copy"><strong>'+esc(project.name||'—')+'</strong>'+
         (project.shelf?'<span>'+esc(project.shelf)+'</span>':'')+(project.note?'<small class="ma-item-note">'+esc(project.note)+'</small>':'')+'</span>'+countMarkup+
-        '<button class="project-delete-x" type="button" data-ma-action="delete-project" data-id="'+pid+'" aria-label="Delete">×</button></div>'+
-        (cinema?'<button class="ma-action ma-list-edit" type="button" data-ma-action="manage-project" data-id="'+pid+'" aria-label="Edit list '+esc(project.name)+'">⋯</button></div>':'')+
+        (cinema?'':'<button class="project-delete-x" type="button" data-ma-action="delete-project" data-id="'+pid+'" aria-label="Delete">×</button>')+'</div>'+
         (open?'<div class="ma-expanded ma-collection-expanded"><div class="ma-child-list">'+
           (tab==='queue'||fullList()?'<div class="ma-tools ma-column-actions"><button type="button" class="ma-action ma-plus" aria-label="Add title" data-ma-action="add-title" data-id="'+pid+'">+</button></div>':'')+
           (contents||empty('—'))+'</div></div>':'')+'</article>';
     }
     function render(){
       const scrollLeft=root.querySelector('.ma-categories')?.scrollLeft||0;
+      clearTitleTap();
       finishCategoryPress(true);
       clearRowPress();
       meta=fresh();ensureCategory();
@@ -576,11 +577,29 @@
       else if(action==='edit-memory')editMemory(value);
       else if(action==='new-project')options.addProject?.(category.startsWith(SHELF)?category.slice(SHELF.length):'');
       else if(action==='toggle-project')projectTap(value,event);
-      else if(action==='manage-project')options.manageProject?.(value);
       else if(action==='add-title')options.addTitle?.(value);
-      else if(action==='open-title')options.openTitle?.(value,Number(index));
+      else if(action==='open-title')titleTap(value,Number(index),event);
       else if(action==='edit-progress')editProgress(value,Number(index));
       else if(action==='delete-project'&&projectArranging)options.deleteProject?.(event,value);
+    }
+    function clearTitleTap(){
+      const pending=pendingTitleTap;
+      if(pending)clearTimeout(pending.timer);
+      pendingTitleTap=null;
+      return pending;
+    }
+    function titleTap(projectId,index,event){
+      if(!options.manageTitle||!fullList()||event?.detail===0){
+        options.openTitle?.(projectId,index);return;
+      }
+      const previous=clearTitleTap();
+      if(previous?.projectId===projectId&&previous.index===index){
+        options.manageTitle(projectId,index);return;
+      }
+      pendingTitleTap={projectId,index,timer:setTimeout(()=>{
+        clearTitleTap();
+        options.openTitle?.(projectId,index);
+      },330)};
     }
     function projectTap(value,event){
       if(projectArranging){lastProjectTap=null;return;}
@@ -706,8 +725,9 @@
     function clearRowPress(){
       const press=rowPress;if(!press)return;
       rowPress=null;clearTimeout(press.timer);
+      if(press.frame!==undefined)win.cancelAnimationFrame?.(press.frame);
       press.row.classList.remove(press.list?'dragging':'ma-title-dragging');
-      press.target?.classList.remove(press.list?'drag-over':'ma-title-drop');
+      press.target?.classList.remove(press.list?'drag-over':'ma-title-drop','ma-drop-after');
       if(press.held){
         suppressRowClick=true;
         try{if(press.kind==='pointer'&&root.hasPointerCapture?.(press.pointerId))root.releasePointerCapture(press.pointerId);}catch{}
@@ -723,31 +743,67 @@
       const expected=list?groups(getProjects(),'list',category).map(group=>group.project.id):JSON.stringify(project.items);
       const index=list?expected.indexOf(project.id):Number(dataset.index);
       if(index<0||(!list&&(!project.items?.[index]||project.items.length<2)))return;
-      const press={row:control,kind,pointerId,id:project.id,index,targetIndex:index,x,y,expected,list,category,held:false};
+      const scope=cinema?control.closest(list?'.ma-list':'.ma-child-list'):null;
+      const press={row:control,kind,pointerId,id:project.id,index,targetIndex:index,x,y,lastY:y,expected,list,category,scope,held:false};
       rowPress=press;
-      press.timer=setTimeout(()=>{
-        if(rowPress!==press||control.isConnected===false)return;
-        press.held=true;lastProjectTap=null;
-        if(list)setProjectArranging(true);
-        control.classList.add(list?'dragging':'ma-title-dragging');
-        try{if(kind==='pointer')root.setPointerCapture?.(press.pointerId);}catch{}
-      },list&&projectArranging?170:420);
+      press.timer=setTimeout(()=>holdRow(press),list&&projectArranging?170:440);
+    }
+    function holdRow(press){
+      if(rowPress!==press||press.row.isConnected===false)return;
+      clearTimeout(press.timer);
+      press.held=true;lastProjectTap=null;clearTitleTap();
+      if(press.list&&!cinema)setProjectArranging(true);
+      press.row.classList.add(press.list?'dragging':'ma-title-dragging');
+      try{if(press.kind==='pointer')root.setPointerCapture?.(press.pointerId);}catch{}
+      if(press.scope?.querySelectorAll&&win.scrollBy&&win.requestAnimationFrame)scrollHeldRow(press);
+    }
+    function scrollHeldRow(press){
+      if(rowPress!==press||!press.held)return;
+      const y=press.lastY,height=win.innerHeight,nav=root.querySelector('.ma-subnav');
+      const top=Math.max(58,(nav?.getBoundingClientRect().bottom||0)+12),bottom=height-64;
+      if(press.moved&&(y<top||y>bottom)){
+        const delta=y<top?y-top:y-bottom;
+        win.scrollBy(0,Math.max(-16,Math.min(16,Math.round(delta/4))));
+        updateRowTarget(press,null,y);
+      }
+      press.frame=win.requestAnimationFrame(()=>scrollHeldRow(press));
     }
     function moveRowPress(kind,pointerId,x,y,event){
       const press=rowPress;if(!press||press.kind!==kind||press.pointerId!==pointerId)return;
-      if(!press.held){if(Math.hypot(x-press.x,y-press.y)>10)clearRowPress();return;}
+      const distance=Math.hypot(x-press.x,y-press.y);
+      if(!press.held){
+        if(distance<=8)return;
+        if(cinema&&kind==='pointer'&&Math.abs(y-press.y)>=Math.abs(x-press.x))holdRow(press);
+        else{clearRowPress();return;}
+      }
       if(event.cancelable===false){finishRowPress(kind,pointerId,true);return;}
       event.preventDefault();
-      const hit=doc.elementFromPoint?.(x,y);
-      const target=press.list?(hit?.closest('.ma-collection')?.querySelector('[data-ma-action="toggle-project"]')||
-        hit?.closest('[data-ma-action="toggle-project"]')):hit?.closest('[data-ma-action="open-title"]');
+      press.lastY=y;press.moved=press.moved||distance>4;
+      if(press.moved)updateRowTarget(press,x,y);
+    }
+    function updateRowTarget(press,x,y){
+      const selector=press.list?'[data-ma-action="toggle-project"]':'[data-ma-action="open-title"]';
+      let target;
+      if(press.scope?.querySelectorAll){
+        const rows=Array.from(press.scope.querySelectorAll(selector)),from=rows.indexOf(press.row);
+        const peers=rows.filter(row=>row!==press.row);
+        const before=peers.findIndex(row=>{const bounds=row.getBoundingClientRect();return y<bounds.top+bounds.height/2;});
+        const at=before<0?peers.length:before;
+        target=at===from?press.row:peers[at>from?at-1:at];
+      }else{
+        const hit=doc.elementFromPoint?.(x,y);
+        target=(press.list?hit?.closest('.ma-collection')?.querySelector(selector):hit?.closest('.ma-title-line')?.querySelector?.(selector))||hit?.closest(selector);
+      }
       if(!target||!root.contains(target)||(!press.list&&target.dataset.id!==press.id))return;
       const index=press.list?press.expected.indexOf(target.dataset.id):Number(target.dataset.index);
       if(index<0||!Number.isInteger(index))return;
       const dropClass=press.list?'drag-over':'ma-title-drop';
-      press.target?.classList.remove(dropClass);
+      press.target?.classList.remove(dropClass,'ma-drop-after');
       press.target=target;press.targetIndex=index;
-      if(target!==press.row)target.classList.add(dropClass);
+      if(target!==press.row){
+        target.classList.add(dropClass);
+        if(cinema&&index>press.index)target.classList.add('ma-drop-after');
+      }
     }
     function finishRowPress(kind,pointerId,cancelled=false){
       const press=rowPress;if(!press||press.kind!==kind||press.pointerId!==pointerId)return;
@@ -805,6 +861,7 @@
     root.addEventListener('click',event=>{
       const element=event.target.closest('[data-ma-action]');if(!element||!root.contains(element)){lastProjectTap=null;return;}
       const {maAction:action,id:value,index}=element.dataset;
+      if(action!=='open-title')clearTitleTap();
       if(action!=='toggle-project')lastProjectTap=null;
       if(action!=='category')lastCategoryTap=null;
       if((suppressCategoryClick||suppressRowClick)&&event.detail!==0){
@@ -830,6 +887,7 @@
         if(event.target.matches('[data-ma-editable]')){event.preventDefault();editCategory(event.target.dataset.id);return;}
         if(event.target.matches('[data-ma-heading]')){event.preventDefault();editHeading();return;}
         if(event.target.matches('[data-ma-action="toggle-project"]')&&!projectArranging){event.preventDefault();lastProjectTap=null;options.manageProject?.(event.target.dataset.id);return;}
+        if(options.manageTitle&&event.target.matches('[data-ma-action="open-title"]')){event.preventDefault();clearTitleTap();options.manageTitle(event.target.dataset.id,Number(event.target.dataset.index));return;}
       }
       if((event.key==='Enter'||event.key===' ')&&event.target.matches('[role=button]')){event.preventDefault();event.target.click();}
     });
@@ -839,6 +897,7 @@
     render();remember();
     return {render,navigate,editProgress,editSeries,isFollowing:()=>tab==='queue'&&category===FOLLOW,
       afterNewProject:shelf=>{navigate('log',clean(shelf)?SHELF+clean(shelf):UNSORTED);},
+      showList:(id,shelf)=>{expanded.add('log:'+id);navigate('log',clean(shelf)?SHELF+clean(shelf):UNSORTED);},
       exportMetadata:()=>fresh()};
   }
   return {mount,defaults,metadata,groups,shelves,eventRows,sectionAt,reorderTitles,tabFrom,makeProgress,readProgress,progressText,progressRows,makeReadingProgress,readReadingProgress,readingProgressText,readingFollowRows,readingRef,updateReadingTracking};

@@ -430,10 +430,7 @@ test('Book and Cinema columns open inline, hide only the default all heading, ke
     v.dispatch('toggle-project','series',undefined,{timeStamp:1000});
     assert.match(v.root.innerHTML,/class="ma-child-list"><div class="ma-tools ma-column-actions"><button[^>]*data-ma-action="add-title"/);
     assert.doesNotMatch(v.root.innerHTML,/class="ma-section-label">all<\/div>/i);
-    if(kind==='cinema'){
-      assert.match(v.root.innerHTML,/data-ma-action="manage-project"[^>]+aria-label="Edit list Series"/);
-      v.dispatch('manage-project','series');assert.deepEqual(v.actions.at(-1),['manage-project','series']);
-    }else assert.doesNotMatch(v.root.innerHTML,/data-ma-action="manage-project"/);
+    assert.doesNotMatch(v.root.innerHTML,/data-ma-action="manage-project"|⋯/);
     assert.match(v.root.innerHTML,/class="ma-section-label">Specials<\/div>/);
     assert.match(v.root.innerHTML,/<strong>One<\/strong>[\s\S]*<strong>Two<\/strong>/);
     v.dispatch('toggle-project','series',undefined,{timeStamp:1200});
