@@ -289,7 +289,7 @@ body[data-world-id="cbi"][data-world-location="home"] #roomJane>.room-inner>.war
 
 /* ── Page section layout ── */
 .page-content{display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;max-width:360px;margin:0 auto;flex:1;gap:16px;padding:0 0 32px}
-.page-title{font-size:11px;font-weight:500;letter-spacing:3px;text-transform:uppercase;color:#bbb;text-align:center;margin-bottom:4px}
+.page-title,.home-calendar-link{font-size:11px;font-weight:500;letter-spacing:3px;text-transform:uppercase;color:#bbb;text-align:center;margin-bottom:4px}
 .entry-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px 12px;width:100%;justify-items:center}
 .entry-card{display:flex;flex-direction:column;align-items:center;gap:5px;text-decoration:none;cursor:pointer;transition:opacity 0.2s,transform 0.2s;user-select:none;-webkit-user-select:none;touch-action:manipulation}
 .entry-card:active{opacity:0.6}
@@ -387,10 +387,10 @@ body[data-world-id="cbi"] .cbi-weather-divider{color:#e1e1e1}
 .entry-grid.drag-mode .entry-card{animation:wiggle 0.3s ease-in-out infinite}
 .entry-grid.drag-mode .entry-card.dragging{animation:none}
 /* ── Collapsible sections ── */
-.page-title.collapsible{cursor:pointer;user-select:none;-webkit-user-select:none;position:relative;transition:color 0.2s}
-.page-title.collapsible::after{content:'';display:inline-block;width:6px;height:6px;border-right:1.5px solid #ccc;border-bottom:1.5px solid #ccc;transform:rotate(45deg);margin-left:8px;vertical-align:1px;transition:transform 0.25s}
-.page-title.collapsible.collapsed::after{transform:rotate(-45deg)}
-.page-title.collapsible:hover{color:#999}
+.page-title.collapsible,.home-calendar-link{cursor:pointer;user-select:none;-webkit-user-select:none;position:relative;transition:color 0.2s}
+.page-title.collapsible::after,.home-calendar-link::after{content:'';display:inline-block;width:6px;height:6px;border-right:1.5px solid #ccc;border-bottom:1.5px solid #ccc;transform:rotate(45deg);margin-left:8px;vertical-align:1px;transition:transform 0.25s}
+.page-title.collapsible.collapsed::after,.home-calendar-link::after{transform:rotate(-45deg)}
+.page-title.collapsible:hover,.home-calendar-link:hover{color:#999}
 .section-collapse{display:grid;grid-template-rows:1fr;overflow:hidden;transition:grid-template-rows 0.3s ease,opacity 0.25s ease;opacity:1}
 .section-collapse>*{min-height:0}
 .section-collapse.collapsed{grid-template-rows:0fr;opacity:0;pointer-events:none}
@@ -405,11 +405,15 @@ body[data-world-id="cbi"] .cbi-weather-divider{color:#e1e1e1}
   #pageRewards{grid-column:2;grid-row:4;order:3}
   #pageMemo{grid-column:2;grid-row:1;order:0;margin-top:60px;width:260px;max-width:260px;min-width:0;position:relative}
   #pageMemo .page-content,#pageMemo .section-collapse,#pageMemo .memo-wrap{width:100%;min-width:0}
+  #pageMemo .page-content{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:20px}
+  #pageMemo .page-clock,#pageMemo .section-collapse{grid-column:1/-1}
+  #pageMemo .page-title{grid-area:2/1;justify-self:end}
+  #pageMemo .home-calendar-link{grid-area:2/2;justify-self:start}
   #pageMemo .memo-add-bar{min-width:0}
   #pageMemo .memo-input{width:0;min-width:0}
   #pageMemo .memo-text{min-width:0;overflow-wrap:anywhere}
   .page-content{max-width:260px;padding:12px 0;gap:10px}
-  .page-title{font-size:10px;letter-spacing:2px;margin-bottom:0}
+  .page-title,.home-calendar-link{font-size:10px;letter-spacing:2px;margin-bottom:0}
   .entry-grid{grid-template-columns:repeat(3,1fr);gap:14px 10px}
   .entry-icon{width:46px;height:46px;font-size:18px}
   .entry-label{font-size:11px}
@@ -819,7 +823,7 @@ body[data-world-id="cbi"][data-world-location="home"] #char-jane img{display:blo
 </style>
 <link rel="stylesheet" href="cbi-office-scene.css?v=20261027-seated1">
 <link rel="stylesheet" href="cbi-home-scene.css?v=20261028-home1">
-<link rel="stylesheet" href="home-calendar.css?v=20261214-calendar-page1">
+<link rel="stylesheet" href="home-calendar.css?v=20261214-calendar-sidebar1">
 </head>
 <body>
 <button class="home-skin-trigger" id="homeSkinTrigger" type="button" onclick="openHomeSkin()" aria-label="World Skin" title="World Skin"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2.9h5l.6 2.6 1.6.9 2.6-.8 2.5 4.3-2 1.8v1.8l2 1.8-2.5 4.3-2.6-.8-1.6.9-.6 2.6h-5l-.6-2.6-1.6-.9-2.6.8-2.5-4.3 2-1.8v-1.8l-2-1.8 2.5-4.3 2.6.8 1.6-.9.6-2.6Z"/><circle cx="12" cy="12" r="3.1"/></svg></button>
@@ -838,7 +842,7 @@ body[data-world-id="cbi"][data-world-location="home"] #char-jane img{display:blo
 </div>
 </div>
 </div>
-<a class="home-calendar-link" href="?p=6">Calendar<span aria-hidden="true"> ›</span></a>
+<a class="home-calendar-link" href="?p=6">Calendar</a>
 </div>
 </div>
 <div class="home-page" id="pageCalendar">

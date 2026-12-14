@@ -163,18 +163,17 @@
     display: flex;
     padding: 28px 0 24px;
   }
-  .home-calendar-link, .home-calendar-back {
+  .home-calendar-link {
+    display: inline-block;
+    text-decoration: none;
+  }
+  .home-calendar-back {
     display: inline-block;
     padding: 6px 0;
+    margin-bottom: 22px;
     color: #777;
     font-size: 12px;
     text-decoration: none;
   }
-  .home-calendar-link {
-    font-size: 11px;
-    letter-spacing: 2px;
-    text-transform: uppercase;
-  }
-  .home-calendar-back { margin-bottom: 22px; }
-  .home-calendar-link:hover, .home-calendar-back:hover { color: #443928; }
+  .home-calendar-back:hover { color: #443928; }
 }
