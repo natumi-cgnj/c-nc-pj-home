@@ -60,7 +60,7 @@ test('three retained categories preserve their intended slots and have no dead l
   assert.doesNotMatch(html,/id="pageEvents"|data-section="events"|data-entry-id="(?:stationery-events-slot|screen-events-slot|observe-events-1|doll-events-slot|collab-events-slot|observe-events-2)"/);
   assert.deepEqual([...html.matchAll(/class="db-block db-category" onclick="openCategoryPopup\('([^']+)'\)"/g)].map(match=>match[1]),['daily','collect','rewards']);
   assert.match(html,/\.db-category\{grid-column:1\/-1;/,'the three desktop blocks occupy one row each');
-  assert.equal((html.match(/class="page-dot(?: active)?" data-page=/g)||[]).length,5,'Notes, Home and three mobile categories');
+  assert.equal((html.match(/class="page-dot(?: active)?" data-page=/g)||[]).length,6,'Notes, Calendar, Home and three mobile categories');
   assert.equal(groups.rewards.filter(c=>c.href).length,0,'Favorites is a skeleton, not an empty fake feature');
   assert.equal((html.match(/data-ui="Favorites">Favorites<\/div>/g)||[]).length,2,'same third category on desktop and mobile');
   assert.match(html,/rewards:\{title:'Favorites',pageId:'pageRewards'\}/,'stable pager link identity');

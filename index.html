@@ -338,7 +338,9 @@ body[data-world-id="cbi"][data-world-location="home"] #roomJane>.room-inner>.war
 .home-tools-section .entry-label{color:#999}
 
 @media(max-width:699px){
-#pageMemo .page-content,#pageDaily .page-content,#pageCollect .page-content,#pageRewards .page-content{justify-content:flex-start;padding-top:calc(71px + min(100vw - 40px,360px)*0.28125)}
+#pageDaily .page-content,#pageCollect .page-content,#pageRewards .page-content{justify-content:flex-start;padding-top:calc(71px + min(100vw - 40px,360px)*0.28125)}
+#pageMemo .page-content{justify-content:flex-start;padding-top:52px}
+#pageMemo .page-clock{display:none}
 }
 .page-clock{text-align:center;margin-bottom:12px}
 .page-clock .time{font-size:28px;font-weight:200;color:#ccc;letter-spacing:2px;font-variant-numeric:tabular-nums}
@@ -817,7 +819,7 @@ body[data-world-id="cbi"][data-world-location="home"] #char-jane img{display:blo
 </style>
 <link rel="stylesheet" href="cbi-office-scene.css?v=20261027-seated1">
 <link rel="stylesheet" href="cbi-home-scene.css?v=20261028-home1">
-<link rel="stylesheet" href="home-calendar.css?v=20261214-calendar1">
+<link rel="stylesheet" href="home-calendar.css?v=20261214-calendar-page1">
 </head>
 <body>
 <button class="home-skin-trigger" id="homeSkinTrigger" type="button" onclick="openHomeSkin()" aria-label="World Skin" title="World Skin"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2.9h5l.6 2.6 1.6.9 2.6-.8 2.5 4.3-2 1.8v1.8l2 1.8-2.5 4.3-2.6-.8-1.6.9-.6 2.6h-5l-.6-2.6-1.6-.9-2.6.8-2.5-4.3 2-1.8v-1.8l-2-1.8 2.5-4.3 2.6.8 1.6-.9.6-2.6Z"/><circle cx="12" cy="12" r="3.1"/></svg></button>
@@ -836,28 +838,26 @@ body[data-world-id="cbi"][data-world-location="home"] #char-jane img{display:blo
 </div>
 </div>
 </div>
-<details class="home-calendar" id="homeCalendar">
-  <summary>Calendar</summary>
-  <div class="home-calendar-card">
+<a class="home-calendar-link" href="?p=6">Calendar<span aria-hidden="true"> ›</span></a>
+</div>
+</div>
+<div class="home-page" id="pageCalendar">
+  <section class="home-calendar" id="homeCalendar" aria-label="Calendar">
+    <a class="home-calendar-back" href="?"><span aria-hidden="true">‹ </span>Home</a>
     <div class="home-calendar-nav">
-      <button type="button" data-month-step="-1" aria-label="Previous month">‹</button>
       <h2 id="homeCalendarMonth" aria-live="polite"></h2>
-      <button type="button" data-month-step="1" aria-label="Next month">›</button>
       <button type="button" id="homeCalendarToday">Today</button>
+      <button type="button" data-month-step="-1" aria-label="Previous month">‹</button>
+      <button type="button" data-month-step="1" aria-label="Next month">›</button>
     </div>
     <div class="home-calendar-grid home-calendar-weekdays" id="homeCalendarWeekdays" aria-hidden="true"></div>
     <div class="home-calendar-grid" id="homeCalendarDays" role="group" aria-labelledby="homeCalendarMonth"></div>
-    <div class="home-calendar-agenda">
-      <div class="home-calendar-agenda-head">
-        <h3 id="homeCalendarDate" aria-live="polite"></h3>
-        <button type="button" id="homeCalendarAdd" data-ui-aria-label="添加事件">Add</button>
-      </div>
-      <ul class="home-calendar-events" id="homeCalendarEvents" aria-labelledby="homeCalendarDate"></ul>
+    <section class="home-calendar-agenda" id="homeCalendarAgenda">
+      <ul class="home-calendar-events" id="homeCalendarEvents"></ul>
       <p class="home-calendar-empty" id="homeCalendarEmpty" data-ui="这一天还没有手动安排" hidden>这一天还没有手动安排</p>
-    </div>
-  </div>
-</details>
-</div>
+      <button type="button" id="homeCalendarAdd" data-ui-aria-label="添加事件">Add</button>
+    </section>
+  </section>
 </div>
 <div class="home-page" id="pageMain">
 <div class="header" id="worldHeader" role="button" tabindex="0" aria-label="切换世界" onclick="openWorldSwitcher()" data-ui-aria-label="切换世界">
@@ -1174,10 +1174,11 @@ body[data-world-id="cbi"][data-world-location="home"] #char-jane img{display:blo
 </div><!-- /homePager -->
 <div class="page-dots" id="pageDots">
   <span class="page-dot" data-page="0"></span>
-  <span class="page-dot active" data-page="1"></span>
-  <span class="page-dot" data-page="2"></span>
+  <span class="page-dot" data-page="1"></span>
+  <span class="page-dot active" data-page="2"></span>
   <span class="page-dot" data-page="3"></span>
   <span class="page-dot" data-page="4"></span>
+  <span class="page-dot" data-page="5"></span>
 </div>
 
 <div class="desktop-shortcuts-wrap" id="desktopShortcutsWrap">
@@ -3162,6 +3163,7 @@ function showTip(t){const el=document.getElementById('tooltip');el.textContent=t
 /* ═══ HOME PAGER DOTS ═══ */
 var HOME_SHORTCUT_RETURN_KEY='home_shortcut_return_main_v1';
 var MODULE_HOME_RETURN_KEY='liminal_module_home_return_v1';
+var HOME_CALENDAR_ROUTE=6;
 function markHomeShortcutReturn(event){
   if(!event||event.defaultPrevented||event.button>0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
   var link=event.target&&event.target.closest?event.target.closest('.ds-item[href]'):null;
@@ -3178,11 +3180,11 @@ function consumeHomeShortcutReturn(){
     return true;
   }catch(error){return false;}
 }
-function consumeModuleHomeReturn(){
+function consumeModuleHomeReturn(keepCurrentPage){
   try{
     var record=JSON.parse(sessionStorage.getItem(MODULE_HOME_RETURN_KEY));
     sessionStorage.removeItem(MODULE_HOME_RETURN_KEY);
-    if(!record||!record.home)return null;
+    if(keepCurrentPage||!record||!record.home)return null;
     var url=new URL(record.home,window.location.href);
     var home=new URL('index.html',window.location.href);
     var directory=new URL('.',home);
@@ -3211,25 +3213,27 @@ function rememberHomeModuleReturn(href,page){
   var dots=[].slice.call(document.querySelectorAll('.page-dot'));
   if(!pager||!dots.length) return;
   var pages=[].slice.call(pager.children).filter(function(page){return page.classList.contains('home-page');});
-  // Keep old Home URLs stable: p=4 is Archive, p=5 is Favorites.
-  // The former p=3 Events route is an alias for Archive, not a separate page.
-  var routeCodes=[0,1,2,4,5];
+  // Route codes stay stable as pages move. The former p=3 Events route still points to Archive.
+  var routeCodes=[0,HOME_CALENDAR_ROUTE,1,2,4,5];
+  var mainPage=routeCodes.indexOf(1);
   var entryPage=null;
   if('scrollRestoration' in window.history)window.history.scrollRestoration='manual';
 
   function validPage(value){
     var page=Number(value);
-    return value!==null&&value!==''&&Number.isInteger(page)&&page>=0&&page<pages.length?page:1;
+    return value!==null&&value!==''&&Number.isInteger(page)&&page>=0&&page<pages.length?page:mainPage;
   }
   function indexForRoute(value){
-    if(value===null||value==='')return 1;
+    if(value===null||value==='')return mainPage;
     var code=Number(value);
     if(code===3)code=4;
     var index=routeCodes.indexOf(code);
-    return index<0?1:validPage(index);
+    return validPage(index);
   }
   function rememberPage(page){
-    var code=routeCodes[validPage(page)];
+    var index=validPage(page);
+    var code=routeCodes[index];
+    document.body.classList.toggle('home-calendar-active',pages[index].id==='pageCalendar');
     var url=new URL(window.location.href);
     if(code===1)url.searchParams.delete('p');
     else url.searchParams.set('p',String(code));
@@ -3247,7 +3251,7 @@ function rememberHomeModuleReturn(href,page){
     if(destination.origin!==window.location.origin||destination.pathname===window.location.pathname)return;
     if(link.classList.contains('ds-item')||link.closest('#homeToolsDialog')){
       if(link.closest('#homeToolsDialog')){try{sessionStorage.setItem(HOME_SHORTCUT_RETURN_KEY,'1');}catch(error){}}
-      entryPage=1;
+      entryPage=mainPage;
       rememberPage(entryPage);
       rememberModuleReturn(destination);
       return;
@@ -3269,9 +3273,10 @@ function rememberHomeModuleReturn(href,page){
     rememberHomeModuleReturn(destination.href,routeCodes[validPage(entryPage)]);
   }
   function restorePager(){
-    consumeModuleHomeReturn();
-    var returnToMain=consumeHomeShortcutReturn();
-    var page=returnToMain?1:indexForRoute(new URLSearchParams(window.location.search).get('p'));
+    var requestedCalendar=Number(new URLSearchParams(window.location.search).get('p'))===HOME_CALENDAR_ROUTE;
+    consumeModuleHomeReturn(requestedCalendar);
+    var returnToMain=consumeHomeShortcutReturn()&&!requestedCalendar;
+    var page=returnToMain?mainPage:indexForRoute(new URLSearchParams(window.location.search).get('p'));
     entryPage=null;
     rememberPage(page);
     requestAnimationFrame(function(){
@@ -3279,19 +3284,7 @@ function rememberHomeModuleReturn(href,page){
       updateDots();
     });
   }
-  consumeModuleHomeReturn();
-  var returnToMain=consumeHomeShortcutReturn();
-  var urlP=new URLSearchParams(window.location.search).get('p');
-  var defaultPage=returnToMain?1:indexForRoute(urlP);
-  if(returnToMain&&urlP!==null){
-    var cleanUrl=new URL(window.location.href);
-    cleanUrl.searchParams.delete('p');
-    window.history.replaceState(window.history.state,'',cleanUrl.pathname+cleanUrl.search+cleanUrl.hash);
-  }
-  requestAnimationFrame(function(){
-    pager.scrollLeft=defaultPage*pager.clientWidth;
-    updateDots();
-  });
+  restorePager();
   function updateDots(){
     var w=pager.clientWidth;
     if(w<1)return;
@@ -3306,6 +3299,7 @@ function rememberHomeModuleReturn(href,page){
     else if(pager.clientWidth>0)rememberPage(Math.round(pager.scrollLeft/pager.clientWidth));
   });
   window.addEventListener('pageshow',function(event){if(event.persisted)restorePager();});
+  window.matchMedia?.('(min-width:700px)')?.addEventListener?.('change',restorePager);
   dots.forEach(function(d){
     d.addEventListener('click',function(){
       var p=+this.dataset.page;
@@ -4523,5 +4517,5 @@ if(window.HomeSceneEntry){
 }
 
 </script>
-<script src="home-calendar.js?v=20261214-calendar1"></script>
+<script src="home-calendar.js?v=20261214-calendar-page1"></script>
 </body></html>

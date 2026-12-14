@@ -8,7 +8,7 @@
   const monthLabel = document.getElementById('homeCalendarMonth');
   const weekdays = document.getElementById('homeCalendarWeekdays');
   const days = document.getElementById('homeCalendarDays');
-  const dateLabel = document.getElementById('homeCalendarDate');
+  const agenda = document.getElementById('homeCalendarAgenda');
   const events = document.getElementById('homeCalendarEvents');
   const empty = document.getElementById('homeCalendarEmpty');
   const addButton = document.getElementById('homeCalendarAdd');
@@ -20,9 +20,18 @@
   const error = document.getElementById('homeCalendarError');
   let selected = new Date();
   let editingId = null;
+  let visible = false;
 
   const ui = message => window.AppLanguage?.ui(message) ?? message;
   const dateKey = date => runtime.calendarDateStr(date).padStart(10, '0');
+
+  for (const link of document.querySelectorAll('.home-calendar-link, .home-calendar-back')) {
+    const target = new URL(window.location.href);
+    const route = new URL(link.href).searchParams.get('p');
+    if (route === null) target.searchParams.delete('p');
+    else target.searchParams.set('p', route);
+    link.href = target.href;
+  }
 
   function personalEvents() {
     return runtime.loadUserEvents().events.filter(event => event.scope === 'global' && event.category !== 'dispatch' && !event.assignment);
@@ -33,7 +42,6 @@
     const locale = document.documentElement.lang;
     const monthFormat = new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'short' });
     const weekdayFormat = new Intl.DateTimeFormat(locale, { weekday: 'short' });
-    const dateFormat = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', weekday: 'short' });
     const fullDateFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'full' });
     const today = dateKey(new Date());
     const selectedKey = dateKey(selected);
@@ -45,14 +53,18 @@
     }
 
     monthLabel.textContent = monthFormat.format(selected);
-    dateLabel.textContent = dateFormat.format(selected);
+    agenda.setAttribute('aria-label', fullDateFormat.format(selected));
     const cursor = new Date(selected);
     cursor.setDate(1);
-    cursor.setDate(1 - (cursor.getDay() + 6) % 7);
+    const weekdayOffset = (cursor.getDay() + 6) % 7;
+    const monthEnd = new Date(cursor);
+    monthEnd.setMonth(monthEnd.getMonth() + 1, 0);
+    const dayCount = Math.ceil((weekdayOffset + monthEnd.getDate()) / 7) * 7;
+    cursor.setDate(1 - weekdayOffset);
 
     const weekdayLabels = document.createDocumentFragment();
     const dayButtons = document.createDocumentFragment();
-    for (let index = 0; index < 42; index++) {
+    for (let index = 0; index < dayCount; index++) {
       if (index < 7) {
         const label = document.createElement('span');
         label.textContent = weekdayFormat.format(cursor);
@@ -123,7 +135,10 @@
     addButton.focus({ preventScroll: true });
   }
 
-  calendar.addEventListener('toggle', () => { if (calendar.open) render(); });
+  new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting;
+    if (visible) render();
+  }).observe(calendar);
   for (const button of calendar.querySelectorAll('[data-month-step]')) {
     button.addEventListener('click', () => {
       selected.setDate(1);
@@ -193,8 +208,8 @@
   });
 
   window.addEventListener('storage', event => {
-    if (calendar.open && (event.key === runtime.USER_EVENTS_KEY || event.key === null)) render();
+    if (visible && (event.key === runtime.USER_EVENTS_KEY || event.key === null)) render();
   });
-  window.addEventListener('omniverse:languagechange', () => { if (calendar.open) render(); });
-  document.addEventListener('visibilitychange', () => { if (calendar.open && !document.hidden) render(); });
+  window.addEventListener('omniverse:languagechange', () => { if (visible) render(); });
+  document.addEventListener('visibilitychange', () => { if (visible && !document.hidden) render(); });
 })();
