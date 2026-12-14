@@ -100,12 +100,13 @@ body:has(#viewItem.active){padding-bottom:0;background:#fff}
 #viewItem .cinema-title-header{display:flex;align-items:center;justify-content:flex-start}
 .cinema-title-page{max-width:760px;margin:auto;padding:clamp(24px,5vw,46px) clamp(16px,5vw,36px) 36px}
 .cinema-overview{display:grid;grid-template-columns:clamp(74px,22vw,108px) minmax(0,1fr);align-items:start;column-gap:clamp(14px,4vw,24px);row-gap:14px;padding-bottom:22px}
-.cinema-poster{display:grid;place-items:center;overflow:hidden;aspect-ratio:2/3;border-radius:5px;background:#f5f3ef;border:1px solid var(--ma-line);color:var(--ma-muted);font-size:11px}
+.cinema-poster{display:grid;place-items:center;overflow:hidden;aspect-ratio:2/3;margin-block-start:clamp(8px,1vw,14px);border-radius:5px;background:#f5f3ef;border:1px solid var(--ma-line);color:var(--ma-muted);font-size:11px}
 .cinema-poster img{display:block;width:100%;height:100%;object-fit:contain}
 .cinema-poster-edit{cursor:pointer;position:relative}
 .cinema-poster-edit:focus-visible{outline:2px solid var(--ma-gold);outline-offset:3px}
 .cinema-poster-edit:hover{border-color:var(--ma-gold)}
-.cinema-overview h1{color:#37332d;font-size:clamp(19px,3vw,25px);font-weight:550;line-height:1.3;overflow-wrap:anywhere;user-select:none}
+.cinema-title-line{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;min-width:0}
+.cinema-overview h1{min-width:0;color:#37332d;font-size:clamp(19px,3vw,25px);font-weight:550;line-height:1.3;overflow-wrap:anywhere;user-select:none}
 .cinema-edit-title{border:0;padding:0;max-width:100%;background:none;color:inherit;font:inherit;text-align:left;overflow-wrap:anywhere;cursor:pointer}
 .cinema-edit-title:focus-visible{outline:1px solid var(--ma-accent);outline-offset:3px}
 .cinema-facts{display:grid;gap:7px;margin-top:14px}
@@ -114,8 +115,9 @@ body:has(#viewItem.active){padding-bottom:0;background:#fff}
 .cinema-facts dd{overflow-wrap:anywhere}
 .cinema-facts.cinema-wide-facts{grid-column:1/-1;margin:0;padding-top:12px;border-top:1px solid var(--ma-line)}
 .cinema-wide-facts dd{white-space:pre-line}
-.cinema-seasons{margin:16px 0 0}
-.cinema-seasons button{white-space:normal;min-height:34px;text-align:left}
+.cinema-seasons{display:flex;align-items:center;flex-wrap:wrap;gap:4px;min-width:0;max-width:100%}
+.cinema-seasons .rating-btn{min-height:24px;padding:2px 8px;color:var(--ma-muted);overflow-wrap:anywhere}
+.cinema-seasons .rating-btn:focus-visible{outline:1px solid var(--ma-accent);outline-offset:2px}
 .cinema-season-record{border-top:1px solid var(--ma-rule)}
 .cinema-record-heading{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:12px 0}
 .cinema-season-record h2,.cinema-record-writing h2{font-size:13px;font-weight:550;line-height:1.5}
@@ -154,7 +156,7 @@ body:has(#viewItem.active){padding-bottom:0;background:#fff}
 .cinema-checkin-writing{margin-top:16px;padding-top:6px;border-top:1px solid var(--ma-line)}
 .cinema-checkin-writing textarea{display:block;line-height:1.6;field-sizing:content}
 #checkinNote,#checkinThoughts{min-height:clamp(128px,20vh,172px)}
-@media(max-width:390px){.cinema-facts>div{grid-template-columns:53px minmax(0,1fr);gap:5px}.cinema-facts{gap:5px;margin-top:10px}.cinema-seasons{margin-top:10px}}
+@media(max-width:390px){.cinema-facts>div{grid-template-columns:53px minmax(0,1fr);gap:5px}.cinema-facts{gap:5px;margin-top:10px}}
 @media(max-width:359px){.cinema-record-ratings.rating-row{gap:4px}.cinema-record-ratings .rating-btn{padding-inline:5px}}
 .rating-row{display:flex;gap:6px;margin-top:8px;margin-bottom:4px}
 .rating-btn{padding:3px 10px;border-radius:12px;font-size:10px;font-weight:500;cursor:pointer;border:1.5px solid #e8e8e8;background:#fff;font-family:inherit;color:#bbb;transition:all 0.15s;letter-spacing:0.3px}
@@ -291,8 +293,6 @@ button.file-label{background:none;font-family:inherit}
   .cinema-overview h1{font-size:clamp(21px,2.1vw,28px)}
   .cinema-facts{gap:6px;margin-top:12px}
   .cinema-facts>div{font-size:13px}
-  .cinema-seasons{margin-top:14px}
-  .cinema-seasons button{min-height:28px;padding:4px 9px}
   .cinema-season-record{
     min-width:0;
     min-height:clamp(126px,11.25vw,156px);
@@ -512,23 +512,14 @@ button.file-label{background:none;font-family:inherit}
       <div class="cinema-title-options">
         <details class="cinema-location" id="itemLocation">
           <summary>Location <span id="itemLocationName"></span></summary>
-          <div id="itemListField">
-            <label>Category</label>
-            <div class="techo-tags" id="itemDestinationCategories" role="group" aria-label="Category"></div>
-            <label>List</label>
-            <div class="techo-tags" id="itemDestinationLists" role="group" aria-label="List"></div>
-          </div>
-          <div id="itemSectionField" hidden>
-            <label>Section</label>
-            <select id="inputItemSection" hidden></select>
-            <div class="techo-tags" id="inputItemSectionTags" role="group" aria-label="Section"></div>
-          </div>
+          <label>Category</label>
+          <div class="techo-tags" id="itemDestinationCategories" role="group" aria-label="Category"></div>
+          <label>List</label>
+          <div class="techo-tags" id="itemDestinationLists" role="group" aria-label="List"></div>
         </details>
         <details class="cinema-season-fields" id="cinemaSeasonFields">
           <summary>Series</summary>
           <div id="cinemaSeriesInputs">
-            <label for="inputSeriesTitle">Series Title</label>
-            <input type="text" id="inputSeriesTitle">
             <label for="inputSeasonNumber">Season Number</label>
             <input type="number" id="inputSeasonNumber" inputmode="numeric" min="1" max="999" step="1">
           </div>
@@ -1526,7 +1517,6 @@ function cinemaImage(src,alt){
 }
 function renderCinemaOverview(selected){
   const {seasons}=activeSeries;
-  const series=seasons.length>1;
   const facts=[],wideFacts=[];
   for(const [field,label] of Object.entries(cinemaFactLabels)){
     const values=[...new Set(seasons.map(row=>row.item[field]).filter(Boolean))];
@@ -1535,21 +1525,24 @@ function renderCinemaOverview(selected){
     const rows=field==='cast'||field==='studio'?wideFacts:facts;
     rows.push(`<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`);
   }
-  const chips=series?seasons.map((row,index)=>{
-    const label=row.number?`Season ${row.number}`:row.name;
-    return `<button type="button" class="ma-tag" data-cinema-season="${index}" aria-pressed="${row.item===selected}" aria-controls="cinemaSeasonRecord cinemaRecordWriting" onclick="selectCinemaSeason(${index})">${esc(label)}</button>`;
+  const chips=seasons.length>1||seasons[0].number?seasons.map((row,index)=>{
+    const label=row.number?`S${row.number}`:row.name;
+    const current=row.item===selected;
+    return `<button type="button" class="rating-btn r-like${current?' active':''}" data-cinema-season="${index}" aria-pressed="${current}" aria-controls="cinemaSeasonRecord cinemaRecordWriting" onclick="selectCinemaSeason(${index})">${esc(label)}</button>`;
   }).join(''):'';
   const addSeason=CinemaSeries.canEdit(activeSeries)?
-    '<button type="button" class="ma-tag" aria-label="Add Season" onclick="openAddCinemaSeason()">+</button>':'';
+    '<button type="button" class="rating-btn" aria-label="Add Season" onclick="openAddCinemaSeason()">+</button>':'';
   const poster=cinemaImage(CinemaSeries.cover(activeSeries),'')||'<span>Cover</span>';
   const cover=mediaArchive&&CinemaSeries.canEdit(activeSeries)?
     `<button type="button" class="cinema-poster cinema-poster-edit" aria-label="Edit series cover" onclick="editCurrentCinemaSeries()">${poster}</button>`:
     `<div class="cinema-poster">${poster}</div>`;
-  const name=esc(CinemaSeries.displayName(activeSeries))||'—';
+  const customName=activeSeries.details?.name;
+  const name=esc((typeof customName==='string'&&customName.trim())||
+    (seasons[0].number?activeSeries.title:CinemaSeries.displayName(activeSeries)))||'—';
   document.getElementById('cinemaTitleOverview').innerHTML=
-    `${cover}<div><h1><button type="button" class="cinema-edit-title" id="cinemaTitleName" aria-keyshortcuts="F2" aria-label="${name} — Edit Title" onclick="openEditItem()" onkeydown="if(event.key==='F2')openEditItem()">${name}</button></h1>
-    ${facts.length?`<dl class="cinema-facts">${facts.join('')}</dl>`:''}
-    ${chips||addSeason?`<div class="ma-tags cinema-seasons" role="group" aria-label="Seasons">${chips}${addSeason}</div>`:''}</div>
+    `${cover}<div><div class="cinema-title-line"><h1><button type="button" class="cinema-edit-title" id="cinemaTitleName" aria-keyshortcuts="F2" aria-label="${name} — Edit Title" onclick="openEditItem()" onkeydown="if(event.key==='F2')openEditItem()">${name}</button></h1>
+    ${chips||addSeason?`<div class="cinema-seasons" role="group" aria-label="Seasons">${chips}${addSeason}</div>`:''}</div>
+    ${facts.length?`<dl class="cinema-facts">${facts.join('')}</dl>`:''}</div>
     ${wideFacts.length?`<dl class="cinema-facts cinema-wide-facts">${wideFacts.join('')}</dl>`:''}`;
 }
 function editCurrentCinemaSeries(){mediaArchive?.editSeries(curProjectId,curItemIdx);}
@@ -1650,7 +1643,7 @@ function prepareCheckinModal(){
 function prepareCheckinLocation(project,item){
   const sourceSection=getItemSectionIndex(project,curItemIdx);
   checkinDraft={ref:currentFollowRef(),before:checkinSnapshot(item),sourceSection,sourceSections:sectionNames(project)};
-  renderCinemaLocation(project,sourceSection,checkinDraft,'checkin');
+  renderCinemaLocation(project,checkinDraft,'checkin');
 }
 function openCheckinEditor(){
   openModal('checkinModal');
@@ -1671,7 +1664,7 @@ async function saveCheckin(){
   const draft=checkinDraft;if(!draft||savingCheckin)return;
   const selected=getProject(draft.destinationId);
   if(!selected){showToast('Choose a destination list.');return;}
-  const selectedSection=getSelectedItemSection(selected,'checkin');
+  const selectedSection=getSelectedCheckinSection(selected);
   const destinationSections=draft.destinationSections;
   const moving=selected.id!==draft.ref.projectId||selectedSection!==draft.sourceSection;
   const editing=checkinEditMode;
@@ -1748,17 +1741,15 @@ function undoCinemaCheckin(){
 }
 
 /* ═══ ITEM MODAL ═══ */
-function sectionInputId(scope){return scope==='checkin'?'inputCheckinSection':'inputItemSection';}
-function renderItemSectionSelect(p,selectedIdx,scope='item'){
-  const inputId=sectionInputId(scope);
-  const field=document.getElementById(scope+'SectionField'),select=document.getElementById(inputId);
+function renderCheckinSections(p,selectedIdx){
+  const field=document.getElementById('checkinSectionField'),select=document.getElementById('inputCheckinSection');
   if(!p.sections?.length){field.hidden=true;select.innerHTML='';return;}
   const choices=p.sections.map((section,index)=>({index,name:section.name||('Section '+(index+1))}));
   if(selectedIdx===-1||getSectionEndIndex(p,p.sections.length-1)<p.items.length)choices.push({index:-1,name:'Unsectioned'});
   const fb=choices.some(choice=>choice.index===selectedIdx)?selectedIdx:0;
   select.innerHTML=choices.map(({index,name})=>`<option value="${index}">${esc(name)}</option>`).join('');
   select.value=String(fb);field.hidden=false;
-  const tags=document.getElementById(inputId+'Tags');
+  const tags=document.getElementById('inputCheckinSectionTags');
   tags.innerHTML=choices.map(({index,name})=>'<button type="button" class="techo-tag" data-value="'+index+'" aria-pressed="'+(index===fb)+'">'+esc(name)+'</button>').join('');
   const buttons=tags.querySelectorAll?.('button')||[];
   for(const button of buttons)button.onclick=()=>{
@@ -1766,19 +1757,17 @@ function renderItemSectionSelect(p,selectedIdx,scope='item'){
     for(const option of buttons)option.setAttribute('aria-pressed',String(option===button));
   };
 }
-function getSelectedItemSection(p,scope='item'){
+function getSelectedCheckinSection(p){
   if(!p.sections?.length)return -1;
-  const idx=parseInt(document.getElementById(sectionInputId(scope)).value);
+  const idx=parseInt(document.getElementById('inputCheckinSection').value);
   return Number.isInteger(idx)&&idx>=-1&&idx<p.sections.length?idx:0;
 }
-function renderItemLocation(project,section,editing){
+function renderItemLocation(project,editing){
   const location=document.getElementById('itemLocation');
-  location.open=false;location.hidden=!editing&&!project.sections?.length;
-  document.getElementById('itemListField').hidden=!editing;
-  if(!editing){document.getElementById('itemLocationName').textContent='';renderItemSectionSelect(project,section);return;}
-  renderCinemaLocation(project,section,itemEditDraft,'item');
+  location.open=false;location.hidden=!editing;
+  if(editing)renderCinemaLocation(project,itemEditDraft,'item');
 }
-function renderCinemaLocation(project,section,draft,scope){
+function renderCinemaLocation(project,draft,scope){
   const shelf=String(project.shelf||'').trim();
   const categoryNames=[...new Set(projects.map(list=>String(list.shelf||'').trim()))];
   const ordered=mediaArchive?.exportMetadata?.().shelves||[];
@@ -1797,8 +1786,8 @@ function renderCinemaLocation(project,section,draft,scope){
     draft.destinationId=destination?.id||'';
     draft.destinationSections=destination?sectionNames(destination):null;
     if(scope==='item')document.getElementById('itemLocationName').textContent=destination?.name||'';
-    if(destination)renderItemSectionSelect(destination,destination.id===project.id?section:0,scope);
-    else document.getElementById(scope+'SectionField').hidden=true;
+    else if(destination)renderCheckinSections(destination,destination.id===project.id?draft.sourceSection:0);
+    else document.getElementById('checkinSectionField').hidden=true;
   }
   function chooseCategory(category,selected){
     const candidates=projects.filter(list=>String(list.shelf||'').trim()===category).sort((a,b)=>(a.order||0)-(b.order||0));
@@ -1844,28 +1833,27 @@ function toggleCinemaStandalone(){
   document.getElementById('itemAddSeasonBtn').hidden=standalone||!itemEditDraft?.ref;
 }
 function renderCinemaSeriesFields(item){
-  const assignment=CinemaSeries.readAssignment(item?.series);
-  const group=item&&CinemaSeries.index(projects,getItemDisplayName).get(item),inferred=group?.seasons.find(row=>row.item===item);
-  const title=document.getElementById('inputSeriesTitle'),number=document.getElementById('inputSeasonNumber');
-  title.value=assignment?.title||'';
-  number.value=assignment?.number??'';
-  title.placeholder=inferred?.number?group.title:'';
-  number.placeholder=inferred?.number??'';
+  const group=item&&CinemaSeries.index(projects,getItemDisplayName).get(item);
+  const season=group?.seasons.find(row=>row.item===item);
+  const number=String(season?.number??'');
+  itemEditDraft.seasonNumber=number;
+  itemEditDraft.seriesTitle=(number||group?.seasons.length>1)?group.title:'';
+  document.getElementById('inputSeasonNumber').value=number;
   document.getElementById('inputStandalone').checked=item?.series===false;
-  document.getElementById('cinemaSeasonFields').open=Boolean(assignment)||item?.series===false;
+  document.getElementById('cinemaSeasonFields').open=Boolean(number)||item?.series===false;
   document.getElementById('itemTrackSeasonBtn').hidden=!item;
   toggleCinemaStandalone();
 }
 function openAddItem(){
   const p=getProject(curProjectId);if(!p)return;
-  editItemIdx=null;itemEditDraft={projectId:p.id,sections:sectionNames(p)};
+  editItemIdx=null;itemEditDraft={projectId:p.id,sections:sectionNames(p),section:p.sections?.length?0:-1};
   document.getElementById('itemModalTitle').textContent='New Title';
   for(const input of Object.values(titleInputs))document.getElementById(input).value='';
   const preview=document.getElementById('itemImgPreview');
   preview.style.display='none';delete preview.dataset.source;
   document.getElementById('itemImgInput').value='';
   document.getElementById('itemDeleteBtn').style.display='none';
-  renderItemLocation(p,0,false);renderCinemaSeriesFields();openModal('itemModal');
+  renderItemLocation(p,false);renderCinemaSeriesFields();openModal('itemModal');
   document.getElementById('itemEditorFields').scrollTop=0;
 }
 function openAddCinemaSeason(){
@@ -1876,12 +1864,12 @@ function openAddCinemaSeason(){
   if(number>999){showToast('Season number must be 999 or below.');return;}
   openAddItem();
   itemEditDraft.newSeason=true;
+  itemEditDraft.section=getItemSectionIndex(p,curItemIdx);
+  itemEditDraft.seriesTitle=group.title;
   document.getElementById('itemModalTitle').textContent='Add Season';
   document.getElementById('inputItemName').value=group.title+' · Season '+number;
-  document.getElementById('inputSeriesTitle').value=group.title;
   document.getElementById('inputSeasonNumber').value=number;
   document.getElementById('cinemaSeasonFields').open=true;
-  renderItemLocation(p,getItemSectionIndex(p,curItemIdx),false);
 }
 function openEditItem(){
   const p=getProject(curProjectId),item=p?.items?.[curItemIdx];if(!item)return;
@@ -1894,7 +1882,7 @@ function openEditItem(){
   else{preview.style.display='none';delete preview.dataset.source;}
   document.getElementById('itemImgInput').value='';
   document.getElementById('itemDeleteBtn').style.display='';
-  renderItemLocation(p,getItemSectionIndex(p,curItemIdx),true);renderCinemaSeriesFields(item);openModal('itemModal');
+  renderItemLocation(p,true);renderCinemaSeriesFields(item);openModal('itemModal');
   document.getElementById('itemEditorFields').scrollTop=0;
 }
 function previewItemImg(input){
@@ -1955,15 +1943,19 @@ async function saveItem(){
   const draft=itemEditDraft,original=getProject(draft?.projectId);if(!draft||!original||savingItem)return;
   const selectedList=draft.ref?getProject(draft.destinationId):original;
   if(!selectedList){showToast('Choose a destination list.');return;}
-  const selectedSection=getSelectedItemSection(selectedList);
   const destinationSections=draft.destinationSections;
   const fields=Object.fromEntries(Object.entries(titleInputs).map(([field,input])=>[field,document.getElementById(input).value.trim()]));
+  const standalone=document.getElementById('inputStandalone').checked;
+  const seasonInput=document.getElementById('inputSeasonNumber');
+  if(!standalone&&seasonInput.reportValidity?.()===false)return;
+  const seasonNumber=String(seasonInput.value).trim();
   const preview=document.getElementById('itemImgPreview');
   let img=preview.style.display!=='none'?(preview.dataset.source||''):'';
   savingItem=true;
   try{
-    const series=CinemaSeries.makeAssignment(document.getElementById('inputSeriesTitle').value,
-      document.getElementById('inputSeasonNumber').value,document.getElementById('inputStandalone').checked);
+    const seriesTitle=draft.seriesTitle||CinemaSeries.splitTitle(fields.name)?.title||fields.name;
+    if(!standalone&&seasonNumber&&!seriesTitle)throw Error('Enter a title.');
+    const series=standalone?false:seasonNumber?CinemaSeries.makeAssignment(seriesTitle,seasonNumber):undefined;
     const stableId=draft.ref?.itemId||gid();
     if(img.startsWith('data:')&&window.CloudSync){
       try{img=await CloudSync.uploadDataUrl(img,viewingImagePath(`${draft.projectId}_${stableId}_${gid()}`,img));}catch(e){}
@@ -1977,22 +1969,26 @@ async function saveItem(){
       throw Error('Title or list changed. Reopen it to edit.');
     }
     const item=found?.item||{collected:false,collectedDate:null,checkinNote:'',checkinImg:''};
-    const oldSection=found?getItemSectionIndex(project,found.index):-1;
     const changedList=project!==destination;
-    const moving=found&&(changedList||oldSection!==selectedSection)?cinemaRowsForMove(latest,found,series===false):null;
+    const moving=found&&changedList?cinemaRowsForMove(latest,found,standalone):null;
+    const seriesChanged=standalone!==(item.series===false)||seasonNumber!==draft.seasonNumber||
+      (seasonNumber&&fields.name!==String(item.name??'').trim());
     for(const [field,value] of Object.entries(fields)){
       if(!found||String(item[field]??'').trim()!==value)item[field]=value;
     }
     item.id=item.id||stableId;
     if(!found&&!fields.name)item.name='Title '+(project.items.length+1);
     if(img||!found)item.img=img;
-    if(series===undefined)delete item.series;
-    else item.series=series;
-    const moves=moving?transferCinemaItems(project,destination,selectedSection,moving):null;
+    if(seriesChanged){
+      if(series===undefined)delete item.series;
+      else item.series=series;
+    }
+    const moves=moving?transferCinemaItems(project,destination,destination.sections?.length?0:-1,moving):null;
     if(!found){
-      const at=selectedSection<0?destination.items.length:getSectionEndIndex(destination,selectedSection);
+      const section=draft.section;
+      const at=section<0?destination.items.length:getSectionEndIndex(destination,section);
       destination.items.splice(at,0,item);
-      if(selectedSection>=0)destination.sections[selectedSection].count=(parseInt(destination.sections[selectedSection].count)||0)+1;
+      if(section>=0)destination.sections[section].count=(parseInt(destination.sections[section].count)||0)+1;
     }
     destination.count=destination.items.length;
     saveCinemaItemChanges(latest,changedList?moves:null);

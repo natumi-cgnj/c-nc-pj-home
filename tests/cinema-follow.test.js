@@ -381,7 +381,7 @@ test('Cinema opens a series detail and edits only the chosen season across lists
   assert.equal(r.get('itemModal').classList.contains('show'),false);
   const overview=r.get('cinemaTitleOverview').innerHTML;
   assert.match(overview,/cloud:\/\/example\/a/);
-  assert.match(overview,/Season 1[\s\S]*Season 2/);
+  assert.match(overview,/class="cinema-title-line"[\s\S]*>Example<\/button><\/h1>[\s\S]*>S1<\/button>[\s\S]*>S2<\/button>/);
   assert.match(r.get('cinemaSeasonRecord').innerHTML,/original review/);
   c.selectCinemaSeason(1);
   assert.equal(r.get('cinemaTitleOverview').innerHTML,overview,'season tabs leave the overview mounted');
@@ -414,10 +414,29 @@ test('Cinema opens a series detail and edits only the chosen season across lists
   await c.saveItem();
   saved=r.data();
   assert.equal(saved[1].items[1].series.number,3);
-  assert.match(r.get('cinemaTitleOverview').innerHTML,/Season 3/);
+  assert.match(r.get('cinemaTitleOverview').innerHTML,/aria-pressed="true"[^>]*>S3<\/button>/);
   assert.match(r.get('cinemaSeasonRecord').innerHTML,/Unwatched/);
   r.get('itemBackBtn').onclick();
   assert.equal(r.get('viewHome').classList.contains('active'),true);
+});
+
+test('Edit Title uses the existing title with a season number and keeps the viewing record in its list section',async()=>{
+  const original=item('existing','Sample Series');
+  const list={id:'list',name:'Series',items:[original],sections:[{name:'First',count:0},{name:'Second',count:1}]};
+  const r=runtime([list]),c=r.context;
+  assert.doesNotMatch(html,/id="(?:inputSeriesTitle|itemSectionField)"/);
+  c.openArchiveTitle(list.id,0);c.openEditItem();
+  assert.equal(r.get('inputSeasonNumber').value,'');
+  r.get('inputSeasonNumber').value='1';
+  await c.saveItem();
+  const saved=r.data()[0];
+  assert.deepEqual(saved.sections,list.sections);
+  assert.deepEqual(saved.items[0].series,{title:'Sample Series',number:1});
+  assert.equal(saved.items[0].checkinNote,original.checkinNote);
+  assert.equal(saved.items[0].collectedDate,original.collectedDate);
+  assert.match(r.get('cinemaTitleOverview').innerHTML,/aria-pressed="true"[^>]*>S1<\/button>/);
+  c.openEditItem();
+  assert.equal(r.get('inputSeasonNumber').value,'1');
 });
 
 test('saving a viewing photo keeps an ID added by sync while the upload was pending',async()=>{
@@ -475,7 +494,6 @@ test('moving a series to another list keeps its cover, progress and existing nex
   vm.runInContext('mediaArchive={render(){},showList(id,shelf){this.moved=[id,shelf];}}',c);
   c.openArchiveItemEditor(p.id,0);
   vm.runInContext("itemEditDraft.destinationId='target';itemEditDraft.destinationSections=sectionNames(getProject('target'));",c);
-  r.get('inputItemSection').value='0';
   await c.saveItem();
   const [source,destination]=r.data();
   assert.deepEqual(source.items,p.items.slice(2));
