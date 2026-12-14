@@ -1,0 +1,183 @@
+.home-calendar {
+  width: 100%;
+  min-width: 0;
+}
+
+.home-calendar > summary {
+  list-style: none;
+  padding: 6px 0;
+  color: #777;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 2px;
+  text-align: center;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.home-calendar > summary::-webkit-details-marker { display: none; }
+.home-calendar > summary::after {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 8px;
+  border-right: 1.5px solid #aaa;
+  border-bottom: 1.5px solid #aaa;
+  vertical-align: 1px;
+  transform: rotate(-45deg);
+}
+.home-calendar[open] > summary::after { transform: rotate(45deg); }
+
+.home-calendar-card {
+  margin-top: 6px;
+  padding: 9px;
+  border: 1px solid #e8e8e8;
+  border-radius: 12px;
+  background: #fff;
+  color: #555;
+}
+
+.home-calendar-nav {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) 30px auto;
+  gap: 4px;
+  align-items: center;
+  margin-bottom: 6px;
+  text-align: center;
+}
+
+.home-calendar button, .home-calendar-actions button {
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.home-calendar button:hover { background: #f6f5f2; }
+.home-calendar button:focus-visible, .home-calendar > summary:focus-visible {
+  outline: 2px solid #a88e54;
+  outline-offset: -2px;
+}
+
+.home-calendar-nav h2, .home-calendar-agenda h3 {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.home-calendar-nav button, .home-calendar-agenda-head button {
+  min-height: 34px;
+  padding: 0 6px;
+  font-size: 11px;
+}
+.home-calendar-nav [data-month-step] { font-size: 20px; }
+.home-calendar-nav #homeCalendarToday, .home-calendar-agenda-head button {
+  border-color: #eeeae4;
+  color: #756449;
+}
+
+.home-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+}
+.home-calendar-weekdays {
+  padding: 3px 0 5px;
+  color: #777;
+  font-size: 10px;
+  text-align: center;
+}
+.home-calendar .home-calendar-day {
+  position: relative;
+  min-height: 32px;
+  padding: 0 0 3px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.home-calendar-day.is-other-month { color: #888; }
+.home-calendar .home-calendar-day[aria-current="date"] { border-color: #c2ad85; }
+.home-calendar .home-calendar-day[aria-pressed="true"] {
+  background: #efe8db;
+  color: #554329;
+  font-weight: 600;
+}
+.home-calendar-day.has-events::after {
+  content: '';
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #907649;
+  transform: translateX(-50%);
+}
+
+.home-calendar-agenda {
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid #f0ede8;
+}
+.home-calendar-agenda-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.home-calendar-events { list-style: none; }
+.home-calendar .home-calendar-event {
+  display: block;
+  width: 100%;
+  padding: 8px 6px;
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.home-calendar-events li + li { border-top: 1px solid #f3f0eb; }
+.home-calendar-event-note {
+  display: block;
+  margin-top: 2px;
+  color: #767676;
+  font-size: 11px;
+  white-space: pre-wrap;
+}
+.home-calendar-empty {
+  padding: 10px 0 4px;
+  color: #777;
+  font-size: 11px;
+}
+
+.home-calendar-editor { width: min(350px, calc(100vw - 36px)); }
+.home-calendar-form { padding: 14px 18px 18px; }
+.home-calendar-form label { display: grid; gap: 5px; margin-bottom: 12px; font-size: 12px; }
+.home-calendar-form :is(input, textarea) {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 8px;
+  border: 1px solid #e5e1db;
+  border-radius: 7px;
+  background: #fff;
+  color: #444;
+  font-family: inherit;
+  font-size: 16px;
+}
+.home-calendar-form textarea { resize: vertical; }
+.home-calendar-error { margin-bottom: 10px; color: #a4493d; font-size: 12px; }
+.home-calendar-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  font-size: 12px;
+}
+.home-calendar-actions button { min-height: 38px; padding: 0 12px; }
+.home-calendar-actions button[type="submit"] { background: #262421; color: #fff; }
+#homeCalendarDelete { margin-right: auto; color: #a4493d; }
+
+@media (max-width: 699px) {
+  .home-calendar .home-calendar-day { min-height: 40px; }
+}

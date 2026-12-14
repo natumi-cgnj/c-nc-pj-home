@@ -817,6 +817,7 @@ body[data-world-id="cbi"][data-world-location="home"] #char-jane img{display:blo
 </style>
 <link rel="stylesheet" href="cbi-office-scene.css?v=20261027-seated1">
 <link rel="stylesheet" href="cbi-home-scene.css?v=20261028-home1">
+<link rel="stylesheet" href="home-calendar.css?v=20261214-calendar1">
 </head>
 <body>
 <button class="home-skin-trigger" id="homeSkinTrigger" type="button" onclick="openHomeSkin()" aria-label="World Skin" title="World Skin"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2.9h5l.6 2.6 1.6.9 2.6-.8 2.5 4.3-2 1.8v1.8l2 1.8-2.5 4.3-2.6-.8-1.6.9-.6 2.6h-5l-.6-2.6-1.6-.9-2.6.8-2.5-4.3 2-1.8v-1.8l-2-1.8 2.5-4.3 2.6.8 1.6-.9.6-2.6Z"/><circle cx="12" cy="12" r="3.1"/></svg></button>
@@ -835,6 +836,27 @@ body[data-world-id="cbi"][data-world-location="home"] #char-jane img{display:blo
 </div>
 </div>
 </div>
+<details class="home-calendar" id="homeCalendar">
+  <summary>Calendar</summary>
+  <div class="home-calendar-card">
+    <div class="home-calendar-nav">
+      <button type="button" data-month-step="-1" aria-label="Previous month">‹</button>
+      <h2 id="homeCalendarMonth" aria-live="polite"></h2>
+      <button type="button" data-month-step="1" aria-label="Next month">›</button>
+      <button type="button" id="homeCalendarToday">Today</button>
+    </div>
+    <div class="home-calendar-grid home-calendar-weekdays" id="homeCalendarWeekdays" aria-hidden="true"></div>
+    <div class="home-calendar-grid" id="homeCalendarDays" role="group" aria-labelledby="homeCalendarMonth"></div>
+    <div class="home-calendar-agenda">
+      <div class="home-calendar-agenda-head">
+        <h3 id="homeCalendarDate" aria-live="polite"></h3>
+        <button type="button" id="homeCalendarAdd" data-ui-aria-label="添加事件">Add</button>
+      </div>
+      <ul class="home-calendar-events" id="homeCalendarEvents" aria-labelledby="homeCalendarDate"></ul>
+      <p class="home-calendar-empty" id="homeCalendarEmpty" data-ui="这一天还没有手动安排" hidden>这一天还没有手动安排</p>
+    </div>
+  </div>
+</details>
 </div>
 </div>
 <div class="home-page" id="pageMain">
@@ -1191,6 +1213,23 @@ body[data-world-id="cbi"][data-world-location="home"] #char-jane img{display:blo
 <dialog class="home-tools-dialog home-skin-dialog" id="homeSkinDialog" data-app-back-layer aria-labelledby="homeSkinTitle">
   <div class="home-tools-head"><h2 id="homeSkinTitle">World Skin</h2><button class="home-tools-close" type="button" data-close onclick="closeHomeSkin()" aria-label="关闭" data-ui-aria-label="关闭">✕</button></div>
   <div class="home-skin-body"><div id="homeSkinOptions" role="radiogroup" aria-label="World Skin"></div><p id="homeSkinNotice" class="home-skin-notice" role="status"></p></div>
+</dialog>
+
+<dialog class="home-tools-dialog home-calendar-editor" id="homeCalendarEditor" data-app-back-layer aria-labelledby="homeCalendarEditorTitle">
+  <div class="home-tools-head">
+    <h2 id="homeCalendarEditorTitle"></h2>
+    <button class="home-tools-close" type="button" data-close aria-label="关闭" data-ui-aria-label="关闭">✕</button>
+  </div>
+  <form class="home-calendar-form">
+    <label><span data-ui="标题">标题</span><input name="eventTitle" type="text" required maxlength="100" autofocus></label>
+    <label><span data-ui="日期">日期</span><input name="eventDate" type="date" required max="9999-12-31"></label>
+    <label><span data-ui="备注">备注</span><textarea name="eventNote" rows="3"></textarea></label>
+    <p class="home-calendar-error" id="homeCalendarError" role="alert" hidden></p>
+    <div class="home-calendar-actions">
+      <button type="button" id="homeCalendarDelete" data-ui-aria-label="删除此事件" hidden>Delete</button>
+      <button type="submit">Save</button>
+    </div>
+  </form>
 </dialog>
 
 <div class="cat-popup-overlay" id="catPopupOverlay" onclick="closeCategoryPopup(event)">
@@ -4484,4 +4523,5 @@ if(window.HomeSceneEntry){
 }
 
 </script>
+<script src="home-calendar.js?v=20261214-calendar1"></script>
 </body></html>
