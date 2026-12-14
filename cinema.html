@@ -704,7 +704,7 @@ button.file-label{background:none;font-family:inherit}
 <script src="app-back.js?v=20261010-home-return2"></script>
 <script src="cinema-follow.js?v=20261213-cinema-flow"></script>
 <script src="cinema-series.js?v=20261213-cinema-flow"></script>
-<script src="archive-media.js?v=20261213-animation"></script>
+<script src="archive-media.js?v=20261215-viewing-date"></script>
 <script>
 if(window.__LIMINAL_REDIRECTING) throw new Error('Redirecting to cloud login');
 
@@ -1412,7 +1412,7 @@ function renderItemRows(items,globalOffset){
     if(item.studio)subParts.push(esc(item.studio));
     if(item.duration)subParts.push(esc(item.duration));
     if(!subParts.length&&item.note&&!item.collected)subParts.push(esc(item.note));
-    const subHtml=subParts.length?subParts.join(' · '):(item.collectedDate?esc(item.collectedDate):'');
+    const subHtml=subParts.join(' · ');
     return`<div class="item-row" data-index="${idx}" onclick="handleItemClick(${idx})">
       <div class="item-poster-wrap">${posterHtml}</div>
       <div class="item-row-body">
@@ -1583,7 +1583,6 @@ function selectCinemaSeason(position){
     `<div class="cinema-record-heading"><h2 id="cinemaRecordTitle">Viewing Record</h2>${action}</div>
     <div class="cinema-record-state" aria-live="polite">
       <span>${item.collected?'Watched':'Unwatched'}</span>
-      ${item.collectedDate?`<time>${esc(item.collectedDate)}</time>`:''}
     </div>
     ${item.checkinPlace?`<div class="cinema-record-place"><span>Place</span><span>${esc(item.checkinPlace)}</span></div>`:''}
     ${ratings?`<div class="cinema-record-feeling"><span id="cinemaFeelingLabel">感受</span><div class="rating-row cinema-record-ratings" role="group" aria-labelledby="cinemaFeelingLabel">${ratings}</div></div>`:''}

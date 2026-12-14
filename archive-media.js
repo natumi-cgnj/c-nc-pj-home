@@ -367,7 +367,7 @@
         cinema?[...(timeline?[]:[item.releaseDate]),
           assignment&&!win.CinemaSeries.splitTitle(itemName)?'Season '+assignment.number:'',item.studio,item.duration]:[item.author,item.publisher,item.format];
       const inSummary=tracking()&&(category===CONTINUE||category===FOLLOW);
-      const detail=(tab==='log'&&item.collected&&!timeline?[item.collectedDate,...info]:
+      const detail=(!cinema&&tab==='log'&&item.collected?[item.collectedDate,...info]:
         inSummary?[project.name!==title?project.name:'',...info]:info).map(clean).filter(Boolean).join(' · ');
       const rating=!cinema&&tab==='log'&&item.collected&&item.rating?'<span class="ma-rating" data-rating="'+esc(item.rating)+'">'+esc(item.rating)+'</span>':'';
       const stateLabel=item.collected?'Read':'Unread';

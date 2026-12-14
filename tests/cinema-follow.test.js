@@ -543,6 +543,19 @@ test('an event marks a title watched once and retains an existing review when it
   assert.throws(()=>c.saveCinemaViewing({title:'Never watched',date:event.date,eventId:'deleted',listId:p.id}),/Event changed/);
 });
 
+test('the viewing date is editable while the detail and list rows show release information',()=>{
+  const p={id:'uk',name:'Other',items:[item('drama','Example'),{...item('film','Film'),releaseDate:''}]};
+  const r=runtime([p]),c=r.context;
+  c.openProject(p.id);
+  assert.match(r.get('itemList').innerHTML,/>2025<\/div>/);
+  assert.doesNotMatch(r.get('itemList').innerHTML,/2026-11-25/);
+  c.openItem(0);
+  assert.match(r.get('cinemaTitleOverview').innerHTML,/<dt>Release<\/dt><dd>2025<\/dd>/);
+  assert.doesNotMatch(r.get('cinemaSeasonRecord').innerHTML,/2026-11-25/);
+  c.openEditCheckin();
+  assert.equal(r.get('checkinDate').value,'2026-11-25');
+});
+
 test('a title without a named list uses one Other list in its selected category',()=>{
   const named={...project(),name:'TV Show',shelf:'美剧'};
   const r=runtime([named]),c=r.context;

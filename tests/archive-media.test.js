@@ -315,6 +315,19 @@ test('Cinema event sections open independently and purchases are editable withou
  assert.ok(s.writes.every(key=>key==='cinema_archive_v1'));
 });
 
+test('watched title cards show release dates and leave viewing dates in the timeline',()=>{
+ const data=[{id:'list',name:'Film shelf',shelf:'Films',items:[
+   {id:'film',name:'Film',collected:true,collectedDate:'2026-12-12',releaseDate:'2025-04-12'}
+ ]}];
+ const s=surface('cinema',data,null,'https://unit.test/cinema.html?tab=log');
+ s.dispatch('toggle-project','list');
+ assert.match(s.root.innerHTML,/<strong>Film<\/strong><small>2025-04-12<\/small>/);
+ assert.doesNotMatch(s.root.innerHTML,/2026-12-12/);
+ s.dispatch('category','all');
+ assert.match(s.root.innerHTML,/<time datetime="2026-12-12">2026.12.12<\/time>/);
+ assert.doesNotMatch(s.root.innerHTML,/2025-04-12/);
+});
+
 test('Watched ALL presents individual viewing dates newest first and includes approximate and undated records',()=>{
  const data=[{id:'shows',name:'Series shelf',shelf:'TV',items:[
    {id:'s1',name:'Example S1',collected:true,collectedDate:'2026-12-09'},
@@ -414,7 +427,7 @@ test('checking in moves a title to Watched and the last check-in hides the finis
  assert.match(s.root.innerHTML,/>3 \/ 4<\/span><progress value="3" max="4"/);
  s.controller.navigate('log','shelf:TV');
  assert.deepEqual(rowOrder(),['0','1','3']);
- assert.match(s.root.innerHTML,/2026-12-01/);assert.match(s.root.innerHTML,/data-rating="love"/);
+ assert.doesNotMatch(s.root.innerHTML,/2026-12-01/);assert.match(s.root.innerHTML,/data-rating="love"/);
  assert.equal((s.root.innerHTML.match(/class="ma-rating-options"/g)||[]).length,3);
  assert.match(s.root.innerHTML,/data-index="1" data-rating="love" aria-pressed="true"/);
  seed[0].items[2].collected=true;
