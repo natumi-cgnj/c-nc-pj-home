@@ -57,6 +57,7 @@ test('three retained categories preserve their intended slots and have no dead l
   assert.ok(html.includes("'ledger':'Fund'"));
   assert.ok(html.includes("section==='daily'?'entry_order_v4_'"));
   assert.deepEqual(groups.collect.filter(c=>c.href).map(c=>c.href),['reading.html','bjd.html','cinema.html?module=animation','cinema.html','techo.html','fandom.html']);
+  assert.equal(groups.collect.find(c=>c.href==='cinema.html?module=animation').label,'Cartoon');
   assert.doesNotMatch(html,/id="pageEvents"|data-section="events"|data-entry-id="(?:stationery-events-slot|screen-events-slot|observe-events-1|doll-events-slot|collab-events-slot|observe-events-2)"/);
   assert.deepEqual([...html.matchAll(/class="db-block db-category" onclick="openCategoryPopup\('([^']+)'\)"/g)].map(match=>match[1]),['daily','collect','rewards']);
   assert.match(html,/\.db-category\{grid-column:1\/-1;/,'the three desktop blocks occupy one row each');

@@ -190,12 +190,19 @@
     const {kind,storage,root,nav}=options;
     const book=kind==='reading',key=kind+'_archive_v1';
     const doc=root.ownerDocument,win=doc.defaultView,home=root.closest('#viewHome');
+    const pageKey=book||kind==='cinema'?kind+'_last_archive_page_v1':'';
+    function readLastPage(){
+      if(!pageKey)return {};
+      try{return JSON.parse(win.localStorage.getItem(pageKey))||{};}catch{return {};}
+    }
+    const savedPage=readLastPage();
     const params=new URLSearchParams(win.location.search);
-    let tab=tabFrom(params.get('tab')),category=params.get('category')||NONE;
+    const linkedTab=params.get('tab'),linkedCategory=params.get('category');
+    let tab=tabFrom(linkedTab??(linkedCategory===null?savedPage.tab:null)),category=linkedCategory||NONE;
     const isListCategory=value=>value===UNSORTED||value===ALL||String(value??'').startsWith(SHELF);
     // Older shelf links still open their category. Follow bookmarks use Favorites.
     if(tab==='queue'&&category===FOLLOW)tab='favorites';
-    if(tab==='queue'&&params.get('tab')!=='list'&&isListCategory(category))tab='log';
+    if(tab==='queue'&&linkedTab!=='list'&&isListCategory(category))tab='log';
     const pendingList=()=>tab==='queue';
     const viewingTimeline=()=>tab==='log'&&category===ALL;
     const fullList=()=>tab==='log'||pendingList();
@@ -209,7 +216,12 @@
     let lastProjectTap=null,lastCategoryTap=null,categoryPress=null,rowPress=null,pendingTitleTap=null;
     let categoryArranging=false,suppressCategoryClick=false,suppressRowClick=false;
     const selectedByTab={};
-    let lastEventView=pendingList()?'queue':'event';
+    for(const page of ['event','log','favorites']){
+      const savedCategory=savedPage.categories?.[page];
+      if(typeof savedCategory==='string')selectedByTab[page]=savedCategory;
+    }
+    if(linkedCategory===null)category=selectedByTab[tab]||NONE;
+    let lastEventView=pendingList()||tab==='event'?tab:(savedPage.eventTab==='queue'?'queue':'event');
     const filterKey=()=>tab+':'+category;
     const labels={event:'EVENT',log:completedLabel.toUpperCase(),favorites:'FAVORITES'};
     const titles={event:'Attended Events',queue:'List',log:completedLabel,favorites:'Favorites'};
@@ -252,6 +264,13 @@
       if(pendingList()||!category||(tab==='event'&&category===meta.eventCategories[0]?.id))url.searchParams.delete('category');
       else url.searchParams.set('category',category);
       win.history.replaceState(win.history.state,'',url.href);
+      if(!pageKey)return;
+      try{
+        const previous=readLastPage();
+        const eventTab=tab==='event'||pendingList()?tab:previous.eventTab||lastEventView;
+        const value=JSON.stringify({tab,eventTab,categories:{...previous.categories,[tab]:category}});
+        if(win.localStorage.getItem(pageKey)!==value)win.localStorage.setItem(pageKey,value);
+      }catch{}
     }
     function navigate(next,selected){
       if(next==='queue'&&selected===FOLLOW)next='favorites';

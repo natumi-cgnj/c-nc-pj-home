@@ -159,7 +159,7 @@ test('cloud sync keeps running everywhere while its status badge stays on Home',
       assert.match(html,/location\.replace\('cinema\.html'/);
       return;
     }
-    const version = ['index.html','backup.html','techo.html','bjd.html','bjd-legacy.html','fandom.html','etc.html'].includes(page) ? '20261130-photo-lanes1' : page === 'cinema.html' ? '20261215-book' : '20261125-language1';
+    const version = ['index.html','backup.html','cinema.html'].includes(page) ? '20261215-cartoon' : ['techo.html','bjd.html','bjd-legacy.html','fandom.html','etc.html'].includes(page) ? '20261130-photo-lanes1' : '20261125-language1';
     assert.ok(html.includes('cloud-sync.js?v='+version), page);
   });
   assert.match(cloudSync, /function showsCloudBadge\(\)[\s\S]*?=== 'index\.html'/);

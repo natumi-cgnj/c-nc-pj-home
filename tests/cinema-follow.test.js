@@ -605,7 +605,9 @@ test('the animation archive writes its own titles, viewing records and reload st
   c.ArchiveMedia=require('../archive-media.js');
   anime.values.set('cinema_db',JSON.stringify(cinema.data()));
   assert.ok(anime.get('viewHome').classList.contains('active'));
-  assert.equal(anime.get('viewingArchiveTitle').textContent,'动画');
+  assert.equal(anime.get('viewingArchiveTitle').textContent,'Cartoon');
+  assert.equal(anime.get('viewingBackupTitle').textContent,'Cartoon Backup');
+  assert.equal(c.document.title,'Cartoon');
   const row=c.saveCinemaViewing({title:'Animated short',date:'2026-12-13',place:'Osaka'});
   c.openArchiveTitle(row.project.id,0);anime.events.pagehide();
   assert.match(anime.get('cinemaSeasonRecord').innerHTML,/Osaka/);

@@ -99,7 +99,7 @@ test('Archive vertical pairs retain Book above Cinema, Doll above Techo and Anim
 
 // Exercise the real shared renderer and event handlers, without a logged-in
 // browser, live data, or a dependency on a platform-specific display server.
-function surface(kind,seed=[],archive=null,url='https://unit.test/'+kind+'.html',CinemaSeries){
+function surface(kind,seed=[],archive=null,url='https://unit.test/'+kind+'.html',CinemaSeries,pageStorage){
   const writes=[],values=new Map(),actions=[],listeners={},confirmations=[];
   if(archive)values.set(kind+'_archive_v1',JSON.stringify(archive));
   let current=new URL(url),dialog,dropTarget=null,html='',strip;
@@ -109,7 +109,7 @@ function surface(kind,seed=[],archive=null,url='https://unit.test/'+kind+'.html'
       contains:name=>names.has(name),toggle:(name,on)=>on?names.add(name):names.delete(name)};
   };
   const home={classList:classes()};
-  const win={CinemaSeries,CinemaFollow:require('../cinema-follow.js'),get location(){return current;},history:{state:null,replaceState(_state,_title,url){current=new URL(url);}},
+  const win={CinemaSeries,CinemaFollow:require('../cinema-follow.js'),localStorage:pageStorage,get location(){return current;},history:{state:null,replaceState(_state,_title,url){current=new URL(url);}},
     requestAnimationFrame:fn=>fn(),scrollTo(){},confirm:message=>{confirmations.push(message);return true;},addEventListener(name,cb){listeners['win:'+name]=cb;}};
   class Control{
     constructor(value=''){this.value=value;this.dataset={};this.hidden=false;this.disabled=false;this.textContent='';}
@@ -197,9 +197,43 @@ function surface(kind,seed=[],archive=null,url='https://unit.test/'+kind+'.html'
   };
   const dispatch=(action,id,index,props={})=>gesture('click',targetFor(action,id,index),props);
   const submit=async(fields)=>{for(const [name,value] of Object.entries(fields))dialog.form.elements[name].value=value;await dialog.form.onsubmit({preventDefault(){}});assert.equal(dialog.open,false,dialog.querySelector('.ma-error').textContent);};
-  return {root,nav,controller,dispatch,gesture,targetFor,dropOn:target=>{dropTarget=target;},submit,storage,writes,actions,confirmations,
+  const clickTab=value=>listeners['nav:click']({target:{closest:()=>({dataset:{maTab:value}})}});
+  return {root,nav,controller,dispatch,gesture,targetFor,clickTab,dropOn:target=>{dropTarget=target;},submit,storage,writes,actions,confirmations,
     dialog:()=>dialog,url:()=>current.href,meta:()=>JSON.parse(storage.getItem(kind+'_archive_v1'))};
 }
+
+test('Book and Cinema reopen their own last tabs and categories from Home, with explicit links taking priority',()=>{
+ const remembered=new Map(),pageStorage={getItem:key=>remembered.get(key)??null,setItem:(key,value)=>remembered.set(key,value)};
+ const start='https://unit.test/cinema.html';
+ const open=(kind,url=start,items=projects)=>surface(kind,items,null,url,undefined,pageStorage);
+ const cinema=open('cinema');
+ cinema.controller.navigate('log','shelf:Film');
+ cinema.controller.navigate('queue');
+ cinema.controller.navigate('favorites','follow');
+
+ const book=open('reading',start+'?module=reading');
+ assert.match(book.nav.innerHTML,/data-ma-tab="log" class="active"/);
+ book.controller.navigate('log','shelf:TV');
+ book.controller.navigate('queue');
+
+ const resumedCinema=open('cinema');
+ assert.match(resumedCinema.root.innerHTML,/data-id="follow"[^>]*aria-pressed="true"/);
+ resumedCinema.clickTab('event');
+ assert.match(resumedCinema.root.innerHTML,/data-ma-action="watch-list" aria-pressed="true"/);
+ resumedCinema.clickTab('log');
+ assert.match(resumedCinema.root.innerHTML,/data-id="shelf:Film"[^>]*aria-pressed="true"/);
+
+ const resumedBook=open('reading',start+'?module=reading');
+ assert.match(resumedBook.root.innerHTML,/data-ma-action="watch-list" aria-pressed="true"/);
+ resumedBook.clickTab('log');
+ assert.match(resumedBook.root.innerHTML,/data-id="shelf:TV"[^>]*aria-pressed="true"/);
+ const link=open('reading',start+'?module=reading&tab=favorites&category=series');
+ assert.match(link.root.innerHTML,/data-id="series"[^>]*aria-pressed="true"/);
+ const empty=open('cinema',start,[]);
+ assert.match(empty.root.innerHTML,/data-id="all" aria-pressed="true"/);
+ assert.deepEqual([...remembered.keys()].sort(),['cinema_last_archive_page_v1','reading_last_archive_page_v1']);
+ assert.ok([cinema,book,resumedCinema,resumedBook,link,empty].every(view=>view.writes.length===0));
+});
 
 test('Cinema shows pending lists under one Events navigation row, ratings in Watched, and Follow under Favorites',()=>{
  const pendingFilm={id:'films',name:'Film Night',shelf:'Film',items:[{id:'future',name:'Next Film'}]};

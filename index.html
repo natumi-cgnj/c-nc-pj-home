@@ -1149,7 +1149,7 @@ body[data-world-id="cbi"][data-world-location="home"] #char-jane img{display:blo
 <div class="section-collapse"><div class="entry-grid" data-section="collect">
   <a class="entry-card" href="reading.html" data-entry-id="book"><div class="entry-icon" data-icon="book-line"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5.5C9 3.8 5.8 3.8 3.2 5v14c2.7-1.2 6-1.1 8.8.6 2.8-1.7 6.1-1.8 8.8-.6V5C18.2 3.8 15 3.8 12 5.5Z"/><path d="M12 5.5v14.1"/></svg></div><div class="entry-label" data-ui="Book">Book</div></a>
   <a class="entry-card" href="bjd.html" data-entry-id="doll"><div class="entry-icon">✦</div><div class="entry-label" data-ui="Doll">Doll</div></a>
-  <a class="entry-card" href="cinema.html?module=animation" data-entry-id="collect-topic-2"><div class="entry-icon" data-icon="animation-line"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="6.5" width="14.5" height="14" rx="1.5"/><path d="M7.5 3.5h11.7a1.8 1.8 0 0 1 1.8 1.8v11.2M9 10.5l4.5 3-4.5 3z"/></svg></div><div class="entry-label" data-ui="动画">动画</div></a>
+  <a class="entry-card" href="cinema.html?module=animation" data-entry-id="collect-topic-2"><div class="entry-icon" data-icon="animation-line"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="6.5" width="14.5" height="14" rx="1.5"/><path d="M7.5 3.5h11.7a1.8 1.8 0 0 1 1.8 1.8v11.2M9 10.5l4.5 3-4.5 3z"/></svg></div><div class="entry-label" data-ui="Cartoon">Cartoon</div></a>
   <a class="entry-card" href="cinema.html" data-entry-id="cinema"><div class="entry-icon" data-icon="cinema-line"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="1.8"/><path d="M7.5 3.5v17M16.5 3.5v17M3.5 8h4m-4 8h4m9-8h4m-4 8h4M7.5 12h9"/></svg></div><div class="entry-label" data-ui="Cinema">Cinema</div></a>
   <a class="entry-card" href="techo.html" data-entry-id="techo"><div class="entry-icon">✎</div><div class="entry-label" data-ui="Techo">Techo</div></a>
   <a class="entry-card" href="fandom.html" data-entry-id="food-archive"><div class="entry-icon" data-icon="fandom-line"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6.5h16v3a2.5 2.5 0 0 0 0 5v3H4v-3a2.5 2.5 0 0 0 0-5z"/><path d="M14.5 7v2m0 3v1m0 3v1"/></svg></div><div class="entry-label">Fandom</div></a>
@@ -1273,7 +1273,7 @@ body[data-world-id="cbi"][data-world-location="home"] #char-jane img{display:blo
 <script src="world-context.js?v=20261019-diet-split1"></script>
 <script src="activity-migration.js?v=20261130-photo-lanes1"></script>
 <script src="world-skin.js?v=20261201-world-skin1"></script>
-<script src="cloud-sync.js?v=20261213-animation"></script>
+<script src="cloud-sync.js?v=20261215-cartoon"></script>
 <script src="home-world-skin.js?v=20261201-world-skin1"></script>
 <script src="app-back.js?v=20261010-home-return2"></script>
 <script src="character-runtime.js?v=20261105-late-sleep1"></script>
@@ -3930,6 +3930,7 @@ function renderDSShortcuts(){
     var moduleId=hasSavedModule?s.moduleId:(window.WorldContext?WorldContext.inferModuleId(s.href):'');
     var label=moduleId==='wallet'?'记账（旧版）':moduleId==='ledger'?'Fund':moduleId==='kitchen'?'饮食（旧版）':moduleId==='diet'?'DIET':s.label;
     if(/(?:^|\/)life\.html(?:[?#]|$)/i.test(String(s.href||''))&&/^Life$/i.test(String(s.label||'')))label='Items';
+    if(shortcutPageName(s.href)==='cinema.html?module=animation'&&['动画','Animation','アニメ'].includes(s.label))label='Cartoon';
     var href=moduleId&&window.WorldContext&&WorldContext.getActiveWorldId()!=='liminal'?WorldContext.getRoute(moduleId,s.href):s.href;
     if(moduleId==='kitchen'&&window.WorldContext)href=WorldContext.getRoute(moduleId,'meals.html');
     var hrefParts=(s.href||'').split('?');
