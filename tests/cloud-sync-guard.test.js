@@ -627,7 +627,7 @@ async function testWorldFilesExplicitSyncIsScopedAndRecoverable() {
   assert.deepEqual(JSON.parse(second.localStorage.getItem(key)),changed);
 }
 
-async function testAnimationSyncUsesOnlyItsOwnModuleKeys() {
+async function testMediaSyncUsesOnlyItsOwnModuleKeys() {
   const cinema=[{id:'film',items:[{name:'Cinema title'}]}];
   const animation=[{id:'anime',items:[{name:'Animation title'}]}];
   const archive={version:1,shelves:['Animation'],events:[]};
@@ -642,6 +642,21 @@ async function testAnimationSyncUsesOnlyItsOwnModuleKeys() {
   assert.deepEqual(currentRow(env,'cinema_db').state_data,cinema);
   assert.deepEqual(currentRow(env,'animation_db').state_data,animation);
   assert.deepEqual(currentRow(env,'animation_archive_v1').state_data,archive);
+  const reading=[{id:'book',items:[{name:'Book title'}]}];
+  const bookArchive={version:1,shelves:['Books'],events:[]};
+  const book=makeEnvironment({pathname:'/cinema.html',search:'?module=reading&tab=list',remoteValue:{},localValue:{},
+    remoteStates:{cinema_db:cinema,animation_db:animation,reading_db:[],reading_archive_v1:{}},alreadyReloaded:true});
+  await book.window.CloudSync.whenReady();
+  book.localStorage.setItem('reading_db',JSON.stringify(reading));
+  book.localStorage.setItem('reading_archive_v1',JSON.stringify(bookArchive));
+  await book.window.CloudSync.syncKey('reading_db');
+  await book.window.CloudSync.syncKey('reading_archive_v1');
+  await assert.rejects(book.window.CloudSync.syncKey('cinema_db'),/invalid_sync_key/);
+  await assert.rejects(book.window.CloudSync.syncKey('animation_db'),/invalid_sync_key/);
+  assert.deepEqual(currentRow(book,'reading_db').state_data,reading);
+  assert.deepEqual(currentRow(book,'reading_archive_v1').state_data,bookArchive);
+  assert.deepEqual(currentRow(book,'cinema_db').state_data,cinema);
+  assert.deepEqual(currentRow(book,'animation_db').state_data,animation);
   const second=makeEnvironment({pathname:'/cinema.html',remoteValue:{},localValue:{},
     remoteStates:{cinema_db:cinema,animation_db:animation,animation_archive_v1:archive},alreadyReloaded:true});
   await second.window.CloudSync.whenReady();
@@ -724,7 +739,7 @@ async function main() {
   await testFullSnapshotCanBeRestoredSafely();
   await testActivityMergeAfterCloudPull();
   await testWorldFilesExplicitSyncIsScopedAndRecoverable();
-  await testAnimationSyncUsesOnlyItsOwnModuleKeys();
+  await testMediaSyncUsesOnlyItsOwnModuleKeys();
   await testTechoInventorySyncAndBackupKeepReferenceArchiveSeparate();
   await testStationeryEventLogAndTechoPurchaseSync();
   console.log('cloud-sync guard behavior: ok');

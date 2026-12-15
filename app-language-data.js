@@ -964,6 +964,7 @@ window.AppLanguageCatalog = {
     "アニメのバックアップ",
     "Animation Backup"
   ],
+  "Book Backup": ["読書記録のバックアップ", "Book Backup"],
   "点下方\"添加分类\"设置分组": [
     "下の「分類を追加」でグループを設定",
     "Use Add category below to set up groups"
@@ -5064,6 +5065,23 @@ window.AppLanguageCatalog = {
     "フォローを解除しますか？既存の視聴記録は削除されません。",
     "Stop following? Existing viewing records will be kept."
   ],
+  "下一卷": ["次の巻", "Next volume"],
+  "追踪下一卷": ["次の巻をフォロー", "Track next volume"],
+  "下一卷标题": ["次の巻のタイトル", "Next volume title"],
+  "预计出版时间": ["刊行予定", "Expected publication"],
+  "待出版": ["刊行待ち", "Upcoming publication"],
+  "出版时间待确认": ["刊行時期未確定", "Publication date to verify"],
+  "预计出版时间已到": ["刊行予定時期に到達", "Expected publication date reached"],
+  "下一卷已读": ["次の巻は読了済み", "Next volume read"],
+  "已加入待读": ["読書予定に追加済み", "Added to reading list"],
+  "加入待读": ["読書予定に追加", "Add to reading list"],
+  "打开待读": ["読書予定を開く", "Open planned book"],
+  "暂无追踪书籍": ["フォロー中の本はありません", "No books being followed"],
+  "打开书籍编辑页，选择追踪下一卷。": ["本の編集画面で「次の巻をフォロー」を選んでください。", "Edit a book and select Track next volume."],
+  "请输入下一卷标题": ["次の巻のタイトルを入力してください。", "Enter a next volume title."],
+  "请输入有效的预计出版时间": ["有効な刊行予定を入力してください。", "Enter a valid publication date."],
+  "停止追更？": ["フォローを解除しますか？", "Stop following?"],
+  "正在检查书籍图片…": ["本の画像を確認しています…", "Checking book images…"],
   "手账 · 持有": ["手帳 · 持ち物", "Techo · Inventory"],
   "{0}件 / {1}组": ["{0}件 / {1}セット", "{0} items / {1} sets"],
   "Favorites": ["お気に入り", "Favorites"],

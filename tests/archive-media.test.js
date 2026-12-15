@@ -2,7 +2,8 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
-const {groups,metadata,defaults,shelves,eventRows,sectionAt,tabFrom,makeProgress,readProgress,episodeProgress,progressText,progressRows,makeReadingProgress,readReadingProgress,readingProgressText,readingFollowRows,readingRef,updateReadingTracking}=require('../archive-media.js');
+const vm=require('node:vm');
+const {groups,metadata,defaults,shelves,eventRows,sectionAt,tabFrom,makeProgress,readProgress,episodeProgress,progressText,titleProgress,makeReadingProgress,readReadingProgress,readingProgressText,readingFollowRows,readingRef,updateReadingTracking}=require('../archive-media.js');
 const root=path.join(__dirname,'..');
 
 const projects=[
@@ -50,22 +51,39 @@ test('an empty module starts with only LOG event category, editable shelves and 
  assert.equal(tabFrom(null,'reading'),'log');assert.equal(tabFrom('stock','reading'),'queue');assert.equal(tabFrom('watch','cinema'),'queue');
 });
 
-test('Book and Cinema share the new three-tab layout and their cloud/backup state remains separated',()=>{
- for(const [page,key] of [['reading','reading'],['cinema','cinema']]){
-  const html=fs.readFileSync(path.join(root,page+'.html'),'utf8');
-  assert.match(html,/archive-media\.css\?v=/);
-  assert.match(html,/archive-media\.js\?v=/);
-  assert.match(html,/id="mediaArchiveNav"/);
-  assert.match(html,page==='cinema'?/const SK=mediaKind\+'_db'/:new RegExp("const SK='"+key+"_db'"));
-  assert.match(html,/ArchiveMedia\.mount/);
-  assert.match(html,page==='cinema'?/if\(archiveItemOrigin\|\|archiveHomeActive\(\)\)\{goHome\(\);return;\}/:/archiveItemOrigin\?goHome:returnToDetail/);
-  assert.match(html,/JSON\.stringify\(mediaArchive\?\{version:1,projects,archive:mediaArchive\.exportMetadata\(\)\}/);
- }
+test('Book and Cinema use the same page with separate cloud and backup state',()=>{
+ const entry=fs.readFileSync(path.join(root,'reading.html'),'utf8');
+ const html=fs.readFileSync(path.join(root,'cinema.html'),'utf8');
+ assert.match(entry,/new URL\('cinema\.html', location\.href\)/);
+ assert.match(entry,/params\.set\('module', 'reading'\)/);
+ assert.match(entry,/location\.replace\('cinema\.html'/);
+ assert.match(html,/archive-media\.css\?v=/);
+ assert.match(html,/archive-media\.js\?v=/);
+ assert.match(html,/id="mediaArchiveNav"/);
+ assert.match(html,/const SK=mediaKind\+'_db'/);
+ assert.match(html,/ArchiveMedia\.mount/);
+ assert.match(html,/if\(archiveItemOrigin\|\|archiveHomeActive\(\)\)\{goHome\(\);return;\}/);
+ assert.match(html,/JSON\.stringify\(mediaArchive\?\{version:1,projects,archive:mediaArchive\.exportMetadata\(\)\}/);
  const sync=fs.readFileSync(path.join(root,'cloud-sync.js'),'utf8');
  assert.match(sync,/'reading\.html': \['reading_db', 'reading_archive_v1'\]/);
  assert.match(sync,/'cinema\.html': \['cinema_db', 'cinema_archive_v1'\]/);
  const backup=fs.readFileSync(path.join(root,'backup.html'),'utf8');
  for(const key of ['reading_db','reading_archive_v1','cinema_db','cinema_archive_v1','animation_db','animation_archive_v1'])assert.ok(backup.includes("key:'"+key+"'"));
+});
+
+test('the Book entry preserves existing links and the Home return destination',()=>{
+ const entry=fs.readFileSync(path.join(root,'reading.html'),'utf8');
+ const source=entry.match(/<script>([\s\S]*?)<\/script>/)[1];
+ const location=new URL('https://unit.test/app/reading.html?tab=stock&category=follow#books');
+ const original={module:location.pathname,home:'https://unit.test/app/index.html?p=4'};
+ const key='liminal_module_home_return_v1',session=new Map([[key,JSON.stringify(original)]]);
+ let destination;
+ location.replace=value=>{destination=new URL(value,location.href);};
+ vm.runInNewContext(source,{URL,URLSearchParams,location,sessionStorage:{
+  getItem:key=>session.get(key),setItem:(key,value)=>session.set(key,value)
+ }});
+ assert.equal(destination.href,'https://unit.test/app/cinema.html?tab=stock&category=follow&module=reading#books');
+ assert.deepEqual(JSON.parse(session.get(key)),{...original,module:'/app/cinema.html'});
 });
 
 test('Archive vertical pairs retain Book above Cinema, Doll above Techo and Animation above Fandom; media icons remain line icons',()=>{
@@ -236,7 +254,7 @@ test('activity basic information and separate folded memory persist without writ
  s.dispatch('new-event');await s.submit({name:'Author signing',date:'2026-11-30',place:'Osaka',ticket:'無料'});
  const event=s.meta().events[0];assert.equal(event.categoryId,category);assert.equal(event.ticket,'無料');assert.equal(event.notes,'');
  assert.match(s.root.innerHTML,/Author signing/);assert.match(s.root.innerHTML,/RECORD &amp; MEMORY/);
- s.dispatch('toggle-memory',event.id);s.dispatch('edit-memory',event.id);await s.submit({notes:'Memory text'});
+ s.dispatch('toggle-event-section',event.id,'memory');s.dispatch('edit-memory',event.id);await s.submit({notes:'Memory text'});
  assert.equal(s.meta().events[0].notes,'Memory text');assert.match(s.root.innerHTML,/Memory text/);
  const reopened=surface('reading',[],s.meta(),s.url());
  assert.match(reopened.root.innerHTML,/Author signing/);
@@ -254,19 +272,7 @@ test('ALL is pinned in Cinema Watched, and old Continue links open the unified L
  assert.match(previousList.root.innerHTML,/>LIST<[^]*>Series</);
  assert.doesNotMatch(previousList.root.innerHTML,/data-id="follow"|data-id="all"|data-id="continue"/);
  assert.equal(old.writes.length,0);
- const ungrouped={id:'un',name:'Loose titles',items:[{id:'u1',name:'Pending',collected:false},{id:'u2',name:'Done',collected:true}]};
- const book=surface('reading',[ungrouped]);
- assert.match(book.root.innerHTML,/data-id="unsorted"/);
- assert.doesNotMatch(book.root.innerHTML,/data-id="all"/);
- book.dispatch('toggle-project','un');assert.match(book.root.innerHTML,/>Done</);assert.match(book.root.innerHTML,/>Pending</);
- book.controller.navigate('queue','unsorted');
- assert.match(book.nav.innerHTML,/data-ma-tab="log" class="active"/);
- assert.match(book.root.innerHTML,/>Pending</);assert.match(book.root.innerHTML,/>Done</);
- assert.deepEqual(groups([ungrouped],'queue','').length,0);
- const empty=surface('reading');assert.doesNotMatch(empty.root.innerHTML,/class="(?:active )?ma-category"/);
- assert.match(empty.root.innerHTML,/\+ Category/);
- empty.controller.navigate('queue');assert.match(empty.root.innerHTML,/>FOLLOW<[^]*>CONTINUE</);
- assert.doesNotMatch(empty.root.innerHTML,/\+ Category|\+ List/);
+ assert.deepEqual(groups([{id:'un',items:[{name:'Pending'}]}],'queue',''),[]);
 });
 
 test('Cinema event sections open independently and purchases are editable without changing viewing records',async()=>{
@@ -366,9 +372,9 @@ test('episode progress supports optional total and paused state without implicit
  assert.equal(readProgress({episode:-1}),null);
  const p=JSON.parse(JSON.stringify(projects)),item=p[0].items[1];
  item.watchProgress=makeProgress({episode:12,total:12,paused:true});
- assert.equal(item.collected,false);assert.equal(progressRows(p).length,1);assert.equal(progressRows(p)[0].item,item);
- item.collected=true;assert.equal(progressRows(p).length,0);assert.equal(item.watchProgress.episode,12);
- item.collected=false;assert.equal(progressRows(p)[0].progress.paused,true);
+ assert.equal(item.collected,false);
+ assert.deepEqual(titleProgress(item,'cinema'),{episode:12,total:12,paused:true});
+ item.collected=true;assert.equal(item.watchProgress.episode,12);
 });
 
 test('an explicit episode count in duration is used when a saved total is absent',()=>{
@@ -455,23 +461,28 @@ test('empty Cinema lists remain accessible by category and legacy shelf links re
 });
 
 
-test('BOOK uses the same full LIST, counts and fixed tracking tabs with no ordinary unread shelf split',()=>{
- const seed=JSON.parse(JSON.stringify(projects)),book=surface('reading',seed,null,'https://unit.test/reading.html?tab=stock&category=shelf%3ATV');
- assert.match(book.nav.innerHTML,/>EVENT<\/button>[\s\S]*>READ<\/button>[\s\S]*>LIST<\/button>/);
+test('Book mirrors the unfinished list, Read timeline and Favorites navigation',()=>{
+ const seed=JSON.parse(JSON.stringify(projects)),book=surface('reading',seed,null,'https://unit.test/cinema.html?module=reading&tab=stock&category=shelf%3ATV');
+ assert.match(book.nav.innerHTML,/>EVENT<\/button>[\s\S]*>READ<\/button>[\s\S]*>FAVORITES<\/button>/);
  assert.match(book.nav.innerHTML,/data-ma-tab="log" class="active"/);
  assert.match(book.url(),/tab=log&category=shelf%3ATV/);
  book.dispatch('toggle-project','series');
- assert.match(book.root.innerHTML,/2 \/ 4/);assert.match(book.root.innerHTML,/2 LEFT/);
- for(const title of ['A1','A2','Title 3','B2'])assert.ok(book.root.innerHTML.includes('<strong>'+title+'</strong>'));
- assert.equal((book.root.innerHTML.match(/aria-label="Read"/g)||[]).length,2);
- assert.equal((book.root.innerHTML.match(/aria-label="Unread"/g)||[]).length,2);
- book.controller.navigate('queue');assert.match(book.root.innerHTML,/data-id="continue"/);
- assert.doesNotMatch(book.root.innerHTML,/data-id="shelf:TV"|\+ Category|\+ List|<strong>A2<\/strong>/);
- book.controller.navigate('log');assert.match(book.root.innerHTML,/>A2</);
- seed[0].items[1].collected=true;book.controller.render();
- assert.match(book.root.innerHTML,/>A2</);assert.match(book.root.innerHTML,/3 \/ 4/);assert.match(book.root.innerHTML,/1 LEFT/);
- book.controller.afterNewProject('Film');book.dispatch('toggle-project','empty');
- assert.match(book.root.innerHTML,/data-ma-action="add-title" data-id="empty"/);
+ assert.match(book.root.innerHTML,/<strong>A1<\/strong>[\s\S]*<strong>B2<\/strong>/);
+ assert.doesNotMatch(book.root.innerHTML,/<strong>A2<\/strong>/);
+ assert.match(book.root.innerHTML,/data-rating="love" aria-pressed="true"/);
+ book.dispatch('category','all');
+ assert.match(book.root.innerHTML,/ma-timeline/);
+ assert.match(book.root.innerHTML,/datetime="2026-11-28"/);
+ book.controller.navigate('event');
+ assert.match(book.root.innerHTML,/>LIST<\/button>[\s\S]*>LOG<\/button>/);
+ book.dispatch('watch-list');book.dispatch('toggle-project','series');
+ assert.match(book.root.innerHTML,/>2 \/ 4<\/span><progress value="2" max="4"/);
+ assert.match(book.root.innerHTML,/data-ma-action="add-page" data-id="series" data-index="1"/);
+ assert.doesNotMatch(book.root.innerHTML,/<strong>A1<\/strong>/);
+ assert.match(book.url(),/module=reading&tab=list$/);
+ book.controller.navigate('queue','follow');
+ assert.match(book.root.innerHTML,/archiveFollowList/);
+ assert.match(book.nav.innerHTML,/data-ma-tab="favorites" class="active"/);
  assert.equal(book.writes.length,0);
 });
 test('reading progress is explicit, supports optional total and paused state, and never marks a book read',()=>{
@@ -485,30 +496,24 @@ test('reading progress is explicit, supports optional total and paused state, an
  const seed=JSON.parse(JSON.stringify(projects)),item=seed[0].items[1];
  item.readingProgress=makeReadingProgress({page:280,total:280,paused:true});item.readingFollow=true;
  assert.equal(item.collected,false);
- assert.equal(progressRows(seed,'reading').length,1);assert.equal(readingFollowRows(seed).length,1);
- assert.equal(progressRows(seed).length,0,'Cinema episode progress uses its own field');
- item.collected=true;
- assert.equal(progressRows(seed,'reading').length,0);assert.equal(readingFollowRows(seed).length,0);
+ assert.deepEqual(titleProgress(item,'reading'),{page:280,total:280,paused:true});
+ assert.deepEqual(titleProgress(item,'cinema'),{episode:0,total:null,paused:false});
+ assert.equal(readingFollowRows(seed).length,1);
+ item.collected=true;assert.equal(readingFollowRows(seed).length,0);
  assert.ok(groups(seed,'list').some(group=>group.rows.some(row=>row.item===item)));
 });
-test('BOOK CONTINUE and FOLLOW are independent projections and page progress saves from the full list',async()=>{
- const seed=JSON.parse(JSON.stringify(projects));seed[0].items[2].readingFollow=true;
- const book=surface('reading',seed,null,'https://unit.test/reading.html?tab=log&category=shelf%3ATV');
+test('Book uses its existing page progress schema from the shared title details',async()=>{
+ const seed=JSON.parse(JSON.stringify(projects));
+ const book=surface('reading',seed,null,'https://unit.test/cinema.html?module=reading&tab=list');
  book.dispatch('toggle-project','series');
- assert.match(book.root.innerHTML,/data-ma-action="edit-progress" data-id="series" data-index="1"/);
- book.dispatch('edit-progress','series','1');assert.ok(book.dialog().open);
+ book.controller.editProgress('series',1);
+ assert.match(book.dialog().html,/Reading Progress/);
  await book.submit({page:'42',total:'280',paused:'1'});
  assert.deepEqual(seed[0].items[1].readingProgress,{page:42,total:280,paused:true});
- assert.equal(seed[0].items[1].collected,false);assert.equal(seed[0].items[1].note,'keep note');
- assert.match(book.root.innerHTML,/P\. 42 \/ 280/);assert.match(book.root.innerHTML,/ON HOLD/);
- book.controller.navigate('queue','continue');
- assert.match(book.root.innerHTML,/>A2</);assert.doesNotMatch(book.root.innerHTML,/>Title 3<|>A1</);
- book.controller.navigate('queue','follow');
- assert.match(book.root.innerHTML,/>Title 3</);assert.doesNotMatch(book.root.innerHTML,/>A2<|>A1</);
- const reopened=surface('reading',seed,null,book.url());assert.match(reopened.root.innerHTML,/>Title 3</);
- seed[0].items[2].collected=true;book.controller.render();assert.doesNotMatch(book.root.innerHTML,/>Title 3</);
- book.controller.navigate('log');assert.match(book.root.innerHTML,/>Title 3</);
- assert.ok(book.writes.every(key=>key==='reading_db'));
+ assert.equal(seed[0].items[1].collected,false);
+ assert.equal(seed[0].items[1].note,'keep note');
+ assert.match(book.root.innerHTML,/42 of 280 pages read · On hold/);
+ assert.deepEqual(book.writes,['reading_db']);
 });
 test('reading tracking writes merge only the selected field against the newest data and reject stale or ambiguous records',()=>{
  const original=JSON.parse(JSON.stringify(projects)),ref=readingRef(original[0],1),latest=JSON.parse(JSON.stringify(original));
@@ -525,30 +530,6 @@ test('reading tracking writes merge only the selected field against the newest d
  const ambiguous=[{id:'old',items:[{name:'same'},{name:'same'}]}];
  assert.throws(()=>updateReadingTracking(ambiguous,readingRef(ambiguous[0],0),'readingFollow','false',true),/重新打开/);
 });
-test('the actual Book tracking handler uses fresh localStorage and keeps legacy list content',()=>{
- const html=fs.readFileSync(path.join(root,'reading.html'),'utf8'),model=require('../archive-media.js');
- const start=html.indexOf('function renderReadingTracking(item)'),end=html.indexOf('function openItem(idx)',start);
- assert.ok(start>=0&&end>start);
- const source=html.slice(start,end);
- const cached=JSON.parse(JSON.stringify(projects)),latest=JSON.parse(JSON.stringify(projects));
- latest[0].items[1].note='remote note';
- const writes=[];let persisted=latest;
- const storage={getItem:()=>JSON.stringify(persisted),setItem:(key,value)=>{persisted=JSON.parse(value);writes.push({key,data:persisted});}};
- const api=new Function('ArchiveMedia','window','localStorage','document','initial',
-   'const SK="reading_db";let projects=initial,curProjectId="series",curItemIdx=1;const getProject=id=>projects.find(p=>p.id===id);const esc=s=>String(s);function showToast(message){throw Error(message)}function archiveHomeActive(){return false;}'+source+';return {commitReadingProgress,renderReadingTracking,toggleCurrentReadingFollow,getProjects:()=>projects};'
- )(model,{ArchiveMedia:model},storage,{getElementById:()=>({classList:{contains:()=>false}})},cached);
- api.commitReadingProgress(readingRef(cached[0],1),'null',{page:10,total:50,paused:false});
- assert.equal(writes[0].key,'reading_db');assert.equal(writes[0].data[0].items[1].note,'remote note');
- assert.deepEqual(writes[0].data[0].items[1].readingProgress,{page:10,total:50,paused:false});
- assert.match(api.renderReadingTracking(api.getProjects()[0].items[1]),/P\. 10 \/ 50/);assert.match(api.renderReadingTracking(api.getProjects()[0].items[1]),/\+ Follow/);
- api.toggleCurrentReadingFollow();
- assert.equal(persisted[0].items[1].readingFollow,true);assert.equal(persisted[0].items[1].note,'remote note');
- assert.equal(persisted[0].items[1].readingProgress.page,10);assert.match(api.renderReadingTracking(api.getProjects()[0].items[1]),/Following/);
- api.toggleCurrentReadingFollow();assert.equal(persisted[0].items[1].readingFollow,undefined);
- assert.match(html,/progressRef:\(project,index\)=>ArchiveMedia\.readingRef\(project,index\),\s*saveProgress:commitReadingProgress/);
- assert.match(html,/item\.readingProgress\|\|item\.readingFollow===true/);
-});
-
 test('Book and Cinema columns open inline, hide only the default all heading, keep the rule and +, and double-click edits the list',()=>{
   for(const kind of ['cinema','reading']){
     const data=[{id:'series',name:'Series',shelf:'TV',sections:[{name:'all',count:1},{name:'Specials',count:1}],items:[{id:'a',name:'One',collected:false},{id:'b',name:'Two',collected:true}]}];
@@ -558,23 +539,16 @@ test('Book and Cinema columns open inline, hide only the default all heading, ke
     assert.doesNotMatch(v.root.innerHTML,/class="ma-section-label">all<\/div>/i);
     assert.doesNotMatch(v.root.innerHTML,/data-ma-action="manage-project"|⋯/);
     assert.match(v.root.innerHTML,/class="ma-section-label">Specials<\/div>/);
-    if(kind==='cinema')assert.doesNotMatch(v.root.innerHTML,/<strong>One<\/strong>/);
-    else assert.match(v.root.innerHTML,/<strong>One<\/strong>[\s\S]*<strong>Two<\/strong>/);
+    assert.doesNotMatch(v.root.innerHTML,/<strong>One<\/strong>/);
     v.dispatch('toggle-project','series',undefined,{timeStamp:1200});
     assert.deepEqual(v.actions.at(-1),['manage-project','series']);
     assert.doesNotMatch(v.root.innerHTML,/ma-child-list/,'double-click preserves the previous folded state');
     v.dispatch('toggle-project','series',undefined,{timeStamp:2100});
     v.dispatch('open-title','series','1');assert.deepEqual(v.actions.at(-1),['open-title','series',1]);
     assert.equal(v.writes.length,0);
-    const html=fs.readFileSync(path.join(root,kind+'.html'),'utf8');
+    const html=fs.readFileSync(path.join(root,'cinema.html'),'utf8');
     assert.match(html,/manageProject:openArchiveProjectEditor/);
-    if(kind==='cinema'){
-      assert.match(html,/openTitle:openArchiveTitle,/);
-      assert.match(html,/id="cinemaSeasonRecord"/);
-    }else{
-      assert.match(html,/openTitle:openArchiveTitleEditor/);
-      assert.match(html,/id="archiveTitleTools"/);
-    }
+    assert.match(html,/openTitle:openArchiveTitle,/);
   }
   const css=fs.readFileSync(path.join(root,'archive-media.css'),'utf8');
   assert.match(css,/\.ma-child-list\{border-left:1px solid var\(--ma-rule\)/);

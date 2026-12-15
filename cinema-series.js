@@ -19,9 +19,11 @@
     const [tens, ones] = value.split('十');
     return numberFor(10 * (tens ? digits.indexOf(tens) : 1) + (ones ? digits.indexOf(ones) : 0));
   }
-  function splitTitle(value) {
+  function splitTitle(value, kind) {
     const name = clean(value).normalize('NFKC');
-    const suffix = name.match(/(?:[\s·・:–—\-([]+(?:season\s*|s)(\d{1,3})|第\s*([\d一二两三四五六七八九十]{1,3})\s*季|シーズン\s*(\d{1,3}))(?:\s*[)\]])?$/i);
+    const suffix = kind === 'reading'
+      ? name.match(/(?:[\s·・:–—\-([]+(?:vol(?:ume)?\.?\s*|v)(\d{1,3})|(?:第\s*|(?<!\d))([\d一二两三四五六七八九十]{1,3})\s*[卷巻冊册])(?:\s*[)\]])?$/i)
+      : name.match(/(?:[\s·・:–—\-([]+(?:season\s*|s)(\d{1,3})|第\s*([\d一二两三四五六七八九十]{1,3})\s*季|シーズン\s*(\d{1,3}))(?:\s*[)\]])?$/i);
     if (!suffix) return null;
     const title = name.slice(0, suffix.index).replace(/[\s·・:–—\-([]+$/, '');
     const number = seasonNumber(suffix[1] || suffix[2] || suffix[3]);
@@ -115,7 +117,7 @@
     });
     return changed ? result : details;
   }
-  function index(projects, titleFor = (_project, item) => item.name, details) {
+  function index(projects, titleFor = (_project, item) => item.name, details, kind) {
     const byItem = new Map(), records = [];
     function group(title, seasons) {
       const result = { title, seasons: seasons.slice().sort(compareSeasons) };
@@ -127,7 +129,7 @@
         if (!item) return;
         const name = clean(titleFor(project, item, index)) || clean(item.name);
         const explicit = readAssignment(item.series);
-        const parts = explicit || (item.series !== false && splitTitle(name));
+        const parts = explicit || (item.series !== false && splitTitle(name, kind));
         const row = { project, index, item, name, number: parts?.number ?? null, title: parts?.title || name, explicit };
         records.push(row);
         group(row.title, [row]);

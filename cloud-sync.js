@@ -329,8 +329,10 @@
 
   function currentPageKeys() {
     const file = location.pathname.split('/').pop() || 'index.html';
-    if (file === 'cinema.html' && new URLSearchParams(location.search).get('module') === 'animation') {
-      return ['animation_db', 'animation_archive_v1'];
+    if (file === 'cinema.html') {
+      const kind = new URLSearchParams(location.search).get('module');
+      if (kind === 'animation') return ['animation_db', 'animation_archive_v1'];
+      if (kind === 'reading') return PAGE_KEYS['reading.html'];
     }
     return PAGE_KEYS[file] || [];
   }

@@ -91,8 +91,8 @@ test('source reference is stable across moves and rejects removed sources',()=>{
 });
 
 function runtime(seed=[project()],page='cinema',{session=new Map(),navigation='navigate'}={}) {
-  const pageHtml=page==='reading'?fs.readFileSync(require.resolve('../reading.html'),'utf8'):html,key=page+'_db';
-  const location=new URL(page==='animation'?'/cinema.html?module=animation':'/'+page+'.html','https://unit.test');
+  const pageHtml=html,key=page+'_db';
+  const location=new URL(page==='cinema'?'/cinema.html':'/cinema.html?module='+page,'https://unit.test');
   const values=new Map([[key,JSON.stringify(seed)]]),writes=[],events={},els=new Map();
   class Element {
     constructor(id, classes='') {
@@ -235,17 +235,17 @@ test('production episode-progress writes merge against latest cinema data, not a
   const ref=model.sourceRef(seed,1);
   const remote=r.data();remote[0].items[2].note='other device edit';remote[0].items[1].note='new note';
   r.values.set('cinema_db',JSON.stringify(remote));
-  c.commitWatchProgress(ref,'null',{episode:4,total:10,paused:true});
+  c.commitTitleProgress(ref,'null',{episode:4,total:10,paused:true});
   const saved=r.data()[0];assert.equal(saved.items.length,3);
   assert.deepEqual(saved.items[1].watchProgress,{episode:4,total:10,paused:true});
   assert.equal(saved.items[1].note,'new note');assert.equal(saved.items[2].note,'other device edit');
   assert.deepEqual(saved.items[1].nextSeason,seed.items[1].nextSeason);
   assert.equal(saved.items[1].collected,false);
   assert.match(r.get('cinemaSeasonRecord').innerHTML,/EP 04 \/ 10/);assert.match(r.get('cinemaSeasonRecord').innerHTML,/ON HOLD/);
-  assert.throws(()=>c.commitWatchProgress(ref,'null',{episode:5,total:10,paused:false}),/其他设备更新/);
-  c.commitWatchProgress(ref,JSON.stringify(saved.items[1].watchProgress),{episode:10,total:10,paused:false});
+  assert.throws(()=>c.commitTitleProgress(ref,'null',{episode:5,total:10,paused:false}),/其他设备更新/);
+  c.commitTitleProgress(ref,JSON.stringify(saved.items[1].watchProgress),{episode:10,total:10,paused:false});
   assert.equal(r.data()[0].items[1].collected,false,'the last episode does not replace manual check-in');
-  const record=r.data()[0].items[1].watchProgress;c.commitWatchProgress(ref,JSON.stringify(record),null);
+  const record=r.data()[0].items[1].watchProgress;c.commitTitleProgress(ref,JSON.stringify(record),null);
   assert.equal(r.data()[0].items[1].watchProgress,undefined);assert.equal(r.data()[0].items[1].note,'new note');
   assert.equal(c.itemHasSavedContent({name:'Title 1',watchProgress:{episode:3,total:null,paused:true}}),true,'section resizing preserves a progress-only placeholder');
   assert.ok(r.writes.every(key=>key==='cinema_db'));
@@ -257,7 +257,7 @@ test('quick episode counts merge against current storage and finish only when th
   seed.items[2]={...item('c','Another film',false),duration:'81min'};
   const r=runtime([seed]),c=r.context;c.ArchiveMedia=require('../archive-media.js');
   const ref=model.sourceRef(seed,1);
-  c.addCinemaEpisode(ref);
+  c.advanceTitleProgress(ref);
   assert.deepEqual(r.data()[0].items[1].watchProgress,{episode:1,total:3,paused:false});
   assert.equal(r.data()[0].items[1].collected,false);
 
@@ -265,19 +265,19 @@ test('quick episode counts merge against current storage and finish only when th
   remote[0].items[1].watchProgress.episode=2;
   remote[0].items[1].studio='Updated elsewhere';
   r.values.set('cinema_db',JSON.stringify(remote));
-  c.addCinemaEpisode(ref);
+  c.advanceTitleProgress(ref);
   const saved=r.data()[0].items[1];
   assert.equal(saved.collected,true);
   assert.equal(saved.collectedDate,model.today());
   assert.equal(saved.watchProgress.episode,3);
   assert.equal(saved.studio,'Updated elsewhere');
   assert.equal(saved.checkinNote,'Keep this review');
-  c.addCinemaEpisode(ref);
+  c.advanceTitleProgress(ref);
   assert.deepEqual(r.data()[0].items[1],saved);
 
   const unknown=model.sourceRef(seed,2);
-  c.addCinemaEpisode(unknown);
-  c.addCinemaEpisode(unknown);
+  c.advanceTitleProgress(unknown);
+  c.advanceTitleProgress(unknown);
   assert.deepEqual(r.data()[0].items[2].watchProgress,{episode:2,total:null,paused:false});
   assert.equal(r.data()[0].items[2].collected,false);
 });
@@ -292,59 +292,59 @@ test('quick ratings toggle one watched record without modifying its date or revi
   assert.deepEqual(r.data()[0].items[0],{...seed.items[0],rating:null});
 });
 
-test('the Book editor keeps metadata, progress and check-ins together on the archive',async()=>{
-  const archiveModel=require('../archive-media.js');
-  for(const page of ['reading']){
-    const p=project();p.shelf='TV';p.items[1].collected=false;p.items[1].collectedDate=null;
-    for(const i of p.items){i.author='Author';i.publisher='Publisher';i.format='Paper';}
-    const r=runtime([p],page),c=r.context,key=page+'_db';
-    c.ArchiveMedia=archiveModel;
-    vm.runInContext('mediaArchive={render(){},isFollowing(){return false;},afterNewProject(){},editProgress(){}}',c);
-    c.openArchiveProjectEditor('p');
-    assert.equal(r.get('projectModal').classList.contains('show'),true);
-    assert.equal(r.get('viewHome').classList.contains('active'),true);
-    assert.equal(r.get('viewDetail').classList.contains('active'),false);
-    r.get('inputProjectName').value='Renamed list';await c.saveProject();
-    assert.equal(r.data()[0].name,'Renamed list');
-    assert.deepEqual(r.data()[0].items,p.items);
-    c.openArchiveTitleEditor('p',1);
-    assert.equal(r.get('itemModal').classList.contains('show'),true);
-    assert.equal(r.get('viewHome').classList.contains('active'),true);
-    assert.equal(r.get('viewItem').classList.contains('active'),false);
-    assert.equal(r.get('inputItemName').value,'Another');
-    assert.match(r.get('archiveTitleTools').innerHTML,/\+ Page/);
-    assert.match(r.get('archiveTitleTools').innerHTML,/Check In/);
-    r.get('inputItemNote').value='Draft not saved yet';
-    const latest=r.data();latest[0].items[2].note='Remote note';
-    latest[0].items[1].publisher='Remote publisher';
-    r.values.set(key,JSON.stringify(latest));
-    c.commitReadingProgress(archiveModel.readingRef(p,1),'null',{page:30,total:100,paused:true});
-    assert.equal(r.get('inputItemNote').value,'Draft not saved yet','nested progress does not discard unsaved fields');
-    assert.match(r.get('archiveTitleTools').innerHTML,/P\. 30 \/ 100/);
-    assert.equal(r.get('inputItemStudio').value,'Remote publisher');
-    await c.saveItem();
-    let saved=r.data()[0];assert.equal(saved.items[1].note,'Draft not saved yet');assert.equal(saved.items[2].note,'Remote note');
-    assert.equal(saved.items[1].readingProgress.page,30);
-    assert.equal(r.get('itemModal').classList.contains('show'),false);
-    assert.equal(r.get('viewHome').classList.contains('active'),true);
-    c.openArchiveTitleEditor('p',1);c.openCheckin();
-    r.get('checkinDate').value='2026-12-02';r.get('checkinNote').value='Watched/read notes';r.get('ratingValue').value='like';
-    await c.saveCheckin();
-    assert.equal(r.data()[0].items[1].collected,true);assert.equal(r.data()[0].items[1].checkinNote,'Watched/read notes');
-    assert.equal(r.get('itemModal').classList.contains('show'),true);assert.equal(r.get('viewHome').classList.contains('active'),true);
-    assert.match(r.get('archiveTitleTools').innerHTML,/Edit Record[\s\S]*Undo/);
-    c.openEditCheckin();assert.equal(r.get('checkinNote').value,'Watched/read notes');
-    r.get('checkinNote').value='Revised record';await c.saveCheckin();
-    assert.equal(r.data()[0].items[1].checkinNote,'Revised record');assert.equal(r.data()[0].items[1].rating,'like');
-    c.uncollect();assert.equal(r.data()[0].items[1].collected,false);
-    assert.equal(r.get('viewHome').classList.contains('active'),true);
-    assert.equal(r.get('viewDetail').classList.contains('active'),false);
-    assert.equal(r.get('viewItem').classList.contains('active'),false);
-    c.closeModal('itemModal');
-    c.openArchiveTitleEditor('p',1);c.customConfirm=(_message,callback)=>callback();c.deleteEditingItem();
-    assert.equal(r.data()[0].items.some(i=>i.id==='b'),false);
-    assert.equal(r.get('viewHome').classList.contains('active'),true,'deleting from direct editing returns to the archive');
-  }
+test('the Book workflow saves reading records, volume tabs and following under only the Book key',async()=>{
+  const p=project(),archiveModel=require('../archive-media.js');
+  p.items[1]={...p.items[1],name:'Mystery Vol. 1',collected:false,collectedDate:null,author:'Legacy author',publisher:'Legacy publisher',format:'Paper'};
+  const r=runtime([p],'reading'),c=r.context;
+  const cinemaSentinel=JSON.stringify([project()]);
+  r.values.set('cinema_db',cinemaSentinel);
+  c.ArchiveMedia=archiveModel;
+  vm.runInContext('mediaArchive={render(){},isFollowing(){return false;},editProgress(){}}',c);
+  assert.equal(r.get('viewingArchiveTitle').textContent,'Book');
+  c.openArchiveTitle('p',1);
+  assert.match(r.get('cinemaTitleOverview').innerHTML,/>Vol\. 1<[^]*Legacy author[^]*Legacy publisher[^]*Paper/);
+  assert.match(r.get('cinemaSeasonRecord').innerHTML,/Reading Record[^]*Unread[^]*\+ Page/);
+  const latest=r.data();
+  latest[0].items[1].note='Remote note';
+  r.values.set('reading_db',JSON.stringify(latest));
+  c.commitTitleProgress(archiveModel.readingRef(p,1),'null',{page:29,total:30,paused:false});
+  assert.match(r.get('cinemaSeasonRecord').innerHTML,/P\. 29 \/ 30/);
+  c.advanceTitleProgress(model.sourceRef(r.data()[0],1));
+  assert.equal(r.data()[0].items[1].collected,true);
+  assert.equal(r.data()[0].items[1].collectedDate,model.today());
+  c.openArchiveTitle('p',1);
+  c.openEditItem();
+  assert.equal(r.get('inputItemDirector').value,'Legacy author');
+  assert.equal(r.get('inputItemStudio').value,'Legacy publisher');
+  assert.equal(r.get('inputItemMedia').value,'Paper');
+  r.get('inputItemDirector').value='Updated author';
+  await c.saveItem();
+  c.openEditCheckin();
+  r.get('checkinDate').value='2026-12-02';
+  r.get('checkinPlace').value='Library';
+  r.get('checkinNote').value='A reading review';
+  r.get('checkinThoughts').value='Thoughts about the book';
+  r.get('ratingValue').value='love';
+  await c.saveCheckin();
+  const saved=r.data()[0].items[1];
+  assert.equal(saved.author,'Updated author');
+  assert.equal(saved.note,'Remote note');
+  assert.equal(saved.readingProgress.page,30);
+  assert.equal(saved.watchProgress,undefined);
+  assert.equal(saved.collectedDate,'2026-12-02');
+  assert.equal(saved.checkinThoughts,'Thoughts about the book');
+  assert.match(r.get('cinemaSeasonRecord').innerHTML,/Library[^]*aria-pressed="true"[^]*A reading review/);
+  assert.doesNotMatch(r.get('cinemaSeasonRecord').innerHTML,/2026-12-02/);
+  c.openCurrentFollow();
+  assert.equal(r.get('followTitle').value,'Mystery · Volume 2');
+  c.saveNextSeason();
+  c.continueFollowing(model.sourceRef(r.data()[0],1),JSON.stringify(r.data()[0].items[1].nextSeason));
+  assert.match(r.get('cinemaTitleOverview').innerHTML,/Vol\. 1[^]*Vol\. 2/);
+  assert.match(r.get('cinemaSeasonRecord').innerHTML,/Reading Record[^]*Unread/);
+  c.selectCinemaSeason(0);
+  assert.equal(r.get('cinemaThoughtsText').textContent,'Thoughts about the book');
+  assert.ok(r.writes.every(key=>key==='reading_db'));
+  assert.equal(r.values.get('cinema_db'),cinemaSentinel);
 });
 
 test('legacy season labels and follow links group only compatible records',()=>{
