@@ -675,7 +675,7 @@ async function testTechoInventorySyncAndBackupKeepReferenceArchiveSeparate() {
   assert.equal(M.placement(M.itemById(original,'notebook')),'stock');
   assert.equal(M.itemById(original,'notebook').groupId,null);
   assert.equal(M.stockItems(original).length,2);
-  assert.equal(original.history[0].completedId,'notebook');
+  assert.equal(original.history[0].item.id,'notebook');
   assert.equal(original.history[0].date,'2026-11-30');
   const env = makeEnvironment({pathname:'/techo.html',remoteValue:{},localValue:{},
     localStates:{techo_archive_db:archive},remoteStates:{techo_archive_db:archive,[key]:original},alreadyReloaded:true});
@@ -689,7 +689,8 @@ async function testTechoInventorySyncAndBackupKeepReferenceArchiveSeparate() {
   const snapshotKey = await env.window.CloudSync.createSnapshot('manual');
   const backup = currentRow(env,snapshotKey).state_data.states;
   assert.deepEqual(backup[key],changed,'a full snapshot contains inventory and its memberships');
-  assert.equal(backup[key].history[0].items.find(item=>item.id==='tape').remaining,'new','archived combination is retained independently of later usage');
+  assert.deepEqual(backup[key].history,original.history,'using another item preserves the finished item record');
+  assert.equal(backup[key].history[0].items,undefined);
   assert.deepEqual(backup.techo_archive_db,archive);
 }
 
