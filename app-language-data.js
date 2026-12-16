@@ -1525,6 +1525,14 @@ window.AppLanguageCatalog = {
     "体重管理",
     "Weight"
   ],
+  "体重": [
+    "体重",
+    "Weight"
+  ],
+  "身体修缮": [
+    "体のケア",
+    "Body care"
+  ],
   "最近体重": [
     "最近の体重",
     "Latest weight"
@@ -1748,6 +1756,14 @@ window.AppLanguageCatalog = {
   "营养": [
     "栄養",
     "Nutrition"
+  ],
+  "热量": [
+    "カロリー",
+    "Calories"
+  ],
+  "热量记录": [
+    "カロリー記録",
+    "Calorie log"
   ],
   "前一天": [
     "前日",

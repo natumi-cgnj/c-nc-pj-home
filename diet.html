@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh">
 <head>
-<script src="app-language-data.js?v=20261126-diet-tasks1"></script>
+<script src="app-language-data.js?v=20261216-body-pages"></script>
 <script src="app-language.js?v=20261125-language1"></script>
 <script type="module" src="dialogue-translations.mjs?v=20261125-language1"></script>
 
@@ -9,8 +9,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="DIET">
-<title>DIET</title>
+<meta name="apple-mobile-web-app-title" content="BODY">
+<title>BODY</title>
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="apple-touch-icon.png">
 <link rel="icon" href="favicon.ico">
@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="ledger-fox.css?v=20261023-world-art1">
 <link rel="stylesheet" href="ledger-world-scene.css?v=20261023-fluffy-tail1">
 <link rel="stylesheet" href="ledger-tasks.css?v=20261112-mobile-tasks3">
-<link rel="stylesheet" href="diet-body.css?v=20261126-no-weight-chart1">
+<link rel="stylesheet" href="diet-body.css?v=20261216-body-pages">
 <link rel="stylesheet" href="diet-calorie.css?v=20261126-clean-labels1">
 <style>
 html{height:100%;overflow:hidden;--diet-accent:#9B7D41;--diet-ink:#66625e;--diet-rule:#efede9}
@@ -34,10 +34,17 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
 .tab-bar button{position:relative;flex:1;padding:15px 0 13px;background:none;border:0;font-family:inherit;font-size:10px;line-height:1;letter-spacing:.25px;color:#bbb;cursor:pointer}
 .tab-bar button.active{color:var(--diet-accent)}
 .tab-bar button.active::before{content:"";position:absolute;left:36%;right:36%;top:0;height:1px;background:#C69A42}
-.nutrition-wrap{width:100%;max-width:1120px;margin:0 auto;padding:18px clamp(16px,4vw,32px) 16px}
-.nutrition-log{position:relative;margin-top:12px;border-top:1px solid rgba(176,138,90,.28)}
-.nutrition-fox{position:absolute;right:34px;bottom:100%;width:120px;height:50px;object-fit:contain;object-position:center bottom;filter:url("#diet-fox-ink");opacity:.35;pointer-events:none;user-select:none;mix-blend-mode:multiply}
-@media(max-width:359px){.nutrition-fox{right:28px;width:104px;height:44px}}
+.body-page-bar{flex-shrink:0;background:#fff;border-bottom:1px solid #f0f0f0}
+.body-page-bar-inner{display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:1120px;margin:0 auto;padding:0 clamp(16px,4vw,32px)}
+.body-page-bar[data-section="body"] .body-page-bar-inner{max-width:860px}
+.body-page-tabs:not([hidden]){display:flex;align-items:stretch;gap:24px;min-width:0}
+.body-page-tabs button{position:relative;padding:13px 0 12px;border:0;background:none;color:#888;font:inherit;font-size:11px;line-height:1.4;letter-spacing:.4px;white-space:nowrap;cursor:pointer}
+.body-page-tabs button[aria-current="page"]{color:var(--diet-accent)}
+.body-page-tabs button[aria-current="page"]::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:#C69A42}
+.food-wrap{width:100%;max-width:1120px;margin:0 auto;padding:18px clamp(16px,4vw,32px) 16px}
+.calorie-log{position:relative;margin-top:52px;border-top:1px solid rgba(176,138,90,.28)}
+.calorie-fox{position:absolute;right:34px;bottom:100%;width:120px;height:50px;object-fit:contain;object-position:center bottom;filter:url("#diet-fox-ink");opacity:.35;pointer-events:none;user-select:none;mix-blend-mode:multiply}
+@media(max-width:359px){.calorie-fox{right:28px;width:104px;height:44px}}
 .calorie-add{appearance:none;-webkit-appearance:none;position:absolute;right:0;top:0;padding:14px 0;border:0;border-radius:0;background:none;color:var(--diet-accent);font-family:inherit;font-size:11px;font-weight:500;line-height:18px;letter-spacing:.25px;text-align:right;cursor:pointer}
 .calorie-fold{border:0;background:none}
 .calorie-fold summary{display:flex;align-items:center;gap:5px;list-style:none;width:max-content;max-width:calc(100% - 84px);padding:14px 0;font-size:10px;line-height:18px;color:#aaa59e;letter-spacing:.45px;cursor:pointer}
@@ -58,17 +65,15 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
 .calorie-amount.steps{color:#87977F}
 .calorie-delete{border:0;background:none;color:#d5d0ca;font-family:inherit;font-size:14px;line-height:24px;width:24px;padding:0;flex:0 0 24px;cursor:pointer}
 .calorie-empty{padding:28px 0;text-align:center;color:#bbb;font-size:11px}
-.nutrition-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
-.nutrition-title{font-size:12px;font-weight:500;color:var(--diet-ink);letter-spacing:.35px}
-.nutrition-date-nav{display:flex;align-items:center;gap:6px}
-.nutrition-date{font-size:10px;color:#888;font-variant-numeric:tabular-nums;min-width:74px;text-align:center}
-.nutrition-nav-btn{width:24px;height:24px;border:0;background:none;color:var(--diet-accent);font-family:inherit;font-size:17px;line-height:1;cursor:pointer}
-.nutrition-nav-btn:disabled{color:#ddd;cursor:default}
-.nutrition-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:10px}
-.nutrition-summary-item{padding:4px 0 8px;text-align:left}
-.nutrition-summary-label{font-size:9px;color:#aaa59e;letter-spacing:.3px;margin-bottom:6px}
-.nutrition-summary-value{font-size:22px;line-height:1.15;font-weight:250;color:var(--diet-ink);font-variant-numeric:tabular-nums;letter-spacing:-.25px}
-.nutrition-summary-value small{font-size:8px;font-weight:400;color:#bbb;margin-left:2px}
+.food-date-nav:not([hidden]){display:flex;align-items:center;gap:6px;flex-shrink:0}
+.food-date{font-size:10px;color:#888;font-variant-numeric:tabular-nums;min-width:74px;text-align:center;white-space:nowrap}
+.food-nav-btn{width:28px;height:34px;border:0;background:none;color:var(--diet-accent);font-family:inherit;font-size:17px;line-height:1;cursor:pointer}
+.food-nav-btn:disabled{color:#ddd;cursor:default}
+.calorie-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:10px}
+.calorie-summary-item{padding:4px 0 8px;text-align:left}
+.calorie-summary-label{font-size:9px;color:#8e8881;letter-spacing:.3px;margin-bottom:6px}
+.calorie-summary-value{font-size:22px;line-height:1.15;font-weight:250;color:var(--diet-ink);font-variant-numeric:tabular-nums;letter-spacing:-.25px}
+.calorie-summary-value small{font-size:8px;font-weight:400;color:#a39d95;margin-left:2px}
 .nutrition-card{border:0;background:none}
 .nutrition-row{display:flex;align-items:center;gap:16px;padding:clamp(3px,.55vh,6px) 0}
 .nutrition-copy{flex:1;min-width:0}
@@ -77,7 +82,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
 .nutrition-state{width:18px;height:18px;flex:0 0 18px;padding:0;border-radius:50%;border:1px solid #d8d4ca;background:transparent;color:transparent;font:0/0 inherit;cursor:pointer}
 .nutrition-state.s1{background:linear-gradient(90deg,#D9B86F 50%,transparent 50%);border-color:#D9B86F}
 .nutrition-state.s2{background:#C69A42;border-color:#C69A42}
-.calorie-add:focus-visible,.calorie-fold summary:focus-visible,.calorie-delete:focus-visible,.nutrition-state:focus-visible,.nutrition-nav-btn:focus-visible{outline:1px solid var(--diet-accent);outline-offset:4px}
+.calorie-add:focus-visible,.calorie-fold summary:focus-visible,.calorie-delete:focus-visible,.nutrition-state:focus-visible,.food-nav-btn:focus-visible{outline:1px solid var(--diet-accent);outline-offset:4px}
+.body-page-tabs button:focus-visible,.tab-bar button:focus-visible{outline:1px solid var(--diet-accent);outline-offset:-3px}
 .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.3);display:none;align-items:flex-end;justify-content:center;z-index:200}
 .modal-bg.show{display:flex}
 .modal{background:#fff;border-radius:16px 16px 0 0;width:100%;max-width:420px;max-height:85vh;overflow-y:auto;padding:20px;padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}
@@ -95,33 +101,31 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
 .toast{position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.7);color:#fff;font-size:11px;padding:8px 16px;border-radius:8px;display:none;z-index:300;white-space:nowrap}
 /* Match LEDGER's small headings and open spacing on wider screens. */
 @media (min-width:900px){
-  .nutrition-wrap{padding-top:28px;padding-bottom:32px}
-  .nutrition-head{margin-bottom:28px;gap:24px}
-  .nutrition-date-nav{gap:10px}
-  .nutrition-date{min-width:120px;font-size:11px}
-  .nutrition-nav-btn{width:28px;height:28px;font-size:18px}
-  .nutrition-summary{gap:32px;margin-bottom:22px}
-  .nutrition-summary-item{padding:8px 0 18px}
-  .nutrition-summary-label{font-size:10px}
-  .nutrition-summary-value{font-size:26px}
-  .nutrition-summary-value small{font-size:10px;margin-left:4px}
+  .food-wrap{padding-top:28px;padding-bottom:32px}
+  .food-date-nav{gap:10px}
+  .food-date{min-width:112px;font-size:11px}
+  .food-nav-btn{font-size:18px}
+  .calorie-summary{gap:32px;margin-bottom:22px}
+  .calorie-summary-item{padding:8px 0 18px}
+  .calorie-summary-label{font-size:10px}
+  .calorie-summary-value{font-size:26px}
+  .calorie-summary-value small{font-size:10px;margin-left:4px}
   .nutrition-card{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:56px}
   .nutrition-row{min-height:64px;padding:14px 0;gap:20px}
   .nutrition-source{font-size:10px;line-height:1.5}
   .calorie-row{gap:12px;padding:16px 0}
 }
 @media (max-width:599px){
-  .nutrition-wrap{padding-top:12px}
-  .nutrition-head{margin-bottom:8px}
-  .nutrition-summary{margin-bottom:6px}
-  .nutrition-summary-item{padding:2px 0 4px}
+  .body-page-tabs:not([hidden]){gap:17px}
+  .food-wrap{padding-top:12px}
+  .calorie-summary{margin-bottom:6px}
+  .calorie-summary-item{padding:2px 0 4px}
   .calorie-balance{padding-top:10px;margin-bottom:12px}
   .calorie-balance-head{margin-bottom:8px}
 }
 @media (max-width:599px) and (max-height:700px){
-  .nutrition-wrap{padding-bottom:10px}
+  .food-wrap{padding-bottom:10px}
   .nutrition-row{padding:2px 0}
-  .nutrition-log{margin-top:8px}
 }
 #viewDraft .asset-stage-static{cursor:default}
 </style>
@@ -140,41 +144,61 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
     </filter>
   </defs>
 </svg>
-<div class="top-bar"><a class="back-btn" href="index.html?p=2">← Home</a><h1>DIET</h1><span class="world-label" id="worldLabel"></span></div>
-<div id="viewNutrition" class="view active">
-  <section class="nutrition-wrap">
-    <div class="nutrition-head">
-      <div class="nutrition-title" data-ui="今日饮食">今日饮食</div>
-      <div class="nutrition-date-nav">
-        <button class="nutrition-nav-btn" type="button" onclick="shiftNutritionDay(-1)" aria-label="前一天" data-ui-aria-label="前一天">‹</button>
-        <span class="nutrition-date" id="nutritionDate"></span>
-        <button class="nutrition-nav-btn" id="nutritionNext" type="button" onclick="shiftNutritionDay(1)" aria-label="后一天" data-ui-aria-label="后一天">›</button>
-      </div>
+<div class="top-bar"><a class="back-btn" href="index.html?p=2">← Home</a><h1>BODY</h1><span class="world-label" id="worldLabel"></span></div>
+<div class="body-page-bar" id="bodyPageBar" data-section="diet">
+  <div class="body-page-bar-inner">
+    <nav class="body-page-tabs" data-diet-subnav="body" aria-label="身体状况" data-ui-aria-label="身体状况" hidden>
+      <button type="button" data-diet-page="body" aria-controls="bodyWeightPanel" onclick="showDietPage('body')" data-ui="体重">体重</button>
+      <button type="button" data-diet-page="period" aria-controls="bodyPeriodPanel" onclick="showDietPage('period')" data-ui="生理期">生理期</button>
+      <button type="button" data-diet-page="repair" aria-controls="bodyRepairPanel" onclick="showDietPage('repair')" data-ui="身体修缮">身体修缮</button>
+    </nav>
+    <nav class="body-page-tabs" data-diet-subnav="diet" aria-label="饮食" data-ui-aria-label="饮食">
+      <button type="button" data-diet-page="nutrition" aria-controls="viewNutrition" aria-current="page" onclick="showDietPage('nutrition')" data-ui="营养">营养</button>
+      <button type="button" data-diet-page="calories" aria-controls="viewCalories" onclick="showDietPage('calories')" data-ui="热量">热量</button>
+    </nav>
+    <div class="food-date-nav" id="foodDateNav">
+      <button class="food-nav-btn" type="button" onclick="shiftFoodDay(-1)" aria-label="前一天" data-ui-aria-label="前一天">‹</button>
+      <span class="food-date" id="foodDate" aria-live="polite"></span>
+      <button class="food-nav-btn" id="foodNext" type="button" onclick="shiftFoodDay(1)" aria-label="后一天" data-ui-aria-label="后一天">›</button>
     </div>
-    <div class="nutrition-summary">
-      <div class="nutrition-summary-item"><div class="nutrition-summary-label" data-ui="摄入">摄入</div><div class="nutrition-summary-value"><span id="nutritionIntake">0</span><small>kcal</small></div></div>
-      <div class="nutrition-summary-item"><div class="nutrition-summary-label" data-ui="活动消耗">活动消耗</div><div class="nutrition-summary-value"><span id="nutritionBurn">0</span><small>kcal</small></div></div>
-      <div class="nutrition-summary-item"><div class="nutrition-summary-label" data-ui="基础代谢">基础代谢</div><div class="nutrition-summary-value"><span id="nutritionBasal">—</span><small>kcal</small></div></div>
+  </div>
+</div>
+<div id="viewNutrition" class="view active" aria-label="营养" data-ui-aria-label="营养">
+  <div class="food-wrap">
+    <div class="nutrition-card" id="nutritionRows"></div>
+  </div>
+</div>
+<div id="viewCalories" class="view" aria-label="热量" data-ui-aria-label="热量">
+  <div class="food-wrap">
+    <div class="calorie-summary">
+      <div class="calorie-summary-item"><div class="calorie-summary-label" data-ui="摄入">摄入</div><div class="calorie-summary-value"><span id="calorieIntake">0</span><small>kcal</small></div></div>
+      <div class="calorie-summary-item"><div class="calorie-summary-label" data-ui="活动消耗">活动消耗</div><div class="calorie-summary-value"><span id="calorieBurn">0</span><small>kcal</small></div></div>
+      <div class="calorie-summary-item"><div class="calorie-summary-label" data-ui="基础代谢">基础代谢</div><div class="calorie-summary-value"><span id="calorieBasal">—</span><small>kcal</small></div></div>
     </div>
     <section class="calorie-balance" aria-label="每日热量额度与热量差" data-ui-aria-label="每日热量额度与热量差">
       <div class="calorie-balance-head"><span class="calorie-plan-label" id="calorieBudgetLabel" data-ui="每日额度 · 未设置">每日额度 · 未设置</span><button class="calorie-plan-button" id="caloriePlanButton" type="button" data-ui="热量设置">热量设置</button></div>
       <div class="calorie-balance-grid" aria-live="polite">
-        <div><div class="nutrition-summary-label" data-ui="额度余额">额度余额</div><div class="calorie-balance-number"><span id="calorieRemaining">—</span><small>kcal</small></div></div>
-        <div><div class="nutrition-summary-label" data-ui="热量差">热量差</div><div class="calorie-balance-number"><span id="calorieDifference">—</span><small>kcal</small></div></div>
+        <div><div class="calorie-summary-label" data-ui="额度余额">额度余额</div><div class="calorie-balance-number"><span id="calorieRemaining">—</span><small>kcal</small></div></div>
+        <div><div class="calorie-summary-label" data-ui="热量差">热量差</div><div class="calorie-balance-number"><span id="calorieDifference">—</span><small>kcal</small></div></div>
       </div>
     </section>
-    <div class="nutrition-card" id="nutritionRows"></div>
-    <div class="nutrition-log">
-      <img class="nutrition-fox" src="assets/diet/fox-bowl-v1.webp" width="120" height="50" alt="" aria-hidden="true" decoding="async">
+    <div class="calorie-log">
+      <img class="calorie-fox" src="assets/diet/fox-bowl-v1.webp" width="120" height="50" alt="" aria-hidden="true" decoding="async">
       <details class="calorie-fold">
-        <summary>热量记录 <span class="calorie-count" id="calorieCount"></span></summary>
+        <summary><span data-ui="热量记录">热量记录</span> <span class="calorie-count" id="calorieCount"></span></summary>
         <div id="calorieHistory"></div>
       </details>
       <button class="calorie-add" type="button" onclick="openCalorieModal()" data-ui="＋ 记一笔">＋ 记一笔</button>
     </div>
-  </section>
+  </div>
 </div>
-<div id="viewBody" class="view" aria-label="身体状况" data-ui-aria-label="身体状况"></div>
+<div id="viewBody" class="view" aria-label="身体状况" data-ui-aria-label="身体状况">
+  <div class="body-wrap">
+    <div id="bodyWeightPanel" data-body-panel="body" hidden></div>
+    <div id="bodyPeriodPanel" data-body-panel="period" hidden></div>
+    <div id="bodyRepairPanel" data-body-panel="repair" hidden></div>
+  </div>
+</div>
 
 <div id="viewDraft" class="view" aria-label="饮食世界" data-ui-aria-label="饮食世界"></div>
 
@@ -220,10 +244,10 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
   </form>
 </div>
 
-<nav class="tab-bar" aria-label="DIET">
-  <button type="button" data-diet-tab="body" onclick="switchMealTab('viewBody',this)" data-ui="身体">身体</button>
-  <button type="button" data-diet-tab="world" onclick="switchMealTab('viewDraft',this)" data-ui="故事">故事</button>
-  <button type="button" data-diet-tab="nutrition" class="active" onclick="switchMealTab('viewNutrition',this)" data-ui="营养">营养</button>
+<nav class="tab-bar" aria-label="BODY">
+  <button type="button" data-diet-tab="body" onclick="switchDietTab('body')" data-ui="身体">身体</button>
+  <button type="button" data-diet-tab="world" onclick="switchDietTab('world')" data-ui="故事">故事</button>
+  <button type="button" data-diet-tab="diet" class="active" aria-current="page" onclick="switchDietTab('diet')" data-ui="饮食">饮食</button>
 </nav>
 <div class="toast" id="toast"></div>
 <script src="world-context.js?v=20261019-diet-split1"></script>
@@ -233,8 +257,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
 <script src="world-moments.js?v=20261028-stories1"></script>
 <script src="body-model.js?v=20261023-body1"></script>
 <script src="diet-calorie-model.js?v=20261119-balance1"></script>
-<script src="diet-calorie.js?v=20261126-clean-labels1"></script>
-<script src="diet-body.js?v=20261126-no-weight-chart1"></script>
+<script src="diet-calorie.js?v=20261216-body-pages"></script>
+<script src="diet-body.js?v=20261216-body-pages"></script>
 <script src="diet-fox-stories.js?v=20261126-diet-tasks1"></script>
 <script src="diet-fox-task-model.js?v=20261126-diet-tasks1"></script>
 <script src="diet-fox-tasks.js?v=20261126-diet-tasks1"></script>
@@ -247,6 +271,16 @@ const CALORIE_KEY='calorie_log_db';
 // Fixed logging estimate, stored as burn kcal so existing summaries stay compatible.
 const STEP_KCAL_PER_THOUSAND=30;
 const NUTRITION_KEY='nutrition_check_db';
+const DIET_NAV_KEY='body_last_pages_v1';
+const DIET_PAGES=new Map([
+  ['body',{tab:'body',view:'viewBody'}],
+  ['period',{tab:'body',view:'viewBody'}],
+  ['repair',{tab:'body',view:'viewBody'}],
+  ['world',{tab:'world',view:'viewDraft'}],
+  ['nutrition',{tab:'diet',view:'viewNutrition'}],
+  ['calories',{tab:'diet',view:'viewCalories'}]
+]);
+const DIET_DEFAULT_PAGES={body:'body',world:'world',diet:'nutrition'};
 const NUTRITION_ITEMS=[
   {id:'carbs',name:'碳水',source:'米饭 · 乌冬 · 面包 · 面类 · 薯类'},
   {id:'protein',name:'蛋白质',source:'肉 · 鱼 · 蛋 · 豆'},
@@ -259,18 +293,23 @@ const NUTRITION_ITEMS=[
   {id:'omega3',name:'Omega-3',source:'青花鱼 · 鲑鱼 · 沙丁鱼'},
   {id:'ironZincB12',name:'铁 / 锌 / B12',source:'红肉 · 贝类 · 鱼 · 蛋 · 奶'}
 ];
-let nutritionSelectedDate=null;
-let nutritionWorkday=null;
+let savedDietPages=readJson(DIET_NAV_KEY,{});
+let activeDietPage=null;
+let selectedFoodDay=null;
+let foodWorkday=null;
 let calorieStepsDate=null;
 function readJson(key,fallback){try{const value=JSON.parse(localStorage.getItem(key));return value&&typeof value==='object'?value:fallback;}catch(error){return fallback;}}
 function writeJson(key,value){localStorage.setItem(key,JSON.stringify(value));}
 function esc(value){return String(value||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 function gid(prefix){return prefix+'_'+Date.now()+'_'+Math.random().toString(36).slice(2,6);}
-function dateKey(value){const date=new Date(value);return date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0');}
-function workdayKey(value){const instant=value==null?Date.now():new Date(value).getTime();return new Date(instant+5*3600000).toISOString().slice(0,10);}
-function syncNutritionDay(){const today=workdayKey();if(!nutritionSelectedDate||nutritionSelectedDate===nutritionWorkday)nutritionSelectedDate=today;nutritionWorkday=today;return today;}
+function workdayKey(){return window.DietCalories.workday();}
+function syncFoodDay(){
+  const today=workdayKey();
+  if(!selectedFoodDay||selectedFoodDay===foodWorkday||selectedFoodDay>today)selectedFoodDay=today;
+  foodWorkday=today;
+  return today;
+}
 function getCalorieLog(){const data=readJson(CALORIE_KEY,{version:1,records:[]});data.version=1;data.records=Array.isArray(data.records)?data.records:[];return data;}
-function calorieStatsForDay(day){return DietCalories.summary(getCalorieLog(),day);}
 function isStepRecord(record){return record.type==='burn'&&record.source==='wechat_steps';}
 function stepCalories(steps){return Math.round(steps*STEP_KCAL_PER_THOUSAND/1000);}
 function renderCalorieLedger(){
@@ -289,12 +328,84 @@ function renderCalorieLedger(){
 }
 function openCaloriePeriod(){if(window.RecordPeriods)window.RecordPeriods.open('diet',renderCalorieLedger);}
 function getNutritionStore(){const data=readJson(NUTRITION_KEY,{version:1,days:{}});data.version=1;data.days=data.days&&typeof data.days==='object'?data.days:{};return data;}
-function nutritionDayDate(day){const parts=String(day||'').split('-').map(Number);return new Date(parts[0]||1970,(parts[1]||1)-1,parts[2]||1,12,0,0,0);}
-function shiftNutritionDay(delta){const today=syncNutritionDay(),date=nutritionDayDate(nutritionSelectedDate);date.setDate(date.getDate()+delta);const next=dateKey(date);nutritionSelectedDate=next>today?today:next;renderNutritionChecklist();}
-function cycleNutrition(itemId){syncNutritionDay();const store=getNutritionStore();store.days[nutritionSelectedDate]=store.days[nutritionSelectedDate]||{};const current=Math.max(0,Math.min(2,Number(store.days[nutritionSelectedDate][itemId])||0));store.days[nutritionSelectedDate][itemId]=(current+1)%3;writeJson(NUTRITION_KEY,store);renderNutritionChecklist();}
-function renderNutritionChecklist(){const today=syncNutritionDay();if(nutritionSelectedDate>today)nutritionSelectedDate=today;const store=getNutritionStore(),day=store.days[nutritionSelectedDate]||{},dateEl=document.getElementById('nutritionDate'),rowsEl=document.getElementById('nutritionRows'),nextEl=document.getElementById('nutritionNext');if(!dateEl||!rowsEl)return;(globalThis.AppLanguage ? AppLanguage.setText(dateEl, nutritionSelectedDate===today?'今天 · '+nutritionSelectedDate:nutritionSelectedDate) : (dateEl.textContent=nutritionSelectedDate===today?'今天 · '+nutritionSelectedDate:nutritionSelectedDate));if(nextEl)nextEl.disabled=nutritionSelectedDate>=today;const stats=calorieStatsForDay(nutritionSelectedDate),intakeEl=document.getElementById('nutritionIntake'),burnEl=document.getElementById('nutritionBurn');if(intakeEl)intakeEl.textContent=stats.intake;if(burnEl)burnEl.textContent=stats.burn;DietCalorieUI.render(getCalorieLog(),nutritionSelectedDate);const labels=['未覆盖','有一点','够了'];rowsEl.innerHTML=NUTRITION_ITEMS.map(item=>{const state=Math.max(0,Math.min(2,Number(day[item.id])||0));return'<div class="nutrition-row"><div class="nutrition-copy"><div class="nutrition-name">'+esc(window.AppLanguage?.ui(item.name)||item.name)+'</div><div class="nutrition-source">'+esc(window.AppLanguage?.ui(item.source)||item.source)+'</div></div><button class="nutrition-state s'+state+'" type="button" aria-label="'+esc(window.AppLanguage?.ui(item.name)||item.name)+'：'+(window.AppLanguage?.ui(labels[state])||labels[state])+'" title="'+(window.AppLanguage?.ui(labels[state])||labels[state])+'" onclick="cycleNutrition(\''+item.id+'\')"></button></div>';}).join('');}
-function switchMealTab(viewId,button){if(['viewNutrition','viewBody','viewDraft'].indexOf(viewId)<0)return;document.querySelectorAll('.view').forEach(view=>view.classList.toggle('active',view.id===viewId));document.querySelectorAll('.tab-bar button').forEach(item=>{const active=item===button;item.classList.toggle('active',active);item.setAttribute('aria-current',active?'page':'false');});document.getElementById('worldLabel').textContent=viewId==='viewDraft'?'':'REALITY';const hash={viewBody:'body',viewDraft:'world',viewNutrition:'nutrition'}[viewId];if(location.hash!=='#'+hash)history.replaceState(null,'','#'+hash);refreshDiet();}
-function openCalorieModal(){const today=workdayKey(),first=document.querySelector('#calorieTypeGroup button[data-value="intake"]');document.getElementById('calorieDate').value=today;document.getElementById('calorieDate').max=today;document.getElementById('calorieDetail').value='';document.getElementById('calorieAmount').value='';document.getElementById('calorieSteps').value='';calorieStepsDate=null;pickCalorieType(first);document.getElementById('calorieModal').classList.add('show');}
+function shiftFoodDay(delta){
+  const today=syncFoodDay(), next=window.BodyModel.addDays(selectedFoodDay,delta);
+  selectedFoodDay=next>today?today:next;
+  renderFoodPage();
+}
+function cycleNutrition(itemId){
+  syncFoodDay();
+  const store=getNutritionStore();
+  const day=store.days[selectedFoodDay]||{};
+  const current=Math.max(0,Math.min(2,Number(day[itemId])||0));
+  day[itemId]=(current+1)%3;
+  store.days[selectedFoodDay]=day;
+  writeJson(NUTRITION_KEY,store);
+  renderFoodPage();
+}
+function renderNutritionChecklist(){
+  const day=getNutritionStore().days[selectedFoodDay]||{};
+  const labels=['未覆盖','有一点','够了'];
+  document.getElementById('nutritionRows').innerHTML=NUTRITION_ITEMS.map(item=>{
+    const state=Math.max(0,Math.min(2,Number(day[item.id])||0));
+    const name=esc(window.AppLanguage?.ui(item.name)||item.name);
+    const source=esc(window.AppLanguage?.ui(item.source)||item.source);
+    const label=esc(window.AppLanguage?.ui(labels[state])||labels[state]);
+    return '<div class="nutrition-row"><div class="nutrition-copy"><div class="nutrition-name">'+name+'</div><div class="nutrition-source">'+source+'</div></div><button class="nutrition-state s'+state+'" type="button" aria-label="'+name+'：'+label+'" title="'+label+'" onclick="cycleNutrition(\''+item.id+'\')"></button></div>';
+  }).join('');
+}
+function renderFoodPage(){
+  const today=syncFoodDay();
+  const dateEl=document.getElementById('foodDate');
+  const label=selectedFoodDay===today?'今天 · '+today:selectedFoodDay;
+  if(window.AppLanguage)window.AppLanguage.setText(dateEl,label);
+  else dateEl.textContent=label;
+  document.getElementById('foodNext').disabled=selectedFoodDay===today;
+  if(activeDietPage==='calories')window.DietCalorieUI.render(getCalorieLog(),selectedFoodDay);
+  else renderNutritionChecklist();
+}
+function showDietPage(page){
+  const destination=DIET_PAGES.get(page);
+  if(!destination)return;
+  const {tab,view}=destination;
+  if(view==='viewBody'&&activeDietPage!==page)document.getElementById(view).scrollTop=0;
+  activeDietPage=page;
+  document.querySelectorAll('.view').forEach(panel=>panel.classList.toggle('active',panel.id===view));
+  document.querySelectorAll('[data-body-panel]').forEach(panel=>{panel.hidden=panel.dataset.bodyPanel!==page;});
+  document.querySelectorAll('[data-diet-tab]').forEach(button=>{
+    const active=button.dataset.dietTab===tab;
+    button.classList.toggle('active',active);
+    button.setAttribute('aria-current',active?'page':'false');
+  });
+  document.querySelectorAll('[data-diet-page]').forEach(button=>button.setAttribute('aria-current',button.dataset.dietPage===page?'page':'false'));
+  document.querySelectorAll('[data-diet-subnav]').forEach(nav=>{nav.hidden=nav.dataset.dietSubnav!==tab;});
+  const pageBar=document.getElementById('bodyPageBar');
+  pageBar.hidden=tab==='world';
+  pageBar.dataset.section=tab;
+  document.getElementById('foodDateNav').hidden=tab!=='diet';
+  document.getElementById('worldLabel').textContent=tab==='world'?'':'REALITY';
+  if(savedDietPages.last!==page||savedDietPages[tab]!==page){
+    savedDietPages={...savedDietPages,last:page,[tab]:page};
+    try{writeJson(DIET_NAV_KEY,savedDietPages);}catch{}
+  }
+  if(location.hash!=='#'+page)history.replaceState(history.state,'','#'+page);
+  refreshDiet();
+}
+function switchDietTab(tab){
+  const previous=savedDietPages[tab];
+  showDietPage(DIET_PAGES.get(previous)?.tab===tab?previous:DIET_DEFAULT_PAGES[tab]);
+}
+function openCalorieModal(){
+  const today=syncFoodDay(),first=document.querySelector('#calorieTypeGroup button[data-value="intake"]');
+  document.getElementById('calorieDate').value=selectedFoodDay;
+  document.getElementById('calorieDate').max=today;
+  document.getElementById('calorieDetail').value='';
+  document.getElementById('calorieAmount').value='';
+  document.getElementById('calorieSteps').value='';
+  calorieStepsDate=null;
+  pickCalorieType(first);
+  document.getElementById('calorieModal').classList.add('show');
+}
 function closeMealModal(id){document.getElementById(id).classList.remove('show');}
 function pickCalorieType(button){
   if(!button)return;
@@ -324,7 +435,7 @@ function renderStepEstimate(){
 function saveCalorieRecord(){
   const date=document.getElementById('calorieDate').value;
   const type=['burn','steps'].includes(document.getElementById('calorieType').value)?document.getElementById('calorieType').value:'intake';
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||dateKey(nutritionDayDate(date))!==date||date>workdayKey()){showToast((globalThis.AppLanguage?.ui('请选择有效日期') ?? ('请选择有效日期')));return;}
+  if(!window.DietCalories.validDate(date)||date>workdayKey()){showToast((globalThis.AppLanguage?.ui('请选择有效日期') ?? ('请选择有效日期')));return;}
   const log=getCalorieLog();
   if(type==='steps'){
     const raw=document.getElementById('calorieSteps').value.trim(),steps=Number(raw);
@@ -339,19 +450,30 @@ function saveCalorieRecord(){
     if(!Number.isSafeInteger(kcal)||kcal<=0){showToast((globalThis.AppLanguage?.ui('请输入卡路里') ?? ('请输入卡路里')));return;}
     log.records.push({id:gid('kcal'),date,type,detail,kcal,createdAt:Date.now()});
   }
-  writeJson(CALORIE_KEY,log);closeMealModal('calorieModal');renderCalorieLedger();renderNutritionChecklist();
+  writeJson(CALORIE_KEY,log);closeMealModal('calorieModal');refreshDiet();
 }
-function deleteCalorieRecord(id){const log=getCalorieLog();log.records=log.records.filter(record=>record.id!==id);writeJson(CALORIE_KEY,log);renderCalorieLedger();renderNutritionChecklist();}
+function deleteCalorieRecord(id){const log=getCalorieLog();log.records=log.records.filter(record=>record.id!==id);writeJson(CALORIE_KEY,log);refreshDiet();}
 function showToast(message){const toast=document.getElementById('toast');toast.textContent=message;toast.style.display='block';clearTimeout(toast._timer);toast._timer=setTimeout(()=>toast.style.display='none',1800);}
-function refreshDiet(){renderNutritionChecklist();renderCalorieLedger();if(document.getElementById('viewBody').classList.contains('active')&&window.DietBody)DietBody.render();if(document.getElementById('viewDraft').classList.contains('active')&&window.DietWorld)DietWorld.render();}
-function applyDietHash(){const name=location.hash.slice(1),tab=['body','world','nutrition'].includes(name)?name:'nutrition';switchMealTab({body:'viewBody',world:'viewDraft',nutrition:'viewNutrition'}[tab],document.querySelector('[data-diet-tab="'+tab+'"]'));}
+function refreshDiet(){
+  const tab=DIET_PAGES.get(activeDietPage)?.tab;
+  if(tab==='diet'){
+    renderFoodPage();
+    if(activeDietPage==='calories')renderCalorieLedger();
+  }else if(tab==='body')window.DietBody?.render();
+  else if(tab==='world')window.DietWorld?.render();
+}
+function applyDietHash(){
+  const page=location.hash.slice(1);
+  showDietPage(DIET_PAGES.has(page)?page:DIET_PAGES.has(savedDietPages.last)?savedDietPages.last:'nutrition');
+}
 applyDietHash();
 window.addEventListener('hashchange',applyDietHash);
 window.addEventListener('liminal-cloud-ready',refreshDiet);
 window.addEventListener('storage',function(event){if(!event.key||[CALORIE_KEY,NUTRITION_KEY,'body_log_db','diet_world_state_v1','diet_world_tasks_v1','wallet_accounts_v1'].includes(event.key))refreshDiet();});
+window.addEventListener('omniverse:languagechange',function(){if(DIET_PAGES.get(activeDietPage)?.tab==='diet')refreshDiet();});
 window.addEventListener('pageshow',refreshDiet);
 document.addEventListener('visibilitychange',function(){if(!document.hidden)refreshDiet();});
-setInterval(function(){if(!document.hidden&&nutritionWorkday!==workdayKey())refreshDiet();},60000);
+setInterval(function(){if(!document.hidden&&DIET_PAGES.get(activeDietPage)?.tab==='diet'&&foodWorkday!==workdayKey())refreshDiet();},60000);
 </script>
 </body>
 </html>

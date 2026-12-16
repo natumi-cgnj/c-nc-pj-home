@@ -100,11 +100,14 @@ test('world titles follow ledger, diet selection stays separate and daily fox po
   assert.deepEqual(W.foxPose('2026-10-22'), W.foxPose('2026-10-22'));
 });
 
-function controller(initial) {
+function controller(initial, page = 'body') {
   const elements = {};
   function element(id) {
     return elements[id] || (elements[id] = { id, innerHTML: '', dataset: {}, addEventListener() {}, querySelectorAll() { return []; } });
   }
+  const panel = element('activePanel');
+  panel.dataset.bodyPanel = page;
+  element('viewBody').querySelector = () => panel;
   let writes = 0;
   const document = { getElementById: element, createElement() { return element('modal'); }, addEventListener() {}, body: { dataset: {}, appendChild() {} } };
   const localStorage = { getItem(key) { return initial[key] || null; }, setItem() { writes++; } };
@@ -116,15 +119,16 @@ function controller(initial) {
 
 test('opening and rerendering empty, saved or corrupt records never initializes cloud data', () => {
   for (const raw of [null, JSON.stringify(M.normalize(null)), '{broken']) {
-    const c = controller({ body_log_db: raw });
+    const c = controller({ body_log_db: raw }, 'repair');
     c.window.DietBody.render(); c.window.DietBody.render();
     assert.equal(c.writes(), 0);
-    assert.match(c.elements.viewBody.innerHTML, raw === '{broken' ? /无法读取/ : /身体修缮/);
+    assert.match(c.elements.activePanel.innerHTML, raw === '{broken' ? /无法读取/ : /身体修缮/);
+    assert.doesNotMatch(c.elements.activePanel.innerHTML, /bodyWeightTitle|bodyPeriodTitle/);
   }
   const state = M.saveRepair(null, { location: '<script>bad</script>', startedOn: '2026-10-20' }, now);
-  const c = controller({ body_log_db: JSON.stringify(state) }); c.window.DietBody.render();
-  assert.doesNotMatch(c.elements.viewBody.innerHTML, /<script>/);
-  assert.match(c.elements.viewBody.innerHTML, /&lt;script&gt;/);
+  const c = controller({ body_log_db: JSON.stringify(state) }, 'repair'); c.window.DietBody.render();
+  assert.doesNotMatch(c.elements.activePanel.innerHTML, /<script>/);
+  assert.match(c.elements.activePanel.innerHTML, /&lt;script&gt;/);
   assert.equal(c.writes(), 0);
 });
 
@@ -133,7 +137,7 @@ test('weight history remains accessible without rendering a curve or chart axis'
   state = M.saveWeight(state, { date: '2026-10-21', kg: 62, note: 'second' }, now);
   const c = controller({ body_log_db: JSON.stringify(state) });
   c.window.DietBody.render();
-  const html = c.elements.viewBody.innerHTML;
+  const html = c.elements.activePanel.innerHTML;
   assert.doesNotMatch(html, /body-weight-chart|body-chart-dates|<svg/);
   assert.match(html, /id="bodyWeightHistory"/);
   assert.match(html, /体重记录 · 2/);

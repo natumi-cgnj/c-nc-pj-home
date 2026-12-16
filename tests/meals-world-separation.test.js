@@ -16,14 +16,17 @@ function inlineScript(file = 'meals.html') {
   return scripts[0][1];
 }
 
-function loadMeals(worldId, localStorage = new MemoryStorage(), file = 'meals.html', clock) {
+function loadMeals(worldId, localStorage = new MemoryStorage(), file = 'meals.html', clock, hash = '') {
   const elements = new Map();
   const listeners = new Map();
   const views = [];
   const tabs = [];
+  const pages = [];
+  const groups = [];
+  const panels = [];
   const calorieTypes = [];
   const intervals = [];
-  const location = { hash: '' };
+  const location = { hash };
   const document = {
     addEventListener(name, callback) { listeners.set(name, callback); },
     querySelector(selector) {
@@ -32,7 +35,10 @@ function loadMeals(worldId, localStorage = new MemoryStorage(), file = 'meals.ht
     },
     querySelectorAll(selector) {
       if (selector === '.view') return views;
-      if (selector === '.tab-bar button') return tabs;
+      if (selector === '[data-diet-tab]') return tabs;
+      if (selector === '[data-diet-page]') return pages;
+      if (selector === '[data-diet-subnav]') return groups;
+      if (selector === '[data-body-panel]') return panels;
       if (selector === '#calorieTypeGroup button') return calorieTypes;
       return [];
     },
@@ -47,6 +53,7 @@ function loadMeals(worldId, localStorage = new MemoryStorage(), file = 'meals.ht
           max: '',
           dataset: {},
           style: {},
+          addEventListener() {},
           setAttribute(name, value) { this[name] = value; },
           classList: {
             add(...names) { names.forEach(name => classes.add(name)); },
@@ -69,10 +76,18 @@ function loadMeals(worldId, localStorage = new MemoryStorage(), file = 'meals.ht
     if (match[2]) view.classList.add('active');
     views.push(view);
   }
-  for (const match of html.matchAll(/<button[^>]*onclick="switchMealTab\('([^']+)',this\)"/g)) {
-    const tab = document.getElementById('tab-' + match[1]);
-    if (match[0].includes('class="active"')) tab.classList.add('active');
-    tabs.push(tab);
+  for (const [attribute, datasetKey, list] of [
+    ['diet-tab', 'dietTab', tabs],
+    ['diet-page', 'dietPage', pages],
+    ['diet-subnav', 'dietSubnav', groups],
+    ['body-panel', 'bodyPanel', panels]
+  ]) {
+    const pattern = new RegExp('data-' + attribute + '="([^"]+)"', 'g');
+    for (const [, name] of html.matchAll(pattern)) {
+      const element = document.getElementById(attribute + '-' + name);
+      element.dataset[datasetKey] = name;
+      list.push(element);
+    }
   }
   for (const match of html.matchAll(/<button[^>]*data-value="(intake|burn|steps)"/g)) {
     const button = document.getElementById('calorie-type-' + match[1]);
@@ -107,9 +122,13 @@ function loadMeals(worldId, localStorage = new MemoryStorage(), file = 'meals.ht
     clearTimeout,
     setInterval(callback) { intervals.push(callback); return intervals.length; }
   });
-  if (file === 'diet.html') vm.runInContext(fs.readFileSync('record-periods.js', 'utf8'), context);
+  if (file === 'diet.html') {
+    for (const script of ['body-model.js', 'diet-calorie-model.js', 'diet-calorie.js', 'record-periods.js']) {
+      vm.runInContext(fs.readFileSync(script, 'utf8'), context, { filename: script });
+    }
+  }
   vm.runInContext(inlineScript(file), context, { filename: file + ':inline' });
-  return { context, document, elements, localStorage, listeners, views, tabs, calorieTypes, intervals };
+  return { context, document, elements, localStorage, listeners, views, tabs, pages, groups, panels, calorieTypes, intervals, location };
 }
 
 test('DIET folds historical periods, preserves every food and step record and refreshes remote cutoffs', () => {
@@ -118,12 +137,12 @@ test('DIET folds historical periods, preserves every food and step record and re
     {id:'walk',date:'2026-10-20',type:'burn',source:'wechat_steps',steps:5000,kcal:150,detail:'微信步数 5,000 步'}
   ]};
   const storage=new MemoryStorage({calorie_log_db:JSON.stringify(log)});
-  const app=loadMeals('cbi',storage,'diet.html',{now:'2026-11-07T15:00:00+09:00'});
+  const app=loadMeals('cbi',storage,'diet.html',{now:'2026-11-07T15:00:00+09:00'},'#calories');
   const before=storage.getItem('calorie_log_db');
   let history=app.elements.get('calorieHistory').innerHTML;
   assert.match(history,/2026-11-07 起/);
   assert.match(history,/<details class="record-period" data-record-period="diet:first">/);
-  assert.match(history,/data-record-archive>归档<\/button>/);
+  assert.match(history,/data-record-archive\b[^>]*>归档<\/button>/);
   assert.doesNotMatch(history.match(/<section class="record-period-current">[\s\S]*?<\/section>/)[0],/record-period-count|record-period-totals/);
   assert.match(history,/record-period-count">记录 1 天 · 2 笔/);
   assert.match(history,/record-period-totals"><span>摄入 1,400 kcal<\/span><span>消耗 150 kcal/);
@@ -146,16 +165,16 @@ test('DIET folds historical periods, preserves every food and step record and re
 test('DIET follows Japan 04:00 on an open page and preserves a deliberately selected history day', () => {
   const clock = { now: '2026-10-29T03:59:59+09:00' };
   const app = loadMeals('cbi', new MemoryStorage(), 'diet.html', clock);
-  assert.equal(app.elements.get('nutritionDate').textContent, '今天 · 2026-10-28');
+  assert.equal(app.elements.get('foodDate').textContent, '今天 · 2026-10-28');
   clock.now = '2026-10-29T04:00:01+09:00';
   app.listeners.get('pageshow')();
-  assert.equal(app.elements.get('nutritionDate').textContent, '今天 · 2026-10-29');
+  assert.equal(app.elements.get('foodDate').textContent, '今天 · 2026-10-29');
   app.context.cycleNutrition('protein');
   assert.equal(JSON.parse(app.localStorage.getItem('nutrition_check_db')).days['2026-10-29'].protein, 1);
-  app.context.shiftNutritionDay(-2);
+  app.context.shiftFoodDay(-2);
   clock.now = '2026-10-30T04:00:01+09:00';
   app.listeners.get('visibilitychange')();
-  assert.equal(app.elements.get('nutritionDate').textContent, '2026-10-27');
+  assert.equal(app.elements.get('foodDate').textContent, '2026-10-27');
   app.context.cycleNutrition('calcium');
   assert.equal(JSON.parse(app.localStorage.getItem('nutrition_check_db')).days['2026-10-27'].calcium, 1);
 });
@@ -163,16 +182,19 @@ test('DIET follows Japan 04:00 on an open page and preserves a deliberately sele
 test('DIET rolls the current day before a first click after suspension and keeps a calorie draft intact', () => {
   const clock = { now: '2026-10-29T03:59:59+09:00' };
   const app = loadMeals('cbi', new MemoryStorage(), 'diet.html', clock);
-  app.context.openCalorieModal();
-  app.elements.get('calorieDetail').value = '未保存的餐食';
-  app.elements.get('calorieAmount').value = '321';
   clock.now = '2026-10-29T04:00:01+09:00';
   app.context.cycleNutrition('protein');
   assert.equal(JSON.parse(app.localStorage.getItem('nutrition_check_db')).days['2026-10-29'].protein, 1);
+  app.context.showDietPage('calories');
+  app.context.openCalorieModal();
+  app.elements.get('calorieDetail').value = '未保存的餐食';
+  app.elements.get('calorieAmount').value = '321';
+  clock.now = '2026-10-30T04:00:01+09:00';
   for (const refresh of app.intervals) refresh();
   assert.equal(app.elements.get('calorieDetail').value, '未保存的餐食');
   assert.equal(app.elements.get('calorieAmount').value, '321');
-  assert.equal(app.elements.get('calorieDate').value, '2026-10-28', 'an explicit draft date is not silently reassigned');
+  assert.equal(app.elements.get('foodDate').textContent, '今天 · 2026-10-30');
+  assert.equal(app.elements.get('calorieDate').value, '2026-10-29', 'an explicit draft date is not silently reassigned');
   assert.equal(app.elements.get('calorieModal').classList.contains('show'), true);
 });
 
@@ -208,21 +230,24 @@ test('CBI starts without a copied character roster or generated companion meals'
   assert.equal(generatedSlots.every(slot => Object.keys(slot).length === 0), true);
 });
 
-test('DIET combines nutrition and calories beside body and world pages while legacy dining stays separate', () => {
+test('BODY keeps nutrition and calories as separate pages within Meals beside Body and Story', () => {
   const html = fs.readFileSync('diet.html', 'utf8');
   const legacy = fs.readFileSync('meals.html', 'utf8');
   const cloudSync = fs.readFileSync('cloud-sync.js', 'utf8');
   const backup = fs.readFileSync('backup.html', 'utf8');
-  assert.match(html, /<h1>DIET<\/h1>/);
+  assert.match(html, /<h1>BODY<\/h1>/);
   assert.match(html, /id="viewNutrition" class="view active"/);
   assert.match(html, /<div id="viewDraft" class="view"/);
   assert.match(html, /src="diet-world\.js\?v=/);
   assert.match(html, /id="viewBody" class="view"/);
-  assert.match(html, /switchMealTab\('viewNutrition'/);
-  assert.match(html, /switchMealTab\('viewDraft'/);
-  assert.match(html, /switchMealTab\('viewBody'/);
+  assert.match(html, /id="viewCalories" class="view"/);
+  assert.deepEqual([...html.matchAll(/data-diet-tab="([^"]+)"/g)].map(match=>match[1]), ['body', 'world', 'diet']);
+  assert.deepEqual([...html.matchAll(/data-diet-page="([^"]+)"/g)].map(match=>match[1]), ['body', 'period', 'repair', 'nutrition', 'calories']);
+  const nutrition = html.slice(html.indexOf('id="viewNutrition"'), html.indexOf('id="viewCalories"'));
+  assert.match(nutrition, /id="nutritionRows"/);
+  assert.doesNotMatch(nutrition, /kcal|calorieHistory/);
   assert.doesNotMatch(html, /viewMeals|meal_log_db|meal_companion_db|recipeShelf|CFG/);
-  assert.match(legacy, /<h1>饮食（旧版）<\/h1>/);
+  assert.match(legacy, /<h1[^>]*>饮食（旧版）<\/h1>/);
   assert.match(legacy, /id="viewMeals" class="view active"/);
   assert.doesNotMatch(legacy, /viewNutrition|viewCalories|nutrition_check_db|calorie_log_db/);
   assert.doesNotMatch(html, /减脂目标|增重目标|每日限额/);
@@ -235,7 +260,14 @@ test('DIET combines nutrition and calories beside body and world pages while leg
   assert.match(cloudSync, /const STATE_KEYS = \[[\s\S]*?'nutrition_check_db'/);
 
   const storage = new MemoryStorage();
-  const cbi = loadMeals('cbi', storage, 'diet.html');
+  const cbi = loadMeals('cbi', storage, 'diet.html', {now:'2026-09-12T14:00:00+09:00'});
+  cbi.context.shiftFoodDay(-1);
+  cbi.context.showDietPage('calories');
+  assert.equal(cbi.elements.get('foodDate').textContent, '2026-09-11');
+  cbi.context.openCalorieModal();
+  assert.equal(cbi.elements.get('calorieDate').value, '2026-09-11');
+  assert.equal(cbi.tabs.find(button=>button['aria-current']==='page').dataset.dietTab, 'diet');
+  assert.equal(cbi.pages.find(button=>button['aria-current']==='page').dataset.dietPage, 'calories');
   const add = (type, detail, kcal) => {
     cbi.document.getElementById('calorieDate').value = '2026-09-11';
     cbi.document.getElementById('calorieType').value = type;
@@ -252,65 +284,79 @@ test('DIET combines nutrition and calories beside body and world pages while leg
     ['intake', '汉堡', 400],
     ['burn', '散步', 150]
   ]);
-  const stats = cbi.context.calorieStatsForDay('2026-09-11');
-  assert.equal(stats.intake, 400);
-  assert.equal(stats.burn, 150);
-  assert.equal(stats.net, 250);
+  assert.equal(cbi.elements.get('calorieIntake').textContent, '400');
+  assert.equal(cbi.elements.get('calorieBurn').textContent, '150');
   assert.match(cbi.elements.get('calorieHistory').innerHTML, /汉堡/);
   assert.match(cbi.elements.get('calorieHistory').innerHTML, /散步/);
 
+  cbi.context.switchDietTab('body');
+  assert.equal(cbi.location.hash, '#body');
+  cbi.context.showDietPage('period');
+  assert.equal(cbi.panels.find(panel=>!panel.hidden).dataset.bodyPanel, 'period');
+  cbi.context.switchDietTab('world');
+  assert.equal(cbi.elements.get('bodyPageBar').hidden, true);
+  cbi.context.switchDietTab('body');
+  assert.equal(cbi.location.hash, '#period');
+  cbi.context.switchDietTab('diet');
+  assert.equal(cbi.location.hash, '#calories');
   const liminal = loadMeals('liminal', storage, 'diet.html');
+  assert.equal(liminal.location.hash, '#calories');
   assert.equal(liminal.context.getCalorieLog().records.length, 2);
+  liminal.location.hash = '#nutrition';
+  liminal.listeners.get('hashchange')();
+  assert.deepEqual(liminal.views.filter(view=>view.classList.contains('active')).map(view=>view.id), ['viewNutrition']);
 });
 
-test('DIET opens existing records without writing or initializing legacy dining, and refreshes cloud updates', () => {
-  const day = new Date();
-  day.setHours(day.getHours() - 4);
-  const date = day.getFullYear() + '-' + String(day.getMonth() + 1).padStart(2, '0') + '-' + String(day.getDate()).padStart(2, '0');
+test('BODY opens existing records without writing or initializing legacy dining, and refreshes cloud updates', () => {
+  const date = '2026-11-19';
   const storage = new MemoryStorage({
     meal_log_db: JSON.stringify({ version: 1, days: { [date]: { day: [{ id: 'meal', text: '乌冬' }] } }, legacyMigrated: true }),
     meal_companion_db: JSON.stringify({ worlds: { cbi: { appointments: [{ id: 'keep' }] } } }),
     calorie_log_db: JSON.stringify({ version: 1, records: [{ id: 'meal-kcal', date, type: 'intake', detail: '乌冬', kcal: 757, nutrients: { protein: 21.4 } }] }),
     nutrition_check_db: JSON.stringify({ version: 1, days: { [date]: { protein: 2, carbs: 1 } } })
   });
-  const before = [...storage.data];
-  const diet = loadMeals('cbi', storage, 'diet.html');
-  assert.deepEqual([...storage.data], before);
-  assert.equal(diet.elements.get('nutritionIntake').textContent, 757);
+  const recordEntries = () => [...storage.data].filter(([key])=>key!=='body_last_pages_v1');
+  const before = recordEntries();
+  const diet = loadMeals('cbi', storage, 'diet.html', {now:date+'T15:00:00+09:00'});
+  assert.deepEqual(recordEntries(), before);
   assert.match(diet.elements.get('nutritionRows').innerHTML, /蛋白质：够了/);
   assert.equal(diet.elements.has('miniCalArea'), false);
   assert.equal(diet.elements.has('diningInviteArea'), false);
-  diet.context.switchMealTab('viewDraft', diet.tabs[1]);
+  diet.context.switchDietTab('world');
   assert.deepEqual(diet.views.filter(view => view.classList.contains('active')).map(view => view.id), ['viewDraft']);
   assert.equal(diet.elements.get('viewDraft').innerHTML, '');
-  diet.context.switchMealTab('viewMeals', diet.tabs[0]);
+  diet.context.showDietPage('meals');
   assert.deepEqual(diet.views.filter(view => view.classList.contains('active')).map(view => view.id), ['viewDraft']);
-  assert.deepEqual([...storage.data], before);
+  assert.deepEqual(recordEntries(), before);
 
+  diet.context.switchDietTab('diet');
   diet.context.cycleNutrition('protein');
   assert.equal(JSON.parse(storage.getItem('nutrition_check_db')).days[date].protein, 0);
   assert.equal(storage.getItem('meal_log_db'), before.find(entry => entry[0] === 'meal_log_db')[1]);
   assert.equal(storage.getItem('meal_companion_db'), before.find(entry => entry[0] === 'meal_companion_db')[1]);
   assert.deepEqual(JSON.parse(storage.getItem('calorie_log_db')).records[0].nutrients, { protein: 21.4 });
 
+  diet.context.showDietPage('calories');
+  assert.equal(diet.elements.get('calorieIntake').textContent, '757');
   const log = JSON.parse(storage.getItem('calorie_log_db'));
   log.records.push({ id: 'burn', date, type: 'burn', detail: '散步', kcal: 100 });
   storage.setItem('calorie_log_db', JSON.stringify(log));
   diet.listeners.get('liminal-cloud-ready')();
-  assert.equal(diet.elements.get('nutritionNet').textContent, '657');
+  assert.equal(diet.elements.get('calorieBurn').textContent, '100');
   assert.match(diet.elements.get('calorieHistory').innerHTML, /散步/);
-  diet.context.switchMealTab('viewNutrition', diet.tabs[2]);
+  diet.context.showDietPage('nutrition');
   assert.deepEqual(diet.views.filter(view => view.classList.contains('active')).map(view => view.id), ['viewNutrition']);
   assert.equal(diet.elements.get('worldLabel').textContent, 'REALITY');
 });
 
 function chooseSteps(diet, date) {
+  diet.context.showDietPage('calories');
   diet.context.openCalorieModal();
   if (date) diet.document.getElementById('calorieDate').value = date;
   diet.context.pickCalorieType(diet.calorieTypes.find(button => button.dataset.value === 'steps'));
 }
 
-test('DIET converts WeChat steps into burn kcal and updates the nutrition summary', () => {
+test('BODY converts WeChat steps into burn kcal and updates the calorie summary', () => {
   const diet = loadMeals('cbi', new MemoryStorage(), 'diet.html');
   const today = diet.context.workdayKey();
   const log = { version: 1, records: [
@@ -331,9 +377,8 @@ test('DIET converts WeChat steps into burn kcal and updates the nutrition summar
   assert.deepEqual(saved.records.slice(0, 2), log.records);
   assert.deepEqual([saved.records[2].type, saved.records[2].source, saved.records[2].steps, saved.records[2].kcal], ['burn', 'wechat_steps', 12345, 370]);
   assert.equal(diet.elements.get('calorieModal').classList.contains('show'), false);
-  assert.equal(diet.elements.get('nutritionIntake').textContent, 757);
-  assert.equal(diet.elements.get('nutritionBurn').textContent, 470);
-  assert.equal(diet.elements.get('nutritionNet').textContent, '287');
+  assert.equal(diet.elements.get('calorieIntake').textContent, '757');
+  assert.equal(diet.elements.get('calorieBurn').textContent, '470');
   assert.match(diet.elements.get('calorieHistory').innerHTML, /calorie-kind steps">步<\/span>.*微信步数 12,345 步.*calorie-amount steps">−370 kcal/);
 });
 
@@ -362,11 +407,12 @@ test('DIET daily step totals replace the same date without duplicating or changi
   diet.context.saveCalorieRecord();
   saved = JSON.parse(diet.localStorage.getItem('calorie_log_db'));
   assert.equal(saved.records.length, 2);
-  assert.equal(diet.context.calorieStatsForDay('2026-09-11').burn, 240);
-  assert.equal(diet.context.calorieStatsForDay('2026-09-12').burn, 150);
+  const burnForDay = date => diet.context.window.DietCalories.summary(diet.context.getCalorieLog(), date).burn;
+  assert.equal(burnForDay('2026-09-11'), 240);
+  assert.equal(burnForDay('2026-09-12'), 150);
   diet.context.deleteCalorieRecord(initial.id);
-  assert.equal(diet.context.calorieStatsForDay('2026-09-11').burn, 0);
-  assert.equal(diet.context.calorieStatsForDay('2026-09-12').burn, 150);
+  assert.equal(burnForDay('2026-09-11'), 0);
+  assert.equal(burnForDay('2026-09-12'), 150);
 });
 
 test('DIET step drafts survive type switches and load the selected date without stale fields', () => {
@@ -437,7 +483,7 @@ test('DIET step records survive reload and cloud refresh across worlds without r
   const after = [...storage.data];
   const reloaded = loadMeals('liminal', storage, 'diet.html');
   assert.deepEqual([...storage.data], after);
-  assert.equal(reloaded.elements.get('nutritionBurn').textContent, 300);
+  assert.equal(reloaded.elements.get('calorieBurn').textContent, '300');
   chooseSteps(reloaded);
   assert.equal(reloaded.elements.get('calorieSteps').value, '10000');
   assert.deepEqual([...storage.data], after);
@@ -447,6 +493,5 @@ test('DIET step records survive reload and cloud refresh across worlds without r
   log.records[0].detail = '微信步数 20,000 步';
   storage.setItem('calorie_log_db', JSON.stringify(log));
   reloaded.listeners.get('liminal-cloud-ready')();
-  assert.equal(reloaded.elements.get('nutritionBurn').textContent, 600);
-  assert.equal(reloaded.elements.get('nutritionNet').textContent, '−600');
+  assert.equal(reloaded.elements.get('calorieBurn').textContent, '600');
 });

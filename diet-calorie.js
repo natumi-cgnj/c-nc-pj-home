@@ -8,7 +8,9 @@
   function render(log, day) {
     selectedDay = day;
     const stats = M.summary(log, day);
-    el('nutritionBasal').textContent = format(stats.basalKcal);
+    el('calorieIntake').textContent = format(stats.intake);
+    el('calorieBurn').textContent = format(stats.burn);
+    el('calorieBasal').textContent = format(stats.basalKcal);
     el('calorieRemaining').textContent = format(stats.remaining);
     el('calorieDifference').textContent = signed(stats.difference);
     (globalThis.AppLanguage ? AppLanguage.setText(el('calorieBudgetLabel'), stats.dailyBudget == null ? '每日额度 · 未设置' : '每日额度 · ' + format(stats.dailyBudget) + ' kcal') : (el('calorieBudgetLabel').textContent = stats.dailyBudget == null ? '每日额度 · 未设置' : '每日额度 · ' + format(stats.dailyBudget) + ' kcal'));

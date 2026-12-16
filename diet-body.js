@@ -56,20 +56,20 @@
   function repairSection(state) {
     const open = state.repairs.filter(x => x.status !== 'done').sort((a, b) => (a.appointmentOn || '9999').localeCompare(b.appointmentOn || '9999') || String(a.startedOn).localeCompare(String(b.startedOn)));
     const done = state.repairs.filter(x => x.status === 'done').sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
-    return '<section class="body-section" aria-labelledby="bodyRepairTitle"><div class="body-section-head"><h2 id="bodyRepairTitle">身体修缮<span class="body-repair-count">' + (open.length ? open.length + ' 件待跟进' : '') + '</span></h2>' + button('repair', '＋ 记一处') + '</div>' +
+    return '<section class="body-section" aria-labelledby="bodyRepairTitle"><div class="body-section-head"><h2 id="bodyRepairTitle"><span data-ui="身体修缮">身体修缮</span><span class="body-repair-count">' + (open.length ? open.length + ' 件待跟进' : '') + '</span></h2>' + button('repair', '＋ 记一处') + '</div>' +
       (open.length ? '<div>' + open.map(repairRow).join('') + '</div>' : '<p class="body-empty">' + (done.length ? '目前没有待跟进的修缮。' : '哪里不舒服、下一步要做什么，都记在这里。') + '</p>') +
       (done.length ? '<details class="body-history" id="bodyRepairHistory"><summary>已处理 · ' + done.length + '</summary>' + done.map(repairRow).join('') + '</details>' : '') + '</section>';
   }
+  const renderPanel = { body: weightSection, period: periodSection, repair: repairSection };
   function render() {
-    const target = document.getElementById('viewBody');
+    const target = document.getElementById('viewBody')?.querySelector('[data-body-panel]:not([hidden])');
     if (!target || !M || global.__LIMINAL_REDIRECTING) return;
     mount();
     const opened = Array.from(target.querySelectorAll('details[open]')).map(x => x.id);
     try {
-      const state = read();
-      target.innerHTML = '<div class="body-wrap"><div class="body-page-head"><h1 class="body-page-title" data-ui="身体">身体</h1><span class="body-date">' + shortDate(M.today()) + '</span></div>' + weightSection(state) + periodSection(state) + repairSection(state) + '</div>';
+      target.innerHTML = renderPanel[target.dataset.bodyPanel](read());
       opened.forEach(id => { const el = document.getElementById(id); if (el) el.open = true; });
-    } catch (error) { target.innerHTML = '<div class="body-wrap"><p class="body-empty" data-ui="身体记录暂时无法读取，请刷新后重试。">身体记录暂时无法读取，请刷新后重试。</p></div>'; }
+    } catch (error) { target.innerHTML = '<p class="body-empty" data-ui="身体记录暂时无法读取，请刷新后重试。">身体记录暂时无法读取，请刷新后重试。</p>'; }
   }
   function input(label, name, type, value, attributes) {
     return '<label for="bodyField-' + name + '">' + label + '</label><input id="bodyField-' + name + '" name="' + name + '" type="' + type + '" value="' + esc(value) + '" ' + (attributes || '') + '>';

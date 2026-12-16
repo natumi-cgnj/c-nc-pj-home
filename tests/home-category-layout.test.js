@@ -53,7 +53,7 @@ test('three retained categories preserve their intended slots and have no dead l
     }
   }
   assert.deepEqual(groups.daily.filter(c=>c.href).map(c=>c.href),['ledger.html','diet.html','earn.html','life.html','admin.html','learn.html']);
-  assert.deepEqual(groups.daily.map(c=>c.label),['Fund','DIET','Earn','Items','Admin','Learn']);
+  assert.deepEqual(groups.daily.map(c=>c.label),['Fund','BODY','Earn','Items','Admin','Learn']);
   assert.ok(html.includes("'ledger':'Fund'"));
   assert.ok(html.includes("section==='daily'?'entry_order_v4_'"));
   assert.deepEqual(groups.collect.filter(c=>c.href).map(c=>c.href),['reading.html','bjd.html','cinema.html?module=animation','cinema.html','techo.html','fandom.html']);
@@ -154,6 +154,7 @@ test('retired wallet and meal shortcuts are hidden without deleting, reindexing 
     const cards = [...wrap.innerHTML.matchAll(/<a class="ds-item"([^>]*)data-ds-idx="(\d+)"/g)];
     assert.deepEqual(cards.map(card=>[Number(card[2]),/\bhidden\b/.test(card[1])]),[[0,true],[1,true],[2,true],[3,false],[4,false],[5,false],[6,false],[7,false]]);
     assert.match(wrap.innerHTML,/<div class="entry-label">Fund<\/div>/);
+    assert.match(wrap.innerHTML,/<div class="entry-icon">♡<\/div><div class="entry-label">BODY<\/div>/);
     assert.match(wrap.innerHTML,/<div class="entry-label">Items<\/div>/);
     assert.match(wrap.innerHTML,/<div class="entry-label">Wardrobe<\/div>/);
   }
