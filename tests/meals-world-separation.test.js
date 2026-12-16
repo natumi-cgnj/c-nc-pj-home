@@ -242,7 +242,9 @@ test('BODY keeps nutrition and calories as separate pages within Meals beside Bo
   assert.match(html, /id="viewBody" class="view"/);
   assert.match(html, /id="viewCalories" class="view"/);
   assert.deepEqual([...html.matchAll(/data-diet-tab="([^"]+)"/g)].map(match=>match[1]), ['body', 'world', 'diet']);
-  assert.deepEqual([...html.matchAll(/data-diet-page="([^"]+)"/g)].map(match=>match[1]), ['body', 'period', 'repair', 'nutrition', 'calories']);
+  assert.deepEqual([...html.matchAll(/data-diet-subnav="([^"]+)"[^>]*>([\s\S]*?)<\/nav>/g)].map(([, tab, nav])=>[
+    tab, [...nav.matchAll(/data-diet-page="([^"]+)"/g)].map(match=>match[1])
+  ]), [['body', ['period', 'repair']], ['diet', ['nutrition', 'calories', 'body']]]);
   const nutrition = html.slice(html.indexOf('id="viewNutrition"'), html.indexOf('id="viewCalories"'));
   assert.match(nutrition, /id="nutritionRows"/);
   assert.doesNotMatch(nutrition, /kcal|calorieHistory/);
@@ -289,16 +291,25 @@ test('BODY keeps nutrition and calories as separate pages within Meals beside Bo
   assert.match(cbi.elements.get('calorieHistory').innerHTML, /汉堡/);
   assert.match(cbi.elements.get('calorieHistory').innerHTML, /散步/);
 
+  const renderedBodyPanels=[];
+  cbi.context.window.DietBody={render(){renderedBodyPanels.push(cbi.panels.find(panel=>!panel.hidden).dataset.bodyPanel);}};
+  cbi.context.showDietPage('body');
+  assert.equal(cbi.tabs.find(button=>button['aria-current']==='page').dataset.dietTab, 'diet');
+  assert.equal(cbi.elements.get('foodDateNav').hidden, true);
+  assert.deepEqual(renderedBodyPanels, ['body']);
   cbi.context.switchDietTab('body');
-  assert.equal(cbi.location.hash, '#body');
-  cbi.context.showDietPage('period');
+  assert.equal(cbi.location.hash, '#period');
   assert.equal(cbi.panels.find(panel=>!panel.hidden).dataset.bodyPanel, 'period');
   cbi.context.switchDietTab('world');
   assert.equal(cbi.elements.get('bodyPageBar').hidden, true);
   cbi.context.switchDietTab('body');
   assert.equal(cbi.location.hash, '#period');
   cbi.context.switchDietTab('diet');
+  assert.equal(cbi.location.hash, '#body');
+  cbi.context.showDietPage('calories');
   assert.equal(cbi.location.hash, '#calories');
+  assert.equal(cbi.elements.get('foodDateNav').hidden, false);
+  assert.equal(cbi.elements.get('foodDate').textContent, '2026-09-11');
   const liminal = loadMeals('liminal', storage, 'diet.html');
   assert.equal(liminal.location.hash, '#calories');
   assert.equal(liminal.context.getCalorieLog().records.length, 2);
