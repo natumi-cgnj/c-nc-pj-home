@@ -17,7 +17,7 @@ function models(module){
   for(const script of ['collection-catalog-model.js','techo-inventory-model.js','stationery-events-model.js'])vm.runInContext(read(script),ctx);
   return {I:ctx.TechoInventoryModel,E:ctx.StationeryEventsModel,C:ctx.CollectionCatalogModel};
 }
-test('Fandom and Etc. are independent configurable collection archives with their own synchronized keys',()=>{
+test('Etc and the legacy Etc. are independent collection archives with their own synchronized keys',()=>{
   const fandom=models('fandom'),etc=models('etc'),techo=models('techo'),doll=models('doll');
   const storage=new Storage({kitchen_db:JSON.stringify([{name:'Legacy',items:[{name:'original'}]}])});
   const source=storage.getItem('kitchen_db');
@@ -37,6 +37,8 @@ test('Fandom and Etc. are independent configurable collection archives with thei
     assert.equal(I.placement(I.itemById(group,'card')),'system');
     storage.setItem(I.KEY,JSON.stringify(group));
     const html=read(module+'.html');
+    assert.equal(I.TITLE,module==='fandom'?'Etc':'Etc.');
+    assert.ok(html.includes('<h1>'+I.TITLE+'</h1>'));
     assert.deepEqual(Array.from(html.matchAll(/id="tab-(\w+)"[^>]*>(\w+)<\/button>/g),m=>m[2]),['EVENT','STOCK','COLLECTION']);
     assert.ok(html.indexOf("window.PhysicalArchiveModule='"+module+"'")<html.indexOf('techo-inventory-model.js?v='));
     assert.match(html,/href="kitchen.html">Legacy/);

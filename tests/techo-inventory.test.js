@@ -816,7 +816,7 @@ test('Doll, Fandom and Etc use the same complete physical holdings view, preserv
     assert.equal(M.isPresent(M.itemById(state,'spent')),false);
     const page=readModulePage(module);
     const version=module==='techo'?'20261216-item-history':'20261205-choice-cleanup1';
-    assert.ok(page.includes('techo-inventory-model.js?v='+version));
+    assert.ok(page.includes('techo-inventory-model.js?v='+(module==='fandom'?'20261216-archive-names':version)));
     assert.ok(page.includes('techo-inventory.js?v='+version));
     assert.ok(page.includes('techo-inventory.css?v='+(module==='techo'?'20261205-stock-picker1':'20261205-use-progress1')));
   }

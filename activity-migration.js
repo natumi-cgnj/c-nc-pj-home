@@ -182,7 +182,7 @@
       } else if ((['kitchen.html', 'event.html', 'merch.html'].includes(path) || (path === 'fandom.html' && !/[?#]/.test(shortcut.href || ''))) && shortcut.moduleId !== 'kitchen') {
         if (activityAdded) return;
         activityAdded = true;
-        result.push({ ...shortcut, href: 'fandom.html', label: 'Fandom', icon: 'fandom-line', category: 'collect', moduleId: '', draft: false });
+        result.push({ ...shortcut, href: 'fandom.html', label: 'Etc', icon: 'fandom-line', category: 'collect', moduleId: '', draft: false });
       } else result.push(shortcut);
     });
     return result;

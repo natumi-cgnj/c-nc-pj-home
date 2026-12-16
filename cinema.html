@@ -695,7 +695,7 @@ button.file-label{background:none;font-family:inherit}
     <button class="cancel-as" onclick="closeSheet('projectMenuSheet')">Cancel</button>
   </div>
 </div>
-<script src="cloud-sync.js?v=20261215-cartoon"></script>
+<script src="cloud-sync.js?v=20261216-archive-names"></script>
 <script src="app-back.js?v=20261010-home-return2"></script>
 <script src="cinema-follow.js?v=20261213-cinema-flow"></script>
 <script src="cinema-series.js?v=20261215-book"></script>
@@ -715,7 +715,7 @@ const recordChanged=book?'Reading record changed.':'Viewing record changed.';
 const progressField=book?'readingProgress':'watchProgress';
 const mediaIcon=book?'📚':'🎬';
 if(mediaKind!=='cinema'){
-  const title=book?'Book':'Cartoon',backup=book?'Book Backup':'Cartoon Backup';
+  const title=book?'Book':'Animate',backup=title+' Backup';
   const label=window.AppLanguage?.ui(title)??title;
   document.title=label;
   document.querySelector('title')?.setAttribute('data-ui',title);
