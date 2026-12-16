@@ -1883,3 +1883,9 @@ Keep each head and torso about the SAME SIZE as its reference counterpart. Prese
 - Codex 基于 `d072355` 更新 `main` 的首页、IP 收藏、动画页、快捷入口和备份显示名。提交见本条所在提交。
 - Archive 右上放 Etc（原 Fandom），右下放 Animate（原 Cartoon）。两端的旧布局只调整这对入口，快捷入口按原链接识别旧名称。两档案沿用各自的链接与存档键，原独立 `etc.html` 仍可直接打开。
 - 158 项相关检查通过。用 1280px、393px 和 320px 浏览器验证两行顺序、旧布局迁移、快捷入口勾选及两个档案的跳转。全量 791 项通过，3 项既有失败涉及夜间场景和饮食收藏入口。
+
+## 2026-12-16｜Doll 与 Techo 移到 Archive 左列
+
+- Codex 基于 `894cb9f` 更新 `main` 的首页与相关检查。提交见本条所在提交。
+- Archive 从左到右为 Doll／Techo、Book／Cinema、Etc／Animate。手机和桌面各自迁移旧排序，把 Doll 和 Techo 换到左列；迁移后的拖动排序会继续保存。
+- 41 项相关检查通过。用 1280px、393px、320px 浏览器验证两行三列和旧排序更新。全量 791 项通过，3 项既有失败涉及夜间场景和饮食收藏入口。

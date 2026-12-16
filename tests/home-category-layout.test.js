@@ -21,7 +21,7 @@ function parseCards(source) {
 }
 const expected = {
   daily:['ledger','diet','work-slot','home-slot','admin','study-slot'],
-  collect:['book','doll','food-archive','cinema','techo','collect-topic-2'],
+  collect:['doll','book','food-archive','techo','cinema','collect-topic-2'],
   rewards:['favorite-au','favorite-character','favorite-brand','favorite-canon','favorite-relation','favorite-shop']
 };
 const groups = Object.fromEntries(Object.keys(expected).map(name => {
@@ -56,8 +56,8 @@ test('three retained categories preserve their intended slots and have no dead l
   assert.deepEqual(groups.daily.map(c=>c.label),['Fund','BODY','Earn','Items','Admin','Learn']);
   assert.ok(html.includes("'ledger':'Fund'"));
   assert.ok(html.includes("section==='daily'?'entry_order_v4_'"));
-  assert.deepEqual(groups.collect.map(c=>c.href),['reading.html','bjd.html','fandom.html','cinema.html','techo.html','cinema.html?module=animation']);
-  assert.deepEqual(groups.collect.map(c=>c.label),['Book','Doll','Etc','Cinema','Techo','Animate']);
+  assert.deepEqual(groups.collect.map(c=>c.href),['bjd.html','reading.html','fandom.html','techo.html','cinema.html','cinema.html?module=animation']);
+  assert.deepEqual(groups.collect.map(c=>c.label),['Doll','Book','Etc','Techo','Cinema','Animate']);
   assert.doesNotMatch(html,/id="pageEvents"|data-section="events"|data-entry-id="(?:stationery-events-slot|screen-events-slot|observe-events-1|doll-events-slot|collab-events-slot|observe-events-2)"/);
   assert.deepEqual([...html.matchAll(/class="db-block db-category" onclick="openCategoryPopup\('([^']+)'\)"/g)].map(match=>match[1]),['daily','collect','rewards']);
   assert.match(html,/\.db-category\{grid-column:1\/-1;/,'the three desktop blocks occupy one row each');

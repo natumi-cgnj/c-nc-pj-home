@@ -86,16 +86,14 @@ test('the Book entry preserves existing links and the Home return destination',(
  assert.deepEqual(JSON.parse(session.get(key)),{...original,module:'/app/cinema.html'});
 });
 
-test('Archive pairs Book above Cinema, Doll above Techo and Etc above Animate with their line icons',()=>{
+test('Archive puts Doll and Techo first, then Book and Cinema, then Etc and Animate',()=>{
  const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
  const archive=html.split('<div class="entry-grid" data-section="collect">')[1].split('</div>\n</div>')[0];
- assert.deepEqual([...archive.matchAll(/data-entry-id="([^"]+)"/g)].map(m=>m[1]),['book','doll','food-archive','cinema','techo','collect-topic-2']);
+ assert.deepEqual([...archive.matchAll(/data-entry-id="([^"]+)"/g)].map(m=>m[1]),['doll','book','food-archive','techo','cinema','collect-topic-2']);
  for(const key of ['book','cinema'])assert.match(archive,new RegExp('data-entry-id="'+key+'"><div class="entry-icon" data-icon="'+key+'-line"><svg[^>]+stroke="currentColor"'));
  assert.match(archive,/href="cinema\.html\?module=animation" data-entry-id="collect-topic-2"><div class="entry-icon" data-icon="animation-line"><svg[^>]+stroke="currentColor"/);
  assert.match(archive,/href="fandom\.html" data-entry-id="food-archive"><div class="entry-icon" data-icon="fandom-line"><svg[^>]+stroke="currentColor"/);
  assert.ok(html.includes("\"entry-icon\">'+shortcutIconMarkup(s)"));
- assert.match(html,/section==='collect'\?'entry_order_v7_':'entry_order_v3_'/);
- assert.match(html,/if\(first>second\)\{var other=saved\[first\];saved\[first\]=saved\[second\];saved\[second\]=other;\}/);
 });
 
 // Exercise the real shared renderer and event handlers, without a logged-in
